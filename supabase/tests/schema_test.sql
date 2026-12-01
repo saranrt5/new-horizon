@@ -210,4 +210,46 @@ end $$;
 select pg_temp.expect_error($$select user_mark_submitted(id) from applications where role_id = '00000000-0000-0000-0000-000000000002'$$,
   'marking an application submitted twice');
 
+-- ---------------------------------------------------------------------------
+-- Muse tracking (20261205000000_muse.sql)
+-- ---------------------------------------------------------------------------
+insert into roles (id, source, company, title, geography, jd_url, status, queue_date, queue_rank)
+values ('00000000-0000-0000-0000-000000000004', 'muse', 'Delta', 'Staff PM', 'usa', 'https://example.com/jobs/r4', 'queued', '2026-12-02', 3);
+insert into tailored_resumes (id, role_id, template_id, model, markdown, pdf_sha256)
+select '00000000-0000-0000-0000-0000000000c4', '00000000-0000-0000-0000-000000000004', id, 'm', '# R', 'sha-c4'
+from resume_sources where kind = 'template';
+
+select pg_temp.expect_error($$update tailored_resumes set status = 'approved', approved_by = 'muse', approved_at = now(), approved_pdf_sha256 = 'sha-c4'
+  where id = '00000000-0000-0000-0000-0000000000c4'$$, 'Muse approving a resume');
+select user_approve_resume('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-0000000000c4', 'sha-c4');
+select pg_temp.expect_error($$select muse_update_tracking(id, 'interview', 'x', null) from applications where role_id = '00000000-0000-0000-0000-000000000004'$$,
+  'Muse tracking an application the user has not submitted');
+select pg_temp.expect_error($$select muse_update_tracking(id, null, 'note', null) from applications where role_id = '00000000-0000-0000-0000-000000000004'$$,
+  'Muse adding a note before the user submits');
+select pg_temp.expect_error($$select muse_update_tracking(id, 'submitted', null, null) from applications where role_id = '00000000-0000-0000-0000-000000000002'$$,
+  'Muse setting status submitted');
+select pg_temp.expect_error($$select muse_update_tracking(id, 'ready_for_user', null, null) from applications where role_id = '00000000-0000-0000-0000-000000000002'$$,
+  'Muse setting status ready_for_user');
+select pg_temp.expect_error($$insert into application_events (application_id, actor, to_status)
+  select id, 'muse', 'submitted' from applications where role_id = '00000000-0000-0000-0000-000000000004'$$, 'a Muse event marking submitted');
+select pg_temp.expect_error($$update applications set status = 'submitted', submitted_by = 'muse', submitted_at = now()
+  where role_id = '00000000-0000-0000-0000-000000000004'$$, 'Muse as submitter');
+
+select muse_update_tracking(id, null, 'Recruiter emailed', null) from applications where role_id = '00000000-0000-0000-0000-000000000002';
+do $$
+begin
+  assert (select status = 'submitted' and notes like '%[muse] Recruiter emailed%' from applications where role_id = '00000000-0000-0000-0000-000000000002');
+  raise notice 'ok   - Muse adds a note to a submitted application without a Muse submit event';
+end $$;
+select muse_update_tracking(id, 'confirmed', 'ATS receipt email', 'gmail:abc') from applications where role_id = '00000000-0000-0000-0000-000000000002';
+do $$
+begin
+  assert (select status from applications where role_id = '00000000-0000-0000-0000-000000000002') = 'confirmed';
+  assert (select confirmed_at is not null and confirmation_ref = 'gmail:abc' and submitted_by = 'user'
+          from applications where role_id = '00000000-0000-0000-0000-000000000002');
+  assert (select actor from application_events e join applications a on a.id = e.application_id
+          where a.role_id = '00000000-0000-0000-0000-000000000002' order by e.id desc limit 1) = 'muse';
+  raise notice 'ok   - Muse tracks a submitted application, recorded as Muse, submitter stays the user';
+end $$;
+
 do $$ begin raise notice 'ALL SCHEMA CHECKS PASSED'; end $$;
