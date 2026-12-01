@@ -68,6 +68,26 @@ Local, no database: `npm run tailor:local -- --sources sources.json --jobs jobs.
 
 Nothing here approves a resume or submits an application.
 
+## Review and apply (`/review`, `/apply`)
+
+- **`/review`** (phone): the day's queue, US first then fit score. Each role shows fit score,
+  the tailored resume (PDF and Word links), gaps, master-1-only facts to confirm, the "Why
+  <company>" draft and the form answers. Buttons: **Approve resume** (bound to the PDF hash shown)
+  or **Skip role**. Approving opens the application as `ready_for_user`, which also stops the
+  role being carried over.
+- **`/apply`** (laptop, the batched daily Submit sitting): approved roles with the form link,
+  resume files and answers. The user presses Submit on the employer's site, then **I pressed
+  Submit on their site** here.
+- **`GET /api/apply`**: read-only JSON of the same ready applications for the autofill
+  extension. There is no submit or approve endpoint for it.
+- The three user actions are SQL functions (`user_approve_resume`, `user_skip_role`,
+  `user_mark_submitted`) that record the user as actor and are not callable with public keys.
+- Form answers come from `answer_bank` rows with `use_in` form/both. Keys `work_auth.<region>.*`
+  (`us`, `canada`, `india`, `singapore`, `uae`) only show on that country's roles; `open` rows show
+  as "Yours to answer".
+- Every page needs `APP_PASSWORD` (HTTP Basic); cron routes keep their own `CRON_SECRET`.
+  Try it locally without a database: `APP_PASSWORD=pw REVIEW_SAMPLE_DATA=1 npm run dev`.
+
 ## Data model (`supabase/migrations`)
 
 | Table | Holds |
