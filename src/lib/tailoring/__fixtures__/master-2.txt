@@ -1,0 +1,41 @@
+                                        ALEX EXAMPLE
+    Senior Product Manager | Payments | Fraud & Risk | Applied ML | Enterprise Applications
+                Springfield, CA, USA | +1-555-010-0000 | alex@example.com | linkedin.com/in/alexexample
+
+PROFESSIONAL SUMMARY
+Senior Product Manager with 12+ years across e-commerce and banking, focused on payments and fraud. Owned a
+grocery payments flow end to end and cut chargebacks 40% by blocking orders that bypassed 3-D Secure.
+
+CORE COMPETENCIES
+Payments & Fintech: Payment Processing | PCI-DSS | 3-D Secure (3DS) & Strong Customer Authentication | Payment Gateway
+Integration (Worldpay, CyberSource) | Settlement
+Fraud, Risk & Disputes: Chargeback Reduction | Fraud Rules & Order Blocking | Risk Decisioning
+
+PROFESSIONAL EXPERIENCE
+Senior Product Manager | Bigmart Groceries (via Consultco)                                       Sep 2021 - Present
+Springfield, CA
+Own payments and loyalty products for the grocery app
+  • Own roadmaps and Epic-level backlogs from problem statement to launch, prioritizing with RICE and MoSCoW
+  • Cut processor fees $1.1M a year by removing two redundant authorization calls at order amendment and
+    picking
+  • Found international transactions that bypassed 3-D Secure and blocked those orders, cutting chargebacks
+    40%
+  • Built a decision-tree ML model with data science to decide refund escalations, so agents handle 30% of
+    refund cases
+Lead Business Analyst | Example Bank (via Outsourceco)                                           May 2019 - Jul 2021
+Chennai, India
+  • Automated purchase-order creation across SAP and ServiceNow for $9M in annual savings
+Technical Analyst | Parts Online                                                                 Mar 2018 - Jan 2019
+Denver, CO
+  • Redesigned checkout as a single page, lifting conversion 11%
+                                                           Page 1 of 2
+Analyst | Old Bank                                                                               Mar 2011 - Apr 2013
+Chennai, India
+  • Served as SME for UK payments processing 2M+ transactions a month
+
+EDUCATION & CERTIFICATIONS
+Master of Business Administration (MBA) | Example University · Distinction                                2009
+
+TOOLS & TECHNOLOGIES
+Payments: Worldpay | CyberSource | 3-D Secure
+Data: SQL | Tableau | Power BI

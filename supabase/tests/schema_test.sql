@@ -133,4 +133,43 @@ select pg_temp.expect_error($$insert into ai_usage (purpose, model, cost_usd) va
   'negative AI spend');
 do $$ begin raise notice 'ok   - discovery tables and role statuses'; end $$;
 
+-- ---------------------------------------------------------------------------
+-- Tailoring (20261203000000_tailoring.sql)
+-- ---------------------------------------------------------------------------
+-- PDF text wraps one bullet over two lines; quotes match across the wrap.
+update resume_sources set content_text = E'  • Found transactions that bypassed 3-D Secure and blocked those orders, cutting\n    chargebacks 55%', no_numbers = false
+  where kind = 'master' and slot = 2;
+update resume_sources set content_text = E'3.4 Set and tuned fraud rule thresholds (score cut-offs, velocity rules) with data science.', no_numbers = true
+  where kind = 'master' and slot = 3;
+
+insert into tailored_bullets (tailored_resume_id, section, position, text, master_id, master_line, master_excerpt, cites)
+select '00000000-0000-0000-0000-0000000000a1', 'experience', 10, 'Blocked orders that bypassed 3-D Secure, cutting chargebacks 55%; tuned fraud rule thresholds',
+       id, '50-51', 'blocked those orders, cutting chargebacks 55%',
+       '[{"ref": "M2:50-51", "quote": "blocked those orders, cutting chargebacks 55%", "slot": 2},
+         {"ref": "M3:3.4", "quote": "tuned fraud rule thresholds", "slot": 3}]'::jsonb
+from resume_sources where kind = 'master' and slot = 2;
+
+do $$
+begin
+  assert (select jsonb_array_length(cites) from tailored_bullets where position = 1 and section = 'experience') = 1,
+    'a line written with one citation gets it copied into cites';
+  raise notice 'ok   - quotes match across wrapped lines; single-citation rows fill cites';
+end $$;
+
+select pg_temp.expect_error($$insert into tailored_bullets (tailored_resume_id, section, position, text, master_id, master_line, master_excerpt, cites)
+  select '00000000-0000-0000-0000-0000000000a1', 'experience', 11, 'x', id, '50', 'blocked those orders',
+         '[{"ref": "M3:3.4", "quote": "led a team of 40", "slot": 3}]'::jsonb
+  from resume_sources where kind = 'master' and slot = 2$$, 'a second citation whose quote is not in its master');
+select pg_temp.expect_error($$update tailored_resumes set file_name = 'Acme_Resume.pdf' where id = '00000000-0000-0000-0000-0000000000a1'$$,
+  'a resume file name other than the generic one');
+select pg_temp.expect_error($$update tailored_resumes set docx_path = 'r/v1/Acme_Resume.docx' where id = '00000000-0000-0000-0000-0000000000a1'$$,
+  'a Word file name other than the generic one');
+select pg_temp.expect_error($$update tailored_resumes set page_count = 3 where id = '00000000-0000-0000-0000-0000000000a1'$$,
+  'a resume longer than 2 pages');
+select pg_temp.expect_error($$insert into tailoring_jobs (role_id, batch_id, model, attempt)
+  values ('00000000-0000-0000-0000-000000000001', 'b', 'm', 3)$$, 'a third tailoring attempt');
+select pg_temp.expect_error($$insert into tailoring_jobs (role_id, batch_id, model, attempt, status)
+  values ('00000000-0000-0000-0000-000000000001', 'b', 'm', 1, 'done')$$, 'a done job without its resume');
+select pg_temp.expect_error($$update app_settings set daily_tailoring_limit = 500$$, 'a tailoring limit above 100');
+
 do $$ begin raise notice 'ALL SCHEMA CHECKS PASSED'; end $$;

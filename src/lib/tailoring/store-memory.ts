@@ -1,0 +1,99 @@
+import type { Geography } from "../domain";
+import type { JobPatch, JobStatus, SavedResume, Sources, TailoringSettings, TailoringStore, TailorTask, UsageRow } from "./store";
+
+export interface MemRole {
+  id: string;
+  company: string;
+  title: string;
+  jdText: string;
+  geography: Geography | null;
+  status: "queued" | "carried_over" | "new";
+  queueRank: number;
+}
+
+interface MemJob {
+  batchId: string;
+  roleId: string;
+  model: string;
+  attempt: number;
+  status: JobStatus;
+  errors: string[];
+  tailoredResumeId?: string;
+}
+
+/** In-memory store for tests and local runs. */
+export class MemoryTailoringStore implements TailoringStore {
+  settings: TailoringSettings = { monthlySpendCapUsd: 90, tailoringThrottleUsd: 75, dailyTailoringLimit: 60 };
+  spend = 0;
+  roles: MemRole[] = [];
+  jobs: MemJob[] = [];
+  resumes: (SavedResume & { id: string })[] = [];
+  usage: UsageRow[] = [];
+
+  constructor(public sources: Sources | null) {}
+
+  async getSettings() {
+    return this.settings;
+  }
+  async getSources() {
+    return this.sources;
+  }
+  async rolesToTailor(limit: number, maxAttempts: number): Promise<TailorTask[]> {
+    return this.roles
+      .filter((r) => r.status === "queued" || r.status === "carried_over")
+      .filter((r) => !this.resumes.some((x) => x.roleId === r.id))
+      .filter((r) => !this.jobs.some((j) => j.roleId === r.id && j.status === "pending"))
+      .filter((r) => this.jobs.filter((j) => j.roleId === r.id).length < maxAttempts)
+      .sort((a, b) => a.queueRank - b.queueRank)
+      .slice(0, limit)
+      .map((r) => {
+        const past = this.jobs.filter((j) => j.roleId === r.id);
+        const last = past[past.length - 1];
+        return {
+          roleId: r.id,
+          company: r.company,
+          title: r.title,
+          jdText: r.jdText,
+          geography: r.geography,
+          attempt: past.length + 1,
+          previousErrors: last?.errors.length ? last.errors : undefined,
+        };
+      });
+  }
+  async jdText(roleId: string) {
+    return this.roles.find((r) => r.id === roleId)?.jdText ?? "";
+  }
+  async monthToDateSpendUsd() {
+    return this.spend + this.usage.reduce((s, u) => s + u.costUsd, 0);
+  }
+  async startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number }[]) {
+    for (const j of jobs) this.jobs.push({ batchId, ...j, status: "pending", errors: [] });
+  }
+  async pendingBatchIds() {
+    return [...new Set(this.jobs.filter((j) => j.status === "pending").map((j) => j.batchId))];
+  }
+  async pendingRoleIds(batchId: string) {
+    return new Set(this.jobs.filter((j) => j.batchId === batchId && j.status === "pending").map((j) => j.roleId));
+  }
+  async finishJob(batchId: string, roleId: string, patch: JobPatch) {
+    const j = this.jobs.find((x) => x.batchId === batchId && x.roleId === roleId);
+    if (!j) throw new Error(`no job ${batchId}/${roleId}`);
+    j.status = patch.status;
+    j.errors = patch.errors ?? [];
+    j.tailoredResumeId = patch.tailoredResumeId;
+  }
+  async resumeIdFor(roleId: string) {
+    return this.resumes.filter((r) => r.roleId === roleId).pop()?.id ?? null;
+  }
+  /** Set to make saveResume throw for this role (crash tests). */
+  failSaveFor: string | null = null;
+  async saveResume(r: SavedResume) {
+    if (this.failSaveFor === r.roleId) throw new Error("storage down");
+    const id = `resume_${this.resumes.length + 1}`;
+    this.resumes.push({ ...r, id });
+    return id;
+  }
+  async logUsage(rows: UsageRow[]) {
+    this.usage.push(...rows);
+  }
+}

@@ -13,12 +13,16 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "db:test": "bash supabase/tests/run.sh"
+    "db:test": "bash supabase/tests/run.sh",
+    "tailor:local": "tsx scripts/tailor-local.ts",
+    "sources:load": "tsx scripts/load-sources.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
     "@supabase/supabase-js": "^2.120.0",
+    "docx": "^9.5.1",
     "next": "^15.5.29",
+    "pdfkit": "^0.17.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1"
@@ -26,10 +30,12 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
     "@types/node": "^26.6.11",
+    "@types/pdfkit": "^0.17.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.29",
+    "tsx": "^4.20.6",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   }

@@ -1,0 +1,102 @@
+import type { Geography } from "../domain";
+import type { Usage } from "../discovery/scorer";
+import type { TailoredOutput } from "./schema";
+import type { MasterInput } from "./sources";
+import type { ValidationReport } from "./validate";
+
+export interface TailoringSettings {
+  monthlySpendCapUsd: number;
+  /** Past this month-to-date spend, only US roles are tailored (approved architecture). */
+  tailoringThrottleUsd: number;
+  /** Most roles sent in one daily batch. */
+  dailyTailoringLimit: number;
+}
+
+export interface Sources {
+  templateText: string;
+  masters: MasterInput[];
+}
+
+export interface TailorTask {
+  roleId: string;
+  company: string;
+  title: string;
+  jdText: string;
+  geography: Geography | null;
+  /** 1 for the first try, 2 for the retry. */
+  attempt: number;
+  previousErrors?: string[];
+}
+
+export type JobStatus = "pending" | "done" | "invalid" | "failed";
+
+export interface JobPatch {
+  status: Exclude<JobStatus, "pending">;
+  errors?: string[];
+  tailoredResumeId?: string;
+}
+
+export interface SavedLine {
+  section: string;
+  position: number;
+  text: string;
+  /** First citation, kept in the original columns; all citations in `cites`. */
+  masterSlot: number;
+  masterLine: string;
+  excerpt: string;
+  cites: { ref: string; quote: string; slot: number }[];
+  needsConfirmation: boolean;
+}
+
+export interface SavedResume {
+  roleId: string;
+  model: string;
+  promptVersion: string;
+  output: TailoredOutput;
+  markdown: string;
+  markdownTagged: string;
+  fileName: string;
+  pdf: Buffer;
+  /** Same content as the PDF, as Word, for edits before sending. */
+  docx: Buffer;
+  pdfSha256: string;
+  pageCount: number;
+  fontSize: number;
+  gaps: string[];
+  whyCompany: string;
+  report: ValidationReport;
+  lines: SavedLine[];
+  costUsd: number;
+}
+
+export interface UsageRow {
+  roleId: string;
+  model: string;
+  usage: Usage;
+  costUsd: number;
+}
+
+/** Everything the tailoring runs read or write. Supabase in production, memory in tests. */
+export interface TailoringStore {
+  getSettings(): Promise<TailoringSettings>;
+  /** Template + filled masters, or null until the template and at least one master are loaded. */
+  getSources(): Promise<Sources | null>;
+  /**
+   * Queued roles (today's or carried over) with no tailored resume and no
+   * pending job, whose earlier attempts number fewer than `maxAttempts`;
+   * queue order. Retries carry the previous attempt's errors.
+   */
+  rolesToTailor(limit: number, maxAttempts: number): Promise<TailorTask[]>;
+  jdText(roleId: string): Promise<string>;
+  monthToDateSpendUsd(now: Date): Promise<number>;
+  startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number }[], now: Date): Promise<void>;
+  pendingBatchIds(): Promise<string[]>;
+  /** Roles of this batch whose job is still pending (a rerun skips the ones already finished). */
+  pendingRoleIds(batchId: string): Promise<Set<string>>;
+  finishJob(batchId: string, roleId: string, patch: JobPatch, now: Date): Promise<void>;
+  /** The newest tailored resume of a role, if any. */
+  resumeIdFor(roleId: string): Promise<string | null>;
+  /** Stores the PDF, the resume row and one row per line; returns the resume id. */
+  saveResume(r: SavedResume): Promise<string>;
+  logUsage(rows: UsageRow[]): Promise<void>;
+}
