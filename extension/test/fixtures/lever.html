@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Lever-style form (fixture)</title>
+<form id="application-form">
+  <ul>
+    <li class="application-question"><label><div class="application-label">Resume/CV ✱</div><input type="file" name="resume" id="resume-upload-input" data-lever-parse required></label></li>
+    <li class="application-question"><label><div class="application-label">Full name ✱</div><input name="name" required></label></li>
+    <li class="application-question"><label><div class="application-label">Email ✱</div><input name="email" type="email" required></label></li>
+    <li class="application-question"><label><div class="application-label">Phone</div><input name="phone"></label></li>
+    <li class="application-question"><label><div class="application-label">Current location</div><input name="location"></label></li>
+    <li class="application-question"><label><div class="application-label">Current company</div><input name="org"></label></li>
+    <li class="application-question"><label><div class="application-label">LinkedIn URL</div><input name="urls[LinkedIn]"></label></li>
+  </ul>
+  <div class="application-question">
+    <div class="application-label">Are you authorized to work in India? ✱</div>
+    <ul>
+      <li><label><input type="radio" name="cards[a][field0]" value="Yes" required> Yes</label></li>
+      <li><label><input type="radio" name="cards[a][field0]" value="No"> No</label></li>
+    </ul>
+  </div>
+  <div class="application-question">
+    <label><div class="application-label">Do you require visa sponsorship? ✱</div>
+      <select name="cards[a][field1]" required><option value="">Select...</option><option>Yes</option><option>No</option></select></label>
+  </div>
+  <div class="application-question"><label><div class="application-label">Why Tala?</div><textarea name="cards[a][field2]"></textarea></label></div>
+  <div class="application-question"><label><div class="application-label">Pronouns</div>
+    <select name="pronouns"><option value="">Select...</option><option>He/Him</option><option>She/Her</option></select></label></div>
+  <div class="application-question"><label><div class="application-label">Gender</div>
+    <select name="eeo[gender]"><option value="">Select...</option><option>Female</option><option>Male</option><option>Decline to self-identify</option></select></label></div>
+  <div class="application-question"><label><div class="application-label">Race</div>
+    <select name="eeo[race]"><option value="">Select...</option><option>Hispanic or Latino</option><option>Asian (Not Hispanic or Latino)</option><option>White (Not Hispanic or Latino)</option></select></label></div>
+  <div class="h-captcha"><textarea name="h-captcha-response"></textarea></div>
+  <button type="submit">Submit application</button>
+</form>
+<script src="widgets.js"></script>

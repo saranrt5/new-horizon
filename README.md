@@ -88,6 +88,42 @@ Nothing here approves a resume or submits an application.
 - Every page needs `APP_PASSWORD` (HTTP Basic); cron routes keep their own `CRON_SECRET`.
   Try it locally without a database: `APP_PASSWORD=pw REVIEW_SAMPLE_DATA=1 npm run dev`.
 
+## Autofill extension (`extension/`)
+
+A Chrome extension (Manifest V3, plain JS, no build step) for the daily Submit sitting. It fills
+approved Greenhouse, Lever and Ashby applications from `GET /api/apply`. **It never presses
+Submit, never touches a CAPTCHA and never ticks a consent or agreement box.**
+
+- **Install**: `chrome://extensions` → Developer mode → Load unpacked → pick `extension/`. In the
+  popup's Settings enter the app address and `APP_PASSWORD`.
+- **Open**: the popup lists approved roles; **Open** focuses the tab already showing that job, or
+  opens one (no duplicate tabs).
+- **Fill**: on a matching form it uploads the tailored resume first (Lever's parser overwrites
+  the name), then fills every field it has an answer for. Every dropdown, radio and yes/no choice
+  is read back after it is set; options are matched exactly, by the answer's first word
+  ("Yes (H-1B)" → "Yes") or by a unique "starts with" (never fuzzy: "US" is never Australia).
+  A panel lists what is left for you: questions without an answer, consents, options that did
+  not match.
+- **Emailed code**: when the code field appears after Submit, it reads the newest code email in
+  the mailbox typed on the form (read-only Gmail, token kept in the browser only) and fills it.
+  You press Submit again. Off until a Google client id is saved (setup below).
+- Answer keys it understands (rows in `answer_bank`, `use_in` form/both; `a|b` lists acceptable
+  options in order, e.g. race `South Asian|Asian`): `contact.name|email|phone|linkedin|website|country`,
+  `work.current_company|current_title`, `work_auth.<region>.authorized|sponsorship|relocate|location`,
+  `background.how_heard|previously_employed|gov_official|gov_relative|conflict|referred|age_18`,
+  `eeo.gender|hispanic|race|veteran|disability|pronouns`. "Why <company>" comes from the approved
+  resume. Questions like "authorized ... without sponsorship" are always left for you.
+- Tests: `npm run test:extension` fills sample Greenhouse, Lever and Ashby forms in Chromium
+  (react-select style comboboxes, remote location search, Ashby yes/no buttons, file upload) and
+  runs the packaged extension against a routed Greenhouse page.
+
+**Emailed-code setup (one time, free):** in Google Cloud console create a project, enable the
+Gmail API, set the OAuth consent screen to External / Testing with your mailbox as the only test
+user and the `gmail.readonly` scope, then create an OAuth client id of type *Web application*
+with redirect URI `https://<extension id>.chromiumapp.org/` (the id is on `chrome://extensions`;
+it changes if the folder moves). Paste the client id into the popup's Settings. The extension
+refuses to read a mailbox other than the email on the form.
+
 ## Data model (`supabase/migrations`)
 
 | Table | Holds |

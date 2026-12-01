@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Greenhouse-style form (fixture)</title>
+<form id="application-form">
+  <div class="field"><label for="first_name">First Name *</label><input id="first_name" required></div>
+  <div class="field"><label for="last_name">Last Name *</label><input id="last_name" required></div>
+  <div class="field"><label for="preferred_name">Preferred First Name</label><input id="preferred_name"></div>
+  <div class="field"><label for="email">Email *</label><input id="email" type="email" required></div>
+  <div data-combo="country" data-label="Country *" data-required="1" data-options="Australia|Austria|India|United States|United States Minor Outlying Islands"></div>
+  <div class="field"><label for="phone">Phone *</label><input id="phone" type="tel" required></div>
+  <div data-combo="candidate-location" data-label="Location (City) *" data-required="1" data-remote data-options="San Jose, California, United States|San Jose, Costa Rica|San Francisco, California, United States"></div>
+  <div class="field"><label id="upload-label-resume" for="resume">Resume/CV *</label><input id="resume" type="file" style="display:none" required></div>
+  <div class="field"><label for="cover_letter">Cover Letter</label><input id="cover_letter" type="file" style="display:none"></div>
+  <div class="field"><label for="question_10">LinkedIn Profile</label><input id="question_10"></div>
+  <div data-combo="question_1" data-label="Are you legally authorized to work in the country in which this role is located? *" data-required="1" data-options="Yes|No"></div>
+  <div data-combo="question_2" data-label="Will you now or in the future require sponsorship for employment visa status? *" data-required="1" data-options="Yes|No"></div>
+  <div class="field"><label for="question_3">Why do you want to work at Coinbase? *</label><textarea id="question_3" required></textarea></div>
+  <div data-combo="question_4" data-label="How did you hear about this job?" data-options="LinkedIn|Company careers page|Referral|Other"></div>
+  <div data-combo="question_5" data-label="Have you previously been employed by Coinbase? *" data-required="1" data-options="Yes|No"></div>
+  <div data-combo="question_6" data-label="Are you a current or former government official? *" data-required="1" data-options="Yes|No"></div>
+  <div class="field"><label for="question_7">What is your notice period? *</label><input id="question_7" required></div>
+  <div class="field"><input id="consent" type="checkbox" required><label for="consent">I agree to the Applicant Privacy Notice *</label></div>
+  <section id="eeoc">
+    <div data-combo="gender" data-label="Gender" data-options="Female|Male|Decline To Self Identify"></div>
+    <div data-combo="hispanic_ethnicity" data-label="Are you Hispanic/Latino?" data-options="Yes|No|Decline To Self Identify"></div>
+    <fieldset>
+      <legend>Race (select all that apply)</legend>
+      <label><input type="checkbox" name="race[]" value="1"> East Asian</label>
+      <label><input type="checkbox" name="race[]" value="2"> South Asian</label>
+      <label><input type="checkbox" name="race[]" value="3"> Southeast Asian</label>
+      <label><input type="checkbox" name="race[]" value="4"> White</label>
+    </fieldset>
+    <div data-combo="veteran_status" data-label="Veteran Status" data-options="I am a protected veteran|I am not a protected veteran|I don't wish to answer"></div>
+    <div data-combo="disability_status" data-label="Disability Status" data-options="Yes, I have a disability|No, I do not have a disability|I do not want to answer"></div>
+  </section>
+  <div class="g-recaptcha"><input id="g-recaptcha-response" name="g-recaptcha-response"></div>
+  <button type="submit">Submit application</button>
+</form>
+<script src="widgets.js"></script>

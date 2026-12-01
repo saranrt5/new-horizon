@@ -1,0 +1,85 @@
+// Talks to the app and Gmail for the content script and popup (content scripts can't fetch cross-site).
+importScripts("nh.js");
+
+const settings = () => chrome.storage.local.get(["appUrl", "password", "clientId"]);
+
+async function apps() {
+  const { appUrl, password } = await settings();
+  if (!appUrl) return [];
+  const res = await fetch(new URL("/api/apply", appUrl), { headers: { authorization: "Basic " + btoa("user:" + password) } });
+  if (!res.ok) throw new Error(`app answered ${res.status}`);
+  return (await res.json()).applications;
+}
+
+async function resume(url) {
+  if (!url) return {};
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`resume download ${res.status}`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return { b64: btoa(s) };
+}
+
+// Gmail, read-only, only the mailbox typed on the form. Off until a Google OAuth client id is saved.
+async function gmailToken(email, interactive) {
+  const { clientId } = await settings();
+  if (!clientId) throw new Error("Mailbox reading is not set up (no Google client id in the extension).");
+  const { tok } = await chrome.storage.session.get("tok");
+  if (tok && tok.email === email && tok.exp > Date.now()) return tok.token;
+  const auth = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  auth.search = new URLSearchParams({
+    client_id: clientId,
+    response_type: "token",
+    redirect_uri: chrome.identity.getRedirectURL(),
+    scope: "https://www.googleapis.com/auth/gmail.readonly",
+    login_hint: email,
+    ...(interactive ? {} : { prompt: "none" }),
+  });
+  const back = new URLSearchParams(new URL(await chrome.identity.launchWebAuthFlow({ url: auth.href, interactive })).hash.slice(1));
+  const token = back.get("access_token");
+  if (!token) throw new Error("Google sign-in did not return a token.");
+  await chrome.storage.session.set({ tok: { email, token, exp: Date.now() + (Number(back.get("expires_in")) - 60) * 1000 } });
+  return token;
+}
+
+const gmail = (token, path) =>
+  fetch("https://gmail.googleapis.com/gmail/v1/users/me/" + path, { headers: { authorization: "Bearer " + token } }).then((r) => {
+    if (!r.ok) throw new Error(`Gmail answered ${r.status}`);
+    return r.json();
+  });
+
+function bodyText(part) {
+  if (part.parts) return part.parts.map(bodyText).join("\n");
+  if (!part.body?.data) return "";
+  const s = atob(part.body.data.replace(/-/g, "+").replace(/_/g, "/"));
+  return part.mimeType === "text/html" ? s.replace(/<[^>]+>/g, " ") : s;
+}
+
+async function otp(email, since) {
+  let token;
+  try {
+    token = await gmailToken(email, false);
+  } catch {
+    token = await gmailToken(email, true);
+  }
+  const me = await gmail(token, "profile");
+  if (me.emailAddress.toLowerCase() !== email.toLowerCase()) throw new Error(`Signed in as ${me.emailAddress}, but the form uses ${email}.`);
+  for (let tries = 0; tries < 36; tries++) {
+    const list = await gmail(token, "messages?maxResults=5&q=" + encodeURIComponent("code newer_than:1h"));
+    for (const { id } of list.messages || []) {
+      const m = await gmail(token, `messages/${id}?format=full`);
+      if (Number(m.internalDate) < since) continue;
+      const code = NH.extractCode(bodyText(m.payload));
+      if (code) return { code };
+    }
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+  return { error: "No code email arrived in 3 minutes." };
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  const run = { apps: () => apps().then((a) => ({ apps: a })), resume: () => resume(msg.url), otp: () => otp(msg.email, msg.since) }[msg.type];
+  run?.().then(reply, (e) => reply({ error: String(e.message || e) }));
+  return true;
+});

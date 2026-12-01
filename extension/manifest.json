@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "New Horizon autofill",
+  "version": "0.1.0",
+  "description": "Fills approved Greenhouse, Lever and Ashby applications from New Horizon. Never submits.",
+  "permissions": ["storage", "tabs", "identity"],
+  "host_permissions": [
+    "https://*.vercel.app/*",
+    "http://localhost:3000/*",
+    "https://*.supabase.co/*",
+    "https://gmail.googleapis.com/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://job-boards.greenhouse.io/*",
+        "https://boards.greenhouse.io/*",
+        "https://jobs.lever.co/*",
+        "https://jobs.ashbyhq.com/*"
+      ],
+      "js": ["nh.js", "content.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ]
+}
