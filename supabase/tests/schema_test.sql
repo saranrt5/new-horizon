@@ -117,4 +117,20 @@ select pg_temp.expect_error($$update app_settings set daily_review_limit = 60$$,
 select pg_temp.expect_error($$insert into answer_bank (question_key, topic, question, status)
   values ('x', 't', 'q', 'confirmed')$$, 'a confirmed answer with no answer text');
 
+-- ---------------------------------------------------------------------------
+-- Discovery and ranking (20261202000000_discovery.sql)
+-- ---------------------------------------------------------------------------
+select pg_temp.expect_error($$insert into roles (source, company, title, jd_url, status)
+  values ('greenhouse', 'Acme', 'Senior PM', 'https://example.com/jobs/f1', 'filtered')$$,
+  'a filtered role without a reason');
+insert into roles (source, company, title, jd_url, status, filter_reason)
+  values ('greenhouse', 'Acme', 'Senior PM', 'https://example.com/jobs/f2', 'filtered', 'pay_below_floor');
+select pg_temp.expect_error($$insert into roles (source, company, title, jd_url, status)
+  values ('greenhouse', 'Acme', 'Senior PM', 'https://example.com/jobs/q1', 'queued')$$,
+  'a queued role without a queue date and rank');
+select pg_temp.expect_error($$update app_settings set daily_scoring_limit = 500$$, 'a scoring limit above 200');
+select pg_temp.expect_error($$insert into ai_usage (purpose, model, cost_usd) values ('scoring', 'x', -1)$$,
+  'negative AI spend');
+do $$ begin raise notice 'ok   - discovery tables and role statuses'; end $$;
+
 do $$ begin raise notice 'ALL SCHEMA CHECKS PASSED'; end $$;

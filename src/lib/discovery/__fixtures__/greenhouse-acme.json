@@ -1,0 +1,54 @@
+{
+  "jobs": [
+    {
+      "id": 1001,
+      "title": "Senior Product Manager, Risk",
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/1001",
+      "location": { "name": "San Francisco, CA" },
+      "first_published": "2026-11-28T10:00:00Z",
+      "content": "&lt;p&gt;Own fraud and risk decisioning for payments at scale.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;5+ years of product management in payments or risk&lt;/li&gt;&lt;li&gt;Experience with machine learning fraud models&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;The annual base salary range is $207,000&amp;mdash;$244,000 USD.&lt;/p&gt;"
+    },
+    {
+      "id": 1002,
+      "title": "Staff Product Manager, Payments Risk",
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/1002",
+      "location": { "name": "Toronto, ON" },
+      "content": "&lt;p&gt;Lead payments risk strategy. Base pay CA$188,000 - CA$283,000.&lt;/p&gt;"
+    },
+    {
+      "id": 1003,
+      "title": "Senior Software Engineer",
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/1003",
+      "location": { "name": "San Francisco, CA" },
+      "content": "&lt;p&gt;Build things.&lt;/p&gt;"
+    },
+    {
+      "id": 1004,
+      "title": "Senior Product Manager",
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/1004",
+      "location": { "name": "London, United Kingdom" },
+      "content": "&lt;p&gt;UK role.&lt;/p&gt;"
+    },
+    {
+      "id": 1005,
+      "title": "Senior Product Manager, Payments",
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/1005",
+      "location": { "name": "New York, NY" },
+      "content": "&lt;p&gt;Payments product. Salary: $150,000 - $180,000 per year.&lt;/p&gt;"
+    },
+    {
+      "id": 1006,
+      "title": "Sr. Product Manager, Growth",
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/1006",
+      "location": { "name": "Remote - US" },
+      "content": "&lt;p&gt;Growth experiments. We are unable to sponsor or take over sponsorship of an employment visa at this time.&lt;/p&gt;"
+    },
+    {
+      "id": 1007,
+      "title": "Principal Product Manager, Fraud Platform",
+      "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/1007",
+      "location": { "name": "Bengaluru, India" },
+      "content": "&lt;p&gt;Fraud platform, risk models, payments, machine learning. 10+ years.&lt;/p&gt;"
+    }
+  ]
+}

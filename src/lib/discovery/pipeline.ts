@@ -1,0 +1,202 @@
+import { BOARDS, type Board } from "./boards";
+import { classifyPosting, dedupe, dedupeKey } from "./filters";
+import { estimateBatchCost, type Scorer } from "./scorer";
+import { pacificDate, selectDailyQueue } from "./select";
+import { fetchAshby } from "./sources/ashby";
+import { fetchGreenhouse } from "./sources/greenhouse";
+import { fetchJobBank } from "./sources/jobbank";
+import { fetchLever } from "./sources/lever";
+import type { DiscoveryStore } from "./store";
+import type { Candidate, FetchLike, RawPosting, SkipReason } from "./types";
+
+// This module discovers, filters, scores and ranks roles. It never creates,
+// fills or submits an application: the user presses Submit on every one.
+
+export interface PipelineDeps {
+  store: DiscoveryStore;
+  /** Null until the Anthropic API key exists: roles are stored and wait for scoring. */
+  scorer: Scorer | null;
+  fetch: FetchLike;
+  now?: () => Date;
+  boards?: Board[];
+  /** Monthly Canada Job Bank open-data CSV; skipped when unset. */
+  jobBankCsvUrl?: string | null;
+  concurrency?: number;
+}
+
+export interface DiscoverReport {
+  runId: string;
+  fetched: number;
+  sourceErrors: { source: string; error: string }[];
+  skipped: Record<SkipReason, number>;
+  candidates: number;
+  filtered: Record<string, number>;
+  duplicates: number;
+  inserted: number;
+  scoring: { batchId: string | null; roles: number; estimatedCostUsd: number; note?: string };
+}
+
+export interface RankReport {
+  batches: { batchId: string; status: "pending" | "scored"; scored: number; failed: number }[];
+  date: string;
+  weekday: boolean;
+  queued: number;
+  carriedOver: number;
+  dropped: number;
+}
+
+/** A role is scored again later rather than being shown without a score. Fresh roles stay eligible this long. */
+export const FRESH_DAYS = 14;
+
+async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
+async function fetchAll(deps: PipelineDeps) {
+  const boards = deps.boards ?? BOARDS;
+  const errors: DiscoverReport["sourceErrors"] = [];
+  const jobs: { name: string; run: () => Promise<RawPosting[]> }[] = boards.map((b) => ({
+    name: `${b.ats}:${b.token}`,
+    run: () =>
+      b.ats === "greenhouse"
+        ? fetchGreenhouse(deps.fetch, b.token, b.company)
+        : b.ats === "lever"
+          ? fetchLever(deps.fetch, b.token, b.company)
+          : fetchAshby(deps.fetch, b.token, b.company),
+  }));
+  if (deps.jobBankCsvUrl) {
+    const url = deps.jobBankCsvUrl;
+    jobs.push({ name: "job_bank", run: () => fetchJobBank(deps.fetch, url) });
+  }
+  const results = await mapLimit(jobs, deps.concurrency ?? 4, async (j) => {
+    try {
+      return await j.run();
+    } catch (e) {
+      errors.push({ source: j.name, error: e instanceof Error ? e.message : String(e) });
+      return [];
+    }
+  });
+  return { postings: results.flat(), errors };
+}
+
+/** 2 AM run: read feeds, keep target roles, store them, send new ones to the scorer. */
+export async function runDiscover(deps: PipelineDeps): Promise<DiscoverReport> {
+  const now = deps.now ?? (() => new Date());
+  const { store } = deps;
+  const runId = await store.startRun(now());
+  try {
+    const { postings, errors } = await fetchAll(deps);
+
+    const skipped: Record<SkipReason, number> = { title_not_target: 0, geography_out_of_scope: 0 };
+    const kept: Candidate[] = [];
+    for (const p of postings) {
+      const c = classifyPosting(p);
+      if (c.kind === "skip") skipped[c.reason]++;
+      else kept.push(c.candidate);
+    }
+    const unique = dedupe(kept);
+    const existing = await store.findExisting(unique.map((c) => c.jdUrl), unique.map(dedupeKey));
+    const fresh = unique.filter((c) => !existing.urls.has(c.jdUrl) && !existing.keys.has(dedupeKey(c)));
+    await store.insertRoles(fresh);
+
+    const filtered: Record<string, number> = {};
+    for (const c of fresh) if (c.filterReason) filtered[c.filterReason] = (filtered[c.filterReason] ?? 0) + 1;
+
+    const scoring = await sendScoring(deps, now());
+    const report: DiscoverReport = {
+      runId,
+      fetched: postings.length,
+      sourceErrors: errors,
+      skipped,
+      candidates: kept.length,
+      filtered,
+      duplicates: kept.length - fresh.length,
+      inserted: fresh.length,
+      scoring: { batchId: scoring.batchId, roles: scoring.roleIds.length, estimatedCostUsd: scoring.cost, note: scoring.note },
+    };
+    await store.finishRun(
+      runId,
+      {
+        status: scoring.batchId ? "scoring" : "done",
+        stats: { ...report, runId: undefined },
+        scoringBatchId: scoring.batchId,
+        scoringRoleIds: scoring.roleIds,
+      },
+      now(),
+    );
+    return report;
+  } catch (e) {
+    await store.finishRun(runId, { status: "failed", error: e instanceof Error ? e.message : String(e) }, now());
+    throw e;
+  }
+}
+
+async function sendScoring(deps: PipelineDeps, now: Date) {
+  const { store, scorer } = deps;
+  const settings = await store.getSettings();
+  const none = (note: string) => ({ batchId: null, roleIds: [] as string[], cost: 0, note });
+  if (!scorer) return none("no Anthropic API key yet: scoring waits");
+
+  const masters = await store.getMastersText();
+  if (!masters.trim()) return none("no master resume filled yet: scoring waits");
+  let tasks = await store.rolesToScore(settings.dailyScoringLimit);
+  if (!tasks.length) return none("nothing new to score");
+
+  // Stay inside the monthly cap: drop the lowest-priority roles until the worst case fits.
+  const spent = await store.monthToDateSpendUsd(now);
+  const room = settings.monthlySpendCapUsd - spent;
+  while (tasks.length && estimateBatchCost(tasks, masters) > room) {
+    tasks = tasks.slice(0, Math.floor(tasks.length * 0.8));
+  }
+  if (!tasks.length) return none(`monthly cap reached ($${spent.toFixed(2)} of $${settings.monthlySpendCapUsd})`);
+
+  const cost = estimateBatchCost(tasks, masters);
+  const batchId = await scorer.submit(tasks, masters);
+  return { batchId, roleIds: tasks.map((t) => t.roleId), cost, note: undefined };
+}
+
+/** 6 AM run: read finished scoring batches, then build today's review queue (weekdays only). */
+export async function runRank(deps: PipelineDeps): Promise<RankReport> {
+  const now = (deps.now ?? (() => new Date()))();
+  const { store, scorer } = deps;
+
+  const batches: RankReport["batches"] = [];
+  for (const run of scorer ? await store.pendingRuns() : []) {
+    const res = await scorer!.collect(run.batchId);
+    if (res.status === "pending") {
+      batches.push({ batchId: run.batchId, status: "pending", scored: 0, failed: 0 });
+      continue;
+    }
+    await store.saveScores(res, scorer!.model, scorer!.promptVersion);
+    await store.finishRun(run.id, { status: "done" }, now);
+    batches.push({ batchId: run.batchId, status: "scored", scored: res.results.length, failed: res.failedRoleIds.length });
+  }
+
+  const { date, weekday } = pacificDate(now);
+  if (!weekday || (await store.hasQueue(date))) {
+    return { batches, date, weekday, queued: 0, carriedOver: 0, dropped: 0 };
+  }
+
+  const settings = await store.getSettings();
+  const freshSince = new Date(now.getTime() - FRESH_DAYS * 86_400_000);
+  const state = await store.queueState(date, freshSince);
+  const out = selectDailyQueue(state, settings);
+  await store.applyQueue(date, out);
+  return {
+    batches,
+    date,
+    weekday,
+    queued: out.queue.length,
+    carriedOver: out.queue.filter((q) => q.carriedOver).length,
+    dropped: out.dropped.length,
+  };
+}

@@ -1,0 +1,245 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Geography } from "../domain";
+import { geographyRank } from "./classify";
+import { dedupeKey } from "./filters";
+import type { CollectResult } from "./scorer";
+import type { QueueInput, QueueOutput } from "./select";
+import type { DiscoverySettings, DiscoveryStore, PendingRun, RunPatch, ScoreTask } from "./store";
+import type { Candidate } from "./types";
+
+function check<T>(res: { data: T; error: { message: string } | null }, what: string): T {
+  if (res.error) throw new Error(`${what}: ${res.error.message}`);
+  return res.data;
+}
+
+const chunks = <T,>(xs: T[], n = 200): T[][] =>
+  Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+
+/** Supabase-backed store (server only, service role). Schema: supabase/migrations. */
+export class SupabaseStore implements DiscoveryStore {
+  constructor(private readonly db: SupabaseClient) {}
+
+  async getSettings(): Promise<DiscoverySettings> {
+    const s = check(await this.db.from("app_settings").select("*").single(), "read settings") as Record<string, number>;
+    return {
+      dailyReviewLimit: s.daily_review_limit,
+      usDailyRoles: s.us_daily_roles,
+      nonUsDailyRolesPerGeo: s.non_us_daily_roles_per_geo,
+      nonUsMinFitScore: s.non_us_min_fit_score,
+      monthlySpendCapUsd: Number(s.monthly_spend_cap_usd),
+      dailyScoringLimit: s.daily_scoring_limit,
+    };
+  }
+
+  async getMastersText(): Promise<string> {
+    const rows = check(
+      await this.db
+        .from("resume_sources")
+        .select("slot, label, content_text")
+        .eq("kind", "master")
+        .not("content_text", "is", null)
+        .order("precedence", { ascending: true, nullsFirst: false })
+        .order("slot"),
+      "read masters",
+    ) as { slot: number; label: string | null; content_text: string }[];
+    return rows.map((r) => `=== Master ${r.slot}${r.label ? ` (${r.label})` : ""} ===\n${r.content_text}`).join("\n\n");
+  }
+
+  async findExisting(urls: string[], keys: string[]) {
+    const out = { urls: new Set<string>(), keys: new Set<string>() };
+    for (const part of chunks(urls)) {
+      const rows = check(await this.db.from("roles").select("jd_url").in("jd_url", part), "find urls") as { jd_url: string }[];
+      rows.forEach((r) => out.urls.add(r.jd_url));
+    }
+    for (const part of chunks(keys)) {
+      const rows = check(await this.db.from("roles").select("dedupe_key").in("dedupe_key", part), "find keys") as { dedupe_key: string }[];
+      rows.forEach((r) => out.keys.add(r.dedupe_key));
+    }
+    return out;
+  }
+
+  async insertRoles(cands: Candidate[]) {
+    for (const part of chunks(cands, 100)) {
+      const rows = part.map((c) => ({
+        source: c.source,
+        added_by: "app",
+        external_id: c.externalId,
+        company: c.company,
+        title: c.title,
+        role_family: c.roleFamily,
+        geography: c.geography,
+        location_text: c.locationText,
+        remote: c.remote ?? null,
+        ats: c.ats,
+        jd_url: c.jdUrl,
+        apply_url: c.applyUrl ?? null,
+        jd_text: c.jdText,
+        pay_min: c.pay?.min ?? null,
+        pay_max: c.pay?.max ?? null,
+        pay_currency: c.pay?.currency ?? null,
+        pay_period: c.pay?.period ?? null,
+        pay_source_url: c.pay ? c.jdUrl : null,
+        pay_unknown: c.payUnknown,
+        sponsorship_note: c.sponsorshipNote,
+        status: c.filterReason ? "filtered" : "new",
+        filter_reason: c.filterReason,
+        dedupe_key: dedupeKey(c),
+      }));
+      check(await this.db.from("roles").upsert(rows, { onConflict: "jd_url", ignoreDuplicates: true }), "insert roles");
+    }
+  }
+
+  private async scoredRoleIds(ids: string[]): Promise<Map<string, number>> {
+    const latest = new Map<string, number>();
+    for (const part of chunks(ids)) {
+      const rows = check(
+        await this.db
+          .from("scores")
+          .select("role_id, score, created_at")
+          .eq("stage", "pre_tailor")
+          .in("role_id", part)
+          .order("created_at", { ascending: false }),
+        "read scores",
+      ) as { role_id: string; score: number }[];
+      for (const r of rows) if (!latest.has(r.role_id)) latest.set(r.role_id, r.score);
+    }
+    return latest;
+  }
+
+  async rolesToScore(limit: number): Promise<ScoreTask[]> {
+    const rows = check(
+      await this.db
+        .from("roles")
+        .select("id, company, title, jd_text, geography, discovered_at")
+        .eq("status", "new")
+        .order("discovered_at", { ascending: true })
+        .limit(2000),
+      "read new roles",
+    ) as { id: string; company: string; title: string; jd_text: string | null; geography: Geography; discovered_at: string }[];
+    const scored = await this.scoredRoleIds(rows.map((r) => r.id));
+    const pending = new Set((await this.pendingRuns()).flatMap((r) => r.roleIds));
+    return rows
+      .filter((r) => !scored.has(r.id) && !pending.has(r.id))
+      .sort((a, b) => geographyRank(a.geography) - geographyRank(b.geography) || a.discovered_at.localeCompare(b.discovered_at))
+      .slice(0, limit)
+      .map((r) => ({ roleId: r.id, company: r.company, title: r.title, jdText: r.jd_text ?? "", geography: r.geography }));
+  }
+
+  async monthToDateSpendUsd(now: Date) {
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+    const rows = check(await this.db.from("ai_usage").select("cost_usd").gte("created_at", start), "read spend") as {
+      cost_usd: number | string;
+    }[];
+    return rows.reduce((s, r) => s + Number(r.cost_usd), 0);
+  }
+
+  async startRun(now: Date) {
+    const row = check(
+      await this.db.from("discovery_runs").insert({ started_at: now.toISOString() }).select("id").single(),
+      "start run",
+    ) as { id: string };
+    return row.id;
+  }
+
+  async finishRun(id: string, patch: RunPatch, now: Date) {
+    const update: Record<string, unknown> = { status: patch.status };
+    if (patch.status !== "scoring") update.finished_at = now.toISOString();
+    if (patch.stats) update.stats = patch.stats;
+    if (patch.scoringBatchId !== undefined) update.scoring_batch_id = patch.scoringBatchId;
+    if (patch.scoringRoleIds) update.scoring_role_ids = patch.scoringRoleIds;
+    if (patch.error !== undefined) update.error = patch.error;
+    check(await this.db.from("discovery_runs").update(update).eq("id", id), "finish run");
+  }
+
+  async pendingRuns(): Promise<PendingRun[]> {
+    const rows = check(
+      await this.db.from("discovery_runs").select("id, scoring_batch_id, scoring_role_ids").eq("status", "scoring"),
+      "read pending runs",
+    ) as { id: string; scoring_batch_id: string | null; scoring_role_ids: string[] }[];
+    return rows
+      .filter((r) => r.scoring_batch_id)
+      .map((r) => ({ id: r.id, batchId: r.scoring_batch_id as string, roleIds: r.scoring_role_ids ?? [] }));
+  }
+
+  async saveScores(done: Extract<CollectResult, { status: "done" }>, model: string, promptVersion: string) {
+    if (!done.results.length) return;
+    check(
+      await this.db.from("scores").insert(
+        done.results.map((r) => ({
+          role_id: r.roleId,
+          stage: "pre_tailor",
+          score: r.score,
+          breakdown: r.breakdown,
+          top_misses: r.topMisses,
+          model,
+          prompt_version: promptVersion,
+        })),
+      ),
+      "save scores",
+    );
+    check(
+      await this.db.from("ai_usage").insert(
+        done.results.map((r) => ({
+          purpose: "scoring",
+          model,
+          batch: true,
+          input_tokens: r.usage.inputTokens,
+          cache_write_tokens: r.usage.cacheWriteTokens,
+          cache_read_tokens: r.usage.cacheReadTokens,
+          output_tokens: r.usage.outputTokens,
+          cost_usd: r.costUsd,
+          role_id: r.roleId,
+        })),
+      ),
+      "record usage",
+    );
+  }
+
+  async queueState(date: string, freshSince: Date): Promise<QueueInput> {
+    const fresh = check(
+      await this.db.from("roles").select("id, geography").eq("status", "new").gte("discovered_at", freshSince.toISOString()),
+      "read fresh roles",
+    ) as { id: string; geography: Geography }[];
+    const shown = check(
+      await this.db.from("roles").select("id, geography, status").in("status", ["queued", "carried_over"]).lt("queue_date", date),
+      "read shown roles",
+    ) as { id: string; geography: Geography; status: string }[];
+
+    const reviewed = new Set<string>();
+    for (const part of chunks(shown.map((r) => r.id))) {
+      const rows = check(await this.db.from("applications").select("role_id").in("role_id", part), "read applications") as {
+        role_id: string;
+      }[];
+      rows.forEach((r) => reviewed.add(r.role_id));
+    }
+    const scores = await this.scoredRoleIds([...fresh, ...shown].map((r) => r.id));
+    const cand = (r: { id: string; geography: Geography }) => ({ roleId: r.id, geography: r.geography, score: scores.get(r.id) ?? 0 });
+    const open = shown.filter((r) => !reviewed.has(r.id));
+    return {
+      fresh: fresh.filter((r) => scores.has(r.id)).map(cand),
+      unreviewedYesterday: open.filter((r) => r.status === "queued").map(cand),
+      unreviewedCarried: open.filter((r) => r.status === "carried_over").map((r) => r.id),
+    };
+  }
+
+  async hasQueue(date: string) {
+    const res = await this.db.from("roles").select("id", { count: "exact", head: true }).eq("queue_date", date);
+    if (res.error) throw new Error(`check queue: ${res.error.message}`);
+    return (res.count ?? 0) > 0;
+  }
+
+  async applyQueue(date: string, out: QueueOutput) {
+    for (const q of out.queue) {
+      check(
+        await this.db
+          .from("roles")
+          .update({ status: q.carriedOver ? "carried_over" : "queued", queue_date: date, queue_rank: q.rank })
+          .eq("id", q.roleId),
+        "queue role",
+      );
+    }
+    for (const part of chunks(out.dropped)) {
+      check(await this.db.from("roles").update({ status: "dropped", queue_rank: null }).in("id", part), "drop roles");
+    }
+  }
+}

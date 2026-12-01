@@ -1,0 +1,30 @@
+[
+  {
+    "id": "lv-1",
+    "text": "Senior Product Manager - Fraud & Risk",
+    "hostedUrl": "https://jobs.lever.co/tala/lv-1",
+    "applyUrl": "https://jobs.lever.co/tala/lv-1/apply",
+    "createdAt": 1764500000000,
+    "country": "IN",
+    "workplaceType": "hybrid",
+    "categories": { "location": "Chennai, India", "allLocations": ["Chennai, India"] },
+    "descriptionPlain": "Own fraud detection and risk for lending at scale. Payments, machine learning models, experimentation.",
+    "lists": [{ "text": "Requirements", "content": "<li>6+ years of product management</li><li>Fraud or risk experience</li>" }],
+    "salaryRange": { "min": 5000000, "max": 7000000, "currency": "INR", "interval": "per-year-salary" }
+  },
+  {
+    "id": "lv-2",
+    "text": "Technical Program Manager",
+    "hostedUrl": "https://jobs.lever.co/tala/lv-2",
+    "country": "IN",
+    "categories": { "location": "Hyderabad" },
+    "descriptionPlain": "Drive cross-team delivery for the lending platform."
+  },
+  {
+    "id": "lv-3",
+    "text": "Senior Product Manager",
+    "hostedUrl": "https://jobs.lever.co/tala/lv-3",
+    "categories": { "location": "Remote" },
+    "descriptionPlain": "Anywhere."
+  }
+]
