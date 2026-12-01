@@ -1,6 +1,7 @@
 import { sameSecret } from "../auth";
 import { GEOGRAPHIES, ROLE_FAMILIES, type Geography, type RoleFamily } from "../domain";
 import type { Item } from "../review/store";
+import type { Report } from "../tracking/supabase";
 import { TRACKING_STATUSES, type MuseStore, type TrackingStatus } from "./store";
 
 /**
@@ -17,6 +18,8 @@ export interface McpDeps {
   muse: MuseStore;
   /** Approved, not yet submitted applications with fill data (same as GET /api/apply). */
   readyToApply: () => Promise<Item[]>;
+  /** Weekly funnel and submissions with no receipt after 48 hours. */
+  report: () => Promise<Report>;
 }
 
 const str = { type: "string" } as const;
@@ -70,6 +73,11 @@ export const TOOLS = [
       },
       required: ["application_id"],
     },
+  },
+  {
+    name: "weekly_report",
+    description: "Weekly funnel for the last 8 weeks (roles found, queued, approved, submitted, confirmed, interviews, offers, rejections) and submissions with no employer receipt email after 48 hours.",
+    inputSchema: { type: "object", properties: {} },
   },
 ];
 
@@ -134,6 +142,8 @@ async function callTool(name: string, args: Args, deps: McpDeps): Promise<unknow
       const id = text(args, "application_id", { required: true })!;
       return { status: await deps.muse.updateTracking(id, status, note, text(args, "confirmation_ref", { max: 200 }) ?? null) };
     }
+    case "weekly_report":
+      return deps.report();
     default:
       throw new InputError(`unknown tool ${name}`);
   }

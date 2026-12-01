@@ -252,4 +252,29 @@ begin
   raise notice 'ok   - Muse tracks a submitted application, recorded as Muse, submitter stays the user';
 end $$;
 
+-- ---------------------------------------------------------------------------
+-- Confirmations and weekly report (20261206000000_tracking.sql)
+-- ---------------------------------------------------------------------------
+select pg_temp.expect_error($$select app_record_confirmation(id, 'gmail:x', now(), null) from applications where role_id = '00000000-0000-0000-0000-000000000004'$$,
+  'confirming an application the user has not submitted');
+select user_mark_submitted(id) from applications where role_id = '00000000-0000-0000-0000-000000000004';
+update applications set submitted_at = now() - interval '3 days' where role_id = '00000000-0000-0000-0000-000000000004';
+do $$
+begin
+  assert (select count(*) from overdue_confirmations where company is not null) = 1;
+  raise notice 'ok   - a submission with no receipt after 48 hours is flagged';
+end $$;
+select app_record_confirmation(id, 'gmail:r1', now() - interval '2 days', 'receipt: Thanks for applying') from applications where role_id = '00000000-0000-0000-0000-000000000004';
+select pg_temp.expect_error($$select app_record_confirmation(id, 'gmail:r2', now(), null) from applications where role_id = '00000000-0000-0000-0000-000000000004'$$,
+  'confirming twice');
+select muse_update_tracking(id, 'interview', 'Recruiter screen booked', null) from applications where role_id = '00000000-0000-0000-0000-000000000002';
+do $$
+begin
+  assert (select count(*) from overdue_confirmations) = 0;
+  assert (select actor from application_events e join applications a on a.id = e.application_id
+          where a.role_id = '00000000-0000-0000-0000-000000000004' order by e.id desc limit 1) = 'app';
+  assert (select sum(submitted) = 3 and sum(confirmed) = 2 and sum(interviews) = 1 and sum(roles_found) >= 2 from weekly_funnel);
+  raise notice 'ok   - matched receipt confirms as the app; weekly funnel counts submitted, confirmed, interviews';
+end $$;
+
 do $$ begin raise notice 'ALL SCHEMA CHECKS PASSED'; end $$;

@@ -1,0 +1,36 @@
+import { matchConfirmations, type Mail } from "@/lib/tracking/match";
+import { pendingConfirmations, recordConfirmation, trackingReport } from "@/lib/tracking/supabase";
+import { getSupabase } from "@/lib/supabase";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * For the autofill extension (behind the app password). GET: submitted
+ * applications waiting for a receipt. POST { mails }: headers of emails the
+ * extension read (read-only) from the user's mailbox; matched receipts mark
+ * those applications confirmed. Returns what matched and what is overdue.
+ */
+export async function GET() {
+  const db = getSupabase();
+  if (!db) return Response.json({ error: "Database is not configured" }, { status: 503 });
+  return Response.json({ pending: await pendingConfirmations(db) });
+}
+
+const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+
+export async function POST(req: Request) {
+  const db = getSupabase();
+  if (!db) return Response.json({ error: "Database is not configured" }, { status: 503 });
+  const body = (await req.json().catch(() => null)) as { mails?: unknown } | null;
+  if (!Array.isArray(body?.mails) || body.mails.length > 500) return Response.json({ error: "mails must be a list of at most 500" }, { status: 400 });
+  const mails: Mail[] = body.mails.map((m: Record<string, unknown>) => ({
+    id: str(m?.id, 100),
+    from: str(m?.from, 300),
+    subject: str(m?.subject, 300),
+    snippet: str(m?.snippet, 500),
+    date: Number(m?.date) || 0,
+  }));
+  const matches = matchConfirmations(await pendingConfirmations(db), mails.filter((m) => m.id && m.date));
+  for (const m of matches) await recordConfirmation(db, m);
+  return Response.json({ confirmed: matches, overdue: (await trackingReport(db, 0)).overdue });
+}

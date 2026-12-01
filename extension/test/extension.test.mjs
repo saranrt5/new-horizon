@@ -59,3 +59,48 @@ test("loaded extension fills a Greenhouse page from the app feed, uploads the re
     await ctx.close();
   }
 });
+
+test("popup reads receipt headers from the saved mailbox (read-only) and posts them to the app", async () => {
+  const ctx = await chromium.launchPersistentContext("", {
+    channel: "chromium",
+    args: [`--disable-extensions-except=${here("..")}`, `--load-extension=${here("..")}`],
+  });
+  try {
+    const submittedAt = "2026-12-01T17:00:00.000Z";
+    let posted = null;
+    const gmailCalls = [];
+    await ctx.route("http://localhost:3000/api/apply", (r) => r.fulfill({ json: { applications: [] } }));
+    await ctx.route("http://localhost:3000/api/tracking", (r) => {
+      if (r.request().method() === "GET") return r.fulfill({ json: { pending: [{ applicationId: "a1", company: "Coinbase", title: "Senior PM", submittedAt }] } });
+      posted = r.request().postDataJSON();
+      r.fulfill({ json: { confirmed: [{ applicationId: "a1" }], overdue: [{ company: "Stripe" }] } });
+    });
+    await ctx.route("https://gmail.googleapis.com/**", (r) => {
+      const url = new URL(r.request().url());
+      gmailCalls.push(r.request().method() + " " + url.pathname);
+      if (url.pathname.endsWith("/profile")) return r.fulfill({ json: { emailAddress: "saranrt.pm@gmail.com" } });
+      if (url.pathname.endsWith("/messages")) {
+        assert.match(url.searchParams.get("q"), new RegExp(`^after:${Math.floor((Date.parse(submittedAt) - 600000) / 1000)} `));
+        return r.fulfill({ json: { messages: [{ id: "m1" }] } });
+      }
+      r.fulfill({
+        json: { id: "m1", snippet: "We received your application", internalDate: "1764608700000", payload: { headers: [{ name: "From", value: "Coinbase <no-reply@greenhouse.io>" }, { name: "Subject", value: "Thank you for applying to Coinbase" }] } },
+      });
+    });
+
+    const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker"));
+    await sw.evaluate(async () => {
+      await chrome.storage.local.set({ appUrl: "http://localhost:3000", password: "pw", clientId: "cid", mailbox: "saranrt.pm@gmail.com" });
+      await chrome.storage.session.set({ tok: { email: "saranrt.pm@gmail.com", token: "t", exp: Date.now() + 3600000 } });
+    });
+    const page = await ctx.newPage();
+    await page.goto(new URL("popup.html", sw.url()).href);
+    await page.waitForFunction(() => document.getElementById("mail").textContent, null, { timeout: 15000 });
+
+    assert.equal(await page.textContent("#mail"), "1 receipt matched. No receipt after 48 hours: Stripe.");
+    assert.deepEqual(posted, { mails: [{ id: "m1", from: "Coinbase <no-reply@greenhouse.io>", subject: "Thank you for applying to Coinbase", snippet: "We received your application", date: 1764608700000 }] });
+    assert.ok(gmailCalls.every((c) => c.startsWith("GET ")), "only reads mail");
+  } finally {
+    await ctx.close();
+  }
+});

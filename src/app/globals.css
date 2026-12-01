@@ -50,3 +50,7 @@ button, .button {
 .primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 .warn { border-left-color: #d97706; }
 .tag.warn { border-color: #d97706; color: #d97706; }
+.funnel { overflow-x: auto; }
+.funnel table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.funnel th, .funnel td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+.funnel th:first-child, .funnel td:first-child { text-align: left; }

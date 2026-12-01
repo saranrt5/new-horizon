@@ -9,7 +9,7 @@ const TOKEN = "muse-secret";
 function setup() {
   const muse = new MemoryMuseStore();
   const review = new MemoryReviewStore(sampleItems());
-  const deps: McpDeps = { muse, readyToApply: () => review.readyToApply() };
+  const deps: McpDeps = { muse, readyToApply: () => review.readyToApply(), report: async () => ({ weeks: [{ week_start: "2026-11-30", interviews: 1 }], overdue: [] }) };
   let id = 0;
   const rpc = async (method: string, params?: object, auth = `Bearer ${TOKEN}`) => {
     const res = await serveMcp(
@@ -33,7 +33,7 @@ describe("Muse MCP endpoint", () => {
     const byKey = await serveMcp(
       new Request(`https://nh.example/api/mcp?key=${TOKEN}`, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) }),
       TOKEN,
-      () => ({ muse: new MemoryMuseStore(), readyToApply: async () => [] }),
+      () => ({ muse: new MemoryMuseStore(), readyToApply: async () => [], report: async () => ({ weeks: [], overdue: [] }) }),
     );
     expect(byKey.status).toBe(200);
   });
@@ -45,11 +45,11 @@ describe("Muse MCP endpoint", () => {
     const note = await serveMcp(
       new Request("https://nh.example/api/mcp", { method: "POST", headers: { authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) }),
       TOKEN,
-      () => ({ muse: new MemoryMuseStore(), readyToApply: async () => [] }),
+      () => ({ muse: new MemoryMuseStore(), readyToApply: async () => [], report: async () => ({ weeks: [], overdue: [] }) }),
     );
     expect(note.status).toBe(202);
     const names = (await rpc("tools/list")).body.result.tools.map((t: { name: string }) => t.name);
-    expect(names).toEqual(["list_roles", "get_role", "add_role", "list_ready_to_apply", "update_tracking"]);
+    expect(names).toEqual(["list_roles", "get_role", "add_role", "list_ready_to_apply", "update_tracking", "weekly_report"]);
     expect(names.join(" ")).not.toMatch(/approve|submit|skip/);
     expect((await rpc("resources/list")).body.error.code).toBe(-32601);
   });
@@ -107,12 +107,13 @@ describe("Muse MCP endpoint", () => {
     const ok = await call("update_tracking", { application_id: "app_done", status: "interview", note: "Recruiter screen Dec 4" });
     expect(ok.structuredContent).toEqual({ status: "interview" });
     expect(muse.apps[1].events).toEqual([{ actor: "muse", from: "submitted", to: "interview", note: "Recruiter screen Dec 4" }]);
+    expect((await call("weekly_report", {})).structuredContent).toEqual({ weeks: [{ week_start: "2026-11-30", interviews: 1 }], overdue: [] });
   });
 
   it("never reaches the user-only SQL functions", () => {
     for (const f of ["mcp.ts", "store-supabase.ts", "../../app/api/mcp/route.ts"]) {
       expect(readFileSync(new URL(f, import.meta.url), "utf8")).not.toMatch(/user_approve_resume|user_skip_role|user_mark_submitted|\.approve\(|markSubmitted|\.skip\(/);
     }
-    expect(TOOLS).toHaveLength(5);
+    expect(TOOLS).toHaveLength(6);
   });
 });

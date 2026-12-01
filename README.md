@@ -138,11 +138,26 @@ cannot reach the review screen's approve, skip or submitted buttons.
 | `add_role` | Needs the job text. Stores a role as added by Muse (`status new`); the daily run scores and queues it. Same job URL returns the stored role. |
 | `list_ready_to_apply` | The user's approved, unsubmitted applications with fill data (same as `GET /api/apply`). |
 | `update_tracking` | Only after the user submitted: `confirmed`, `interview`, `offer` or `rejected`, and/or a note, via the `muse_update_tracking` SQL function, recorded as `muse`. |
+| `weekly_report` | Weekly funnel for the last 8 weeks and submissions with no receipt email after 48 hours (same as `/report`). |
 
 There is no tool to approve a resume, skip a role or mark an application submitted, and the
 database refuses those from Muse anyway (`approved_by`/`submitted_by` must be `user`; Muse cannot
 set `submitted` or `ready_for_user`). Connect from Claude: add a custom connector (or
 `claude mcp add --transport http muse-nh https://<app>/api/mcp --header "Authorization: Bearer <token>"`).
+
+## Confirmations and weekly report (`/report`, `src/lib/tracking`)
+
+- **Receipts**: each time the extension popup opens, it reads the From, Subject and snippet of
+  recent emails in the mailbox saved in its Settings (Gmail, read-only, same Google client id as
+  emailed codes) since the oldest unconfirmed submission, and posts them to `/api/tracking`. The app
+  matches a receipt to a submitted application by company, title and time (rejections are left
+  alone) and marks it `confirmed` via `app_record_confirmation`, recorded as `app`, with the Gmail
+  message id as `confirmation_ref`. Nothing sends, labels or changes mail.
+- **Flag**: a submission with no matched receipt after 48 hours is listed on `/report`, in the
+  popup and in Muse's `weekly_report` (`overdue_confirmations` view). Flagging needs no mail access.
+- **Weekly report**: `/report` shows, per week, roles found, queued, approved, submitted,
+  confirmed, interviews, offers and rejections (`weekly_funnel` view). Interviews, offers and
+  rejections come from tracking updates (Muse's `update_tracking`).
 
 ## Data model (`supabase/migrations`)
 
