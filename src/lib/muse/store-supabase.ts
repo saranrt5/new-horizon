@@ -63,7 +63,7 @@ export class SupabaseMuseStore implements MuseStore {
           location_text: r.locationText ?? null,
           geography: r.geography ?? null,
           role_family: r.roleFamily ?? null,
-          jd_text: r.jdText ?? null,
+          jd_text: r.jdText,
           dedupe_key: r.geography ? dedupeKey({ company: r.company, title: r.title, geography: r.geography }) : null,
         })
         .select("id")

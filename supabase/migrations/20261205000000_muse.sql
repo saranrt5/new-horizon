@@ -36,8 +36,11 @@ begin
       notes = case when p_note is null then notes else concat_ws(E'\n', notes, '[muse] ' || p_note) end
   where id = p_application;
 
-  insert into application_events (application_id, actor, from_status, to_status, note)
-  values (p_application, 'muse', prev, next_status, p_note);
+  -- A note alone lives in applications.notes: an event to 'submitted' must be the user's.
+  if p_status is not null then
+    insert into application_events (application_id, actor, from_status, to_status, note)
+    values (p_application, 'muse', prev, next_status, p_note);
+  end if;
   return next_status;
 end $$;
 

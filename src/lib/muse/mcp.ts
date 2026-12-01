@@ -47,9 +47,9 @@ export const TOOLS = [
         location_text: str,
         geography: { type: "string", enum: GEOGRAPHIES },
         role_family: { type: "string", enum: ROLE_FAMILIES },
-        jd_text: { type: "string", description: "Full job description text" },
+        jd_text: { type: "string", description: "Full job description text (needed for scoring and tailoring)" },
       },
-      required: ["company", "title", "jd_url"],
+      required: ["company", "title", "jd_url", "jd_text"],
     },
   },
   {
@@ -123,7 +123,7 @@ async function callTool(name: string, args: Args, deps: McpDeps): Promise<unknow
         locationText: text(args, "location_text", { max: 200 }),
         geography: text(args, "geography", { oneOf: GEOGRAPHIES }) as Geography | undefined,
         roleFamily: text(args, "role_family", { oneOf: ROLE_FAMILIES }) as RoleFamily | undefined,
-        jdText: text(args, "jd_text", { max: 50_000 }),
+        jdText: text(args, "jd_text", { required: true, max: 50_000 })!,
       });
     case "list_ready_to_apply":
       return { applications: await deps.readyToApply() };

@@ -39,7 +39,7 @@ export class MemoryMuseStore implements MuseStore {
     const prev = a.status;
     a.status = status ?? prev;
     if (note) a.notes.push(`[muse] ${note}`);
-    a.events.push({ actor: "muse", from: prev, to: a.status, note });
+    if (status) a.events.push({ actor: "muse", from: prev, to: a.status, note });
     return a.status;
   }
 }

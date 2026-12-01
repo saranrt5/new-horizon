@@ -56,10 +56,10 @@ describe("Muse MCP endpoint", () => {
 
   it("adds a role as Muse, dedupes by job URL, lists and reads it", async () => {
     const { call, muse } = setup();
-    const added = await call("add_role", { company: "Acme", title: "Staff PM", jd_url: "https://acme.example/jobs/1", geography: "usa", role_family: "staff_pm" });
+    const added = await call("add_role", { company: "Acme", title: "Staff PM", jd_url: "https://acme.example/jobs/1", geography: "usa", role_family: "staff_pm", jd_text: "Own risk." });
     expect(added.structuredContent).toEqual({ roleId: "role_1", existing: false });
     expect(muse.roles[0]).toMatchObject({ addedBy: "muse", status: "new" });
-    expect((await call("add_role", { company: "Acme", title: "Staff PM", jd_url: "https://acme.example/jobs/1" })).structuredContent.existing).toBe(true);
+    expect((await call("add_role", { company: "Acme", title: "Staff PM", jd_url: "https://acme.example/jobs/1", jd_text: "x" })).structuredContent.existing).toBe(true);
 
     expect((await call("list_roles", { status: "new" })).structuredContent.roles).toHaveLength(1);
     expect((await call("get_role", { role_id: "role_1" })).structuredContent.role.company).toBe("Acme");
@@ -69,10 +69,11 @@ describe("Muse MCP endpoint", () => {
   it("validates input at the boundary", async () => {
     const { call, muse } = setup();
     for (const bad of [
-      { company: "A", title: "T" }, // no URL
-      { company: "A", title: "T", jd_url: "javascript:alert(1)" },
-      { company: "A", title: "T", jd_url: "https://x.example", geography: "london" },
-      { company: "A", title: 5, jd_url: "https://x.example" },
+      { company: "A", title: "T", jd_text: "x" }, // no URL
+      { company: "A", title: "T", jd_url: "https://x.example" }, // no job text
+      { company: "A", title: "T", jd_url: "javascript:alert(1)", jd_text: "x" },
+      { company: "A", title: "T", jd_url: "https://x.example", geography: "london", jd_text: "x" },
+      { company: "A", title: 5, jd_url: "https://x.example", jd_text: "x" },
     ]) {
       expect((await call("add_role", bad)).isError).toBe(true);
     }
@@ -101,6 +102,8 @@ describe("Muse MCP endpoint", () => {
     expect((await call("update_tracking", { application_id: "app_done", status: "submitted" })).isError).toBe(true);
     expect((await call("update_tracking", { application_id: "app_done", status: "ready_for_user" })).isError).toBe(true);
     expect((await call("update_tracking", { application_id: "app_done" })).isError).toBe(true);
+    expect((await call("update_tracking", { application_id: "app_done", note: "Recruiter emailed" })).structuredContent).toEqual({ status: "submitted" });
+    expect(muse.apps[1].events).toEqual([]); // a note alone is no event
     const ok = await call("update_tracking", { application_id: "app_done", status: "interview", note: "Recruiter screen Dec 4" });
     expect(ok.structuredContent).toEqual({ status: "interview" });
     expect(muse.apps[1].events).toEqual([{ actor: "muse", from: "submitted", to: "interview", note: "Recruiter screen Dec 4" }]);

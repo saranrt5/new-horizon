@@ -235,6 +235,12 @@ select pg_temp.expect_error($$insert into application_events (application_id, ac
 select pg_temp.expect_error($$update applications set status = 'submitted', submitted_by = 'muse', submitted_at = now()
   where role_id = '00000000-0000-0000-0000-000000000004'$$, 'Muse as submitter');
 
+select muse_update_tracking(id, null, 'Recruiter emailed', null) from applications where role_id = '00000000-0000-0000-0000-000000000002';
+do $$
+begin
+  assert (select status = 'submitted' and notes like '%[muse] Recruiter emailed%' from applications where role_id = '00000000-0000-0000-0000-000000000002');
+  raise notice 'ok   - Muse adds a note to a submitted application without a Muse submit event';
+end $$;
 select muse_update_tracking(id, 'confirmed', 'ATS receipt email', 'gmail:abc') from applications where role_id = '00000000-0000-0000-0000-000000000002';
 do $$
 begin

@@ -135,7 +135,7 @@ cannot reach the review screen's approve, skip or submitted buttons.
 |---|---|
 | `list_roles` | Roles newest first, optional status filter, with each role's application status. |
 | `get_role` | One role: job post, fit scores, newest resume package (PDF/Word links valid 1 hour, gaps, Why-company draft), application and its history. |
-| `add_role` | Stores a role as added by Muse (`status new`); the daily run scores and queues it. Same job URL returns the stored role. |
+| `add_role` | Needs the job text. Stores a role as added by Muse (`status new`); the daily run scores and queues it. Same job URL returns the stored role. |
 | `list_ready_to_apply` | The user's approved, unsubmitted applications with fill data (same as `GET /api/apply`). |
 | `update_tracking` | Only after the user submitted: `confirmed`, `interview`, `offer` or `rejected`, and/or a note, via the `muse_update_tracking` SQL function, recorded as `muse`. |
 

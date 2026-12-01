@@ -8,7 +8,7 @@ export interface NewRole {
   locationText?: string;
   geography?: Geography;
   roleFamily?: RoleFamily;
-  jdText?: string;
+  jdText: string;
 }
 
 export const TRACKING_STATUSES = ["confirmed", "interview", "offer", "rejected"] as const;
