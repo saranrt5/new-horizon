@@ -1,7 +1,21 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
-    { "path": "/api/cron/discover", "schedule": "0 10 * * *" },
-    { "path": "/api/cron/rank", "schedule": "0 14 * * *" }
+    {
+      "path": "/api/cron/discover",
+      "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/cron/rank",
+      "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/cron/tailor",
+      "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/cron/tailor",
+      "schedule": "0 18 * * *"
+    }
   ]
 }

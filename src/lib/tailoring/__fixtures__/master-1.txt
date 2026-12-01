@@ -1,0 +1,6 @@
+                                   ALEX EXAMPLE
+PROFESSIONAL SUMMARY
+Senior Product Manager serving 90+ million users at Fortune 500 scale, specializing in digital payments.
+EXPERIENCE
+  • Launched digital wallet integrations (Apple Pay, Google Pay) across web and mobile checkout
+  • Cut chargebacks 40% with ML fraud controls

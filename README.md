@@ -36,6 +36,38 @@ Without `ANTHROPIC_API_KEY` or a filled master, roles are stored and scoring wai
 
 Nothing here creates, fills or submits an application.
 
+## Tailoring (`src/lib/tailoring`)
+
+Extract-only, per the approved rule: one template (layout) plus up to three masters (facts).
+
+- **Source bank** (`sources.ts`): each master as numbered lines. Master 2 has the preferred
+  wording (lowest `precedence`); master 1 facts found nowhere else are flagged
+  (`flag_sole_facts`); master 3 lines carry no numbers (`no_numbers`) and are cited by id
+  (`M3:3.4`).
+- **Model** (`tailorer.ts`): Sonnet 5.5 for US roles, Haiku 5.5 elsewhere, through the Message
+  Batches API with structured output (`schema.ts`). Every line of the reply carries citations:
+  a master reference (`M2:50-51`) plus a quote copied from those lines. The masters sit in a
+  cached system block. A `MockTailorer` quotes master lines verbatim for tests and for running
+  before an API key exists.
+- **Grounding checks** (`validate.ts`): each quote must really be in its cited lines; no number,
+  acronym/tool name or stronger word (ML, led, real-time...) that the cited lines lack; the
+  settled chargeback conflict; umbrella master-3 facts kept whole; every master-2 employer
+  present with title, location and dates as written; competency items copied exactly; every
+  "Why <company>" sentence quotes the job post or a master. A resume with any error is not
+  stored; the role is retried once with the errors in the prompt.
+- **Output** (`render.ts`): a PDF in the template layout that must fit 2 pages (font steps down
+  from 10 to 8.5 pt before giving up), always named `Saran_Ravindranath_Resume.pdf`; markdown
+  with and without source tags; the "Why <company>" draft; the gap list.
+- **Daily run**: `/api/cron/tailor` (7 AM and 10 AM Pacific) collects finished batches, then
+  sends queued roles that have no resume. Past $75 month-to-date only US roles are tailored; the
+  $90 cap stops everything. The database re-checks every citation quote against the master text.
+
+Local, no database: `npm run tailor:local -- --sources sources.json --jobs jobs.json --out out/
+[--mode live]` (see `scripts/tailor-local.ts`). Load masters into Supabase with
+`npm run sources:load -- --sources sources.json`.
+
+Nothing here approves a resume or submits an application.
+
 ## Data model (`supabase/migrations`)
 
 | Table | Holds |
@@ -51,6 +83,7 @@ Nothing here creates, fills or submits an application.
 | `app_settings` | Daily review limit (max 40), spend cap (max $90), throttle, fit line, daily scoring limit. |
 | `discovery_runs` | One row per discover run: counts, errors, and the scoring batch until it is collected. |
 | `ai_usage` | Tokens and cost of every Claude API call, for the monthly cap. |
+| `tailoring_jobs` | One row per role per tailoring attempt (max 2), with the grounding errors that sent it back. |
 
 Row level security is on for every table with no policies, so only the server (service role) can
 read or write.

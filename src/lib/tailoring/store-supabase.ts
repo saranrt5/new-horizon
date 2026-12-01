@@ -1,0 +1,225 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Geography } from "../domain";
+import type { JobPatch, SavedResume, Sources, TailoringSettings, TailoringStore, TailorTask, UsageRow } from "./store";
+
+function check<T>(res: { data: T; error: { message: string } | null }, what: string): T {
+  if (res.error) throw new Error(`${what}: ${res.error.message}`);
+  return res.data;
+}
+
+/** Supabase-backed tailoring store (server only, service role). Schema: supabase/migrations. */
+export class SupabaseTailoringStore implements TailoringStore {
+  constructor(private readonly db: SupabaseClient) {}
+
+  async getSettings(): Promise<TailoringSettings> {
+    const s = check(await this.db.from("app_settings").select("*").single(), "read settings") as Record<string, number>;
+    return {
+      monthlySpendCapUsd: Number(s.monthly_spend_cap_usd),
+      tailoringThrottleUsd: Number(s.tailoring_throttle_usd),
+      dailyTailoringLimit: s.daily_tailoring_limit,
+    };
+  }
+
+  async getSources(): Promise<Sources | null> {
+    const rows = check(
+      await this.db
+        .from("resume_sources")
+        .select("kind, slot, label, content_text, precedence, flag_sole_facts, no_numbers")
+        .not("content_text", "is", null),
+      "read resume sources",
+    ) as {
+      kind: string;
+      slot: 1 | 2 | 3;
+      label: string | null;
+      content_text: string;
+      precedence: number | null;
+      flag_sole_facts: boolean;
+      no_numbers: boolean;
+    }[];
+    const template = rows.find((r) => r.kind === "template");
+    const masters = rows.filter((r) => r.kind === "master");
+    if (!template || masters.length === 0) return null;
+    return {
+      templateText: template.content_text,
+      masters: masters.map((m) => ({
+        slot: m.slot,
+        label: m.label,
+        text: m.content_text,
+        precedence: m.precedence ?? 10 + m.slot,
+        flagSoleFacts: m.flag_sole_facts,
+        noNumbers: m.no_numbers,
+      })),
+    };
+  }
+
+  async rolesToTailor(limit: number, maxAttempts: number): Promise<TailorTask[]> {
+    const roles = check(
+      await this.db
+        .from("roles")
+        .select("id, company, title, jd_text, geography, queue_date, queue_rank")
+        .in("status", ["queued", "carried_over"])
+        .not("jd_text", "is", null)
+        .order("queue_date", { ascending: true })
+        .order("queue_rank", { ascending: true })
+        .limit(500),
+      "read queued roles",
+    ) as { id: string; company: string; title: string; jd_text: string; geography: Geography | null }[];
+    if (roles.length === 0) return [];
+    const ids = roles.map((r) => r.id);
+    const resumes = check(await this.db.from("tailored_resumes").select("role_id").in("role_id", ids), "read resumes") as {
+      role_id: string;
+    }[];
+    const jobs = check(
+      await this.db.from("tailoring_jobs").select("role_id, attempt, status, errors").in("role_id", ids).order("attempt"),
+      "read tailoring jobs",
+    ) as { role_id: string; attempt: number; status: string; errors: string[] }[];
+    const hasResume = new Set(resumes.map((r) => r.role_id));
+    const out: TailorTask[] = [];
+    for (const r of roles) {
+      if (hasResume.has(r.id)) continue;
+      const past = jobs.filter((j) => j.role_id === r.id);
+      if (past.some((j) => j.status === "pending") || past.length >= maxAttempts) continue;
+      const last = past[past.length - 1];
+      out.push({
+        roleId: r.id,
+        company: r.company,
+        title: r.title,
+        jdText: r.jd_text,
+        geography: r.geography,
+        attempt: past.length + 1,
+        previousErrors: last?.errors?.length ? last.errors : undefined,
+      });
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
+  async jdText(roleId: string): Promise<string> {
+    const r = check(await this.db.from("roles").select("jd_text").eq("id", roleId).single(), "read job text") as { jd_text: string | null };
+    return r.jd_text ?? "";
+  }
+
+  async monthToDateSpendUsd(now: Date) {
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+    const rows = check(await this.db.from("ai_usage").select("cost_usd").gte("created_at", start), "read spend") as { cost_usd: number | string }[];
+    return rows.reduce((s, r) => s + Number(r.cost_usd), 0);
+  }
+
+  async startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number }[], now: Date) {
+    check(
+      await this.db.from("tailoring_jobs").insert(
+        jobs.map((j) => ({ role_id: j.roleId, batch_id: batchId, model: j.model, attempt: j.attempt, created_at: now.toISOString() })),
+      ),
+      "start tailoring jobs",
+    );
+  }
+
+  async pendingBatchIds() {
+    const rows = check(await this.db.from("tailoring_jobs").select("batch_id").eq("status", "pending"), "read pending jobs") as {
+      batch_id: string;
+    }[];
+    return [...new Set(rows.map((r) => r.batch_id))];
+  }
+
+  async finishJob(batchId: string, roleId: string, patch: JobPatch, now: Date) {
+    check(
+      await this.db
+        .from("tailoring_jobs")
+        .update({
+          status: patch.status,
+          errors: patch.errors ?? [],
+          tailored_resume_id: patch.tailoredResumeId ?? null,
+          finished_at: now.toISOString(),
+        })
+        .eq("batch_id", batchId)
+        .eq("role_id", roleId),
+      "finish tailoring job",
+    );
+  }
+
+  async saveResume(r: SavedResume): Promise<string> {
+    const sources = check(await this.db.from("resume_sources").select("id, kind, slot"), "read source ids") as {
+      id: string;
+      kind: string;
+      slot: number;
+    }[];
+    const template = sources.find((s) => s.kind === "template")!;
+    const masterId = (slot: number) => sources.find((s) => s.kind === "master" && s.slot === slot)!.id;
+    const prev = check(
+      await this.db.from("tailored_resumes").select("version").eq("role_id", r.roleId).order("version", { ascending: false }).limit(1),
+      "read resume versions",
+    ) as { version: number }[];
+    const version = (prev[0]?.version ?? 0) + 1;
+    const path = `${r.roleId}/v${version}/${r.fileName}`;
+    const up = await this.db.storage.from("tailored").upload(path, r.pdf, { contentType: "application/pdf", upsert: false });
+    if (up.error) throw new Error(`upload resume PDF: ${up.error.message}`);
+
+    const row = check(
+      await this.db
+        .from("tailored_resumes")
+        .insert({
+          role_id: r.roleId,
+          version,
+          template_id: template.id,
+          model: r.model,
+          prompt_version: r.promptVersion,
+          markdown: r.markdown,
+          markdown_tagged: r.markdownTagged,
+          output_json: r.output,
+          pdf_path: path,
+          pdf_sha256: r.pdfSha256,
+          page_count: r.pageCount,
+          font_size: r.fontSize,
+          file_name: r.fileName,
+          gaps: r.gaps,
+          why_company: r.whyCompany,
+          validation: { errors: r.report.errors, warnings: r.report.warnings, wordCount: r.report.wordCount, whyWordCount: r.report.whyWordCount },
+          review_flags: r.report.flags,
+          cost_usd: r.costUsd,
+        })
+        .select("id")
+        .single(),
+      "insert tailored resume",
+    ) as { id: string };
+
+    const lines = r.lines.map((l) => ({
+      tailored_resume_id: row.id,
+      section: l.section,
+      position: l.position,
+      text: l.text,
+      master_id: masterId(l.masterSlot),
+      master_line: l.masterLine,
+      master_excerpt: l.excerpt,
+      cites: l.cites,
+      needs_confirmation: l.needsConfirmation,
+    }));
+    const ins = await this.db.from("tailored_bullets").insert(lines);
+    if (ins.error) {
+      // Keep the store consistent: a resume whose lines fail the database's grounding check is not kept.
+      await this.db.from("tailored_resumes").delete().eq("id", row.id);
+      await this.db.storage.from("tailored").remove([path]);
+      throw new Error(`insert resume lines: ${ins.error.message}`);
+    }
+    return row.id;
+  }
+
+  async logUsage(rows: UsageRow[]) {
+    if (rows.length === 0) return;
+    check(
+      await this.db.from("ai_usage").insert(
+        rows.map((r) => ({
+          purpose: "tailoring",
+          model: r.model || "unknown",
+          batch: true,
+          input_tokens: r.usage.inputTokens,
+          cache_write_tokens: r.usage.cacheWriteTokens,
+          cache_read_tokens: r.usage.cacheReadTokens,
+          output_tokens: r.usage.outputTokens,
+          cost_usd: r.costUsd,
+          role_id: r.roleId,
+        })),
+      ),
+      "log tailoring usage",
+    );
+  }
+}

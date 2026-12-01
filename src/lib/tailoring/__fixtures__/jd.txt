@@ -1,0 +1,4 @@
+Acme Pay is building the trust layer for online payments. As Senior Product Manager, Fraud, you will own fraud
+rules and chargeback reduction for card payments, partner with data science on risk decisioning, and present
+trade-offs to leadership. Requirements: 8+ years of product management; payments and 3-D Secure experience;
+experience with SQL; experience with real-time ML detection; crypto experience a plus.

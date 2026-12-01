@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import { bank, goodOutput, JD } from "./__fixtures__/fixture";
+import { parseRef, quoteIn, resolveRef } from "./sources";
+import { umbrellas, validateOutput } from "./validate";
+
+const codes = (o = goodOutput()) => validateOutput(bank(), o, JD).errors.map((e) => e.code);
+
+describe("source bank", () => {
+  it("reads every role of the preferred master, including one after a page break", () => {
+    const b = bank();
+    expect(b.preferred.id).toBe("M2");
+    expect(b.roles.map((r) => r.employer)).toEqual(["Bigmart Groceries (via Consultco)", "Example Bank (via Outsourceco)", "Parts Online", "Old Bank"]);
+    expect(b.roles[0]).toMatchObject({ location: "Springfield, CA", dates: "Sep 2021 - Present", ref: "M2:15-16" });
+    expect(b.template).toMatchObject({ name: "ALEX EXAMPLE", fileName: "Saran_Ravindranath_Resume.pdf", maxPages: 2 });
+  });
+
+  it("resolves line ranges and line ids, and quotes across wrapped lines", () => {
+    const b = bank();
+    expect(parseRef("M3:3.2")).toEqual({ master: "M3", loc: "3.2" });
+    expect(parseRef("M4:1")).toBeNull();
+    const r = resolveRef(b, "M2:21-22")!;
+    expect(quoteIn("cutting chargebacks 40%", r.text)).toBe(true);
+    expect(resolveRef(b, "M2:999")).toBeNull();
+    expect(resolveRef(b, "M2:1-40")).toBeNull(); // too wide to be one citation
+    expect(resolveRef(b, "M3:3.2")?.text).toMatch(/^Presented risk trade-offs/);
+  });
+});
+
+describe("grounding checks", () => {
+  it("passes a resume where every line traces to a master", () => {
+    const rep = validateOutput(bank(), goodOutput(), JD);
+    expect(rep.errors).toEqual([]);
+    expect(rep.flags).toEqual([]);
+  });
+
+  it("rejects a line with no citation, a bad reference, or a quote the master lacks", () => {
+    const o = goodOutput();
+    o.summary[0].cites = [];
+    o.experience[0].subsections[0].bullets[0].cites[0].ref = "M2:500";
+    o.experience[0].subsections[0].bullets[1].cites[0].quote = "Cut processor fees $2M a year";
+    expect(codes(o)).toEqual(expect.arrayContaining(["no_citation", "bad_ref", "quote_not_in_master"]));
+  });
+
+  it("rejects numbers, names and stronger claims the cited lines do not have", () => {
+    const o = goodOutput();
+    o.experience[0].subsections[0].bullets[0].text += " across 12 markets";
+    o.experience[1].subsections[0].bullets[0].text = "Automated purchase-order creation across SAP, Coupa and ServiceNow for $9M in annual savings";
+    o.experience[2].subsections[0].bullets[0].text = "Led an ML redesign of checkout as a single page, lifting conversion 11%";
+    const c = codes(o);
+    expect(c.filter((x) => x === "number_not_in_source")).toHaveLength(1);
+    expect(c).toContain("claim_upgrade");
+    const names = validateOutput(bank(), (() => {
+      const p = goodOutput();
+      p.experience[1].subsections[0].bullets[0].text = "Automated purchase-order creation across SAP and NetSuite for $9M in annual savings";
+      return p;
+    })(), JD).errors.map((e) => e.message);
+    expect(names.join(" ")).toMatch(/NetSuite/);
+  });
+
+  it("applies the settled conflict: the chargeback cut is never described as ML", () => {
+    const o = goodOutput();
+    o.experience[0].subsections[0].bullets[0] = {
+      text: "Cut chargebacks 40% with ML fraud controls",
+      cites: [{ ref: "M1:6", quote: "Cut chargebacks 40% with ML fraud controls" }],
+    };
+    expect(codes(o)).toContain("conflict:chargeback-not-ml");
+  });
+
+  it("flags facts found only in master 1 for the user to confirm", () => {
+    const o = goodOutput();
+    o.experience[0].subsections[0].bullets.push({
+      text: "Launched digital wallet integrations (Apple Pay, Google Pay) across web and mobile checkout",
+      cites: [{ ref: "M1:5", quote: "Launched digital wallet integrations" }],
+    });
+    const rep = validateOutput(bank(), o, JD);
+    expect(rep.errors).toEqual([]);
+    expect(rep.flags).toHaveLength(1);
+    expect(rep.flags[0].reason).toMatch(/only in M1/);
+  });
+
+  it("keeps master 3 lines free of numbers and never narrows an umbrella fact", () => {
+    expect(umbrellas("Worked on risk (account takeover, login fraud or identity verification). (Q2)")).toEqual([
+      ["account takeover", "login fraud", "identity verification"],
+    ]);
+    expect(umbrellas("(Q13; type of work unconfirmed, do not name chatbot, agent or RAG)")).toEqual([]);
+    const o = goodOutput();
+    o.experience[0].subsections[0].bullets[2].text = "Worked on account takeover prevention";
+    o.summary[1].text = "Presented risk trade-offs to 5 VPs and directors";
+    const c = codes(o);
+    expect(c).toContain("umbrella_narrowed");
+    expect(c).toContain("number_not_in_source");
+  });
+
+  it("requires every employer of master 2, with dates and location as written", () => {
+    const o = goodOutput();
+    o.experience.splice(3, 1);
+    o.experience[1].dates = "2019 - 2021";
+    o.experience[2].title = "Senior Technical Analyst";
+    const c = codes(o);
+    expect(c).toContain("role_dropped");
+    expect(c).toContain("role_header_changed");
+    expect(c).toContain("unknown_role");
+  });
+
+  it("requires competency items copied exactly", () => {
+    const o = goodOutput();
+    o.competencies[0].items.push("Real-time Fraud Detection");
+    expect(codes(o)).toContain("item_not_in_source");
+  });
+
+  it("grounds every 'Why company' sentence in the job post or the masters", () => {
+    const o = goodOutput();
+    o.why_company.push({ text: "I have always loved Acme Pay.", jd_quotes: [], cites: [] });
+    o.why_company.push({ text: "Acme Pay is the market leader.", jd_quotes: ["the market leader in payments"], cites: [] });
+    const c = codes(o);
+    expect(c).toContain("why_ungrounded");
+    expect(c).toContain("quote_not_in_jd");
+  });
+});

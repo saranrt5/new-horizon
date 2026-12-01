@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+import { bank, goodOutput, JD, MASTER_2, MASTERS } from "./__fixtures__/fixture";
+import { importPilotMarkdown } from "./import-md";
+import { runTailorCollect, runTailorSubmit } from "./pipeline";
+import { renderMarkdown, renderPdf } from "./render";
+import { MemoryTailoringStore, type MemRole } from "./store-memory";
+import { estimateTailorCost, MockTailorer, mockOutput, modelFor } from "./tailorer";
+import { validateOutput } from "./validate";
+
+const role = (id: string, geography: MemRole["geography"], queueRank: number): MemRole => ({
+  id, company: "Acme Pay", title: "Senior Product Manager, Fraud", jdText: JD, geography, status: "queued", queueRank,
+});
+
+function setup(roles: MemRole[]) {
+  const store = new MemoryTailoringStore({ templateText: MASTER_2, masters: MASTERS });
+  store.roles = roles;
+  const tailorer = new MockTailorer();
+  return { store, tailorer, deps: { store, tailorer, now: () => new Date("2026-12-02T15:00:00Z") } };
+}
+
+describe("model routing and cost", () => {
+  it("uses Sonnet 5.5 for US roles and Haiku 5.5 elsewhere", () => {
+    expect(modelFor("bay_area")).toBe("claude-sonnet-5-5");
+    expect(modelFor("usa")).toBe("claude-sonnet-5-5");
+    expect(modelFor("chennai")).toBe("claude-haiku-5-5");
+    expect(modelFor(null)).toBe("claude-haiku-5-5");
+  });
+
+  it("estimates a few cents per US resume and much less elsewhere", () => {
+    const b = bank();
+    const us = estimateTailorCost({ roleId: "a", company: "", title: "", jdText: JD, model: "claude-sonnet-5-5" }, b);
+    const india = estimateTailorCost({ roleId: "a", company: "", title: "", jdText: JD, model: "claude-haiku-5-5" }, b);
+    expect(us).toBeGreaterThan(0);
+    expect(us).toBeLessThan(0.1);
+    expect(india).toBeLessThan(us / 5);
+  });
+});
+
+describe("mock tailorer", () => {
+  it("produces a resume that passes every grounding check", () => {
+    const b = bank();
+    const out = mockOutput(b, { roleId: "r", company: "Acme", title: "PM", jdText: JD });
+    expect(validateOutput(b, out, JD).errors).toEqual([]);
+    expect(out.experience).toHaveLength(b.roles.length);
+  });
+});
+
+describe("render", () => {
+  it("writes markdown with and without source tags", () => {
+    const md = renderMarkdown(bank(), goodOutput(), true);
+    expect(md).toContain("{M2:21-22}");
+    expect(md).toContain("alex@example.com");
+    expect(renderMarkdown(bank(), goodOutput(), false)).not.toMatch(/\{M\d/);
+  });
+
+  it("renders a PDF within the template's 2 pages", async () => {
+    const pdf = await renderPdf(bank(), goodOutput());
+    expect(pdf.fits).toBe(true);
+    expect(pdf.pages).toBeLessThanOrEqual(2);
+    expect(pdf.pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(pdf.sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("daily tailoring run", () => {
+  it("tailors queued roles, checks them and stores a generic-name PDF with sourced lines", async () => {
+    const { store, tailorer, deps } = setup([role("us1", "usa", 1), role("in1", "chennai", 2)]);
+    const sub = await runTailorSubmit(deps);
+    expect(sub).toMatchObject({ status: "submitted", roles: 2 });
+    expect(tailorer.submitted[0].map((r) => r.model)).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5"]);
+
+    const col = await runTailorCollect(deps);
+    expect(col).toMatchObject({ saved: 2, invalid: 0, failed: 0 });
+    const r = store.resumes[0];
+    expect(r.fileName).toBe("Saran_Ravindranath_Resume.pdf");
+    expect(r.pageCount).toBeLessThanOrEqual(2);
+    expect(r.lines.length).toBeGreaterThan(0);
+    for (const l of r.lines) expect(l.cites.length).toBeGreaterThan(0);
+    expect(store.jobs.every((j) => j.status === "done")).toBe(true);
+
+    // Nothing left to do on the next run.
+    expect(await runTailorSubmit(deps)).toMatchObject({ status: "nothing_to_do" });
+  });
+
+  it("waits for a batch that has not ended", async () => {
+    const { store, tailorer, deps } = setup([role("us1", "usa", 1)]);
+    await runTailorSubmit(deps);
+    tailorer.pending = true;
+    expect(await runTailorCollect(deps)).toMatchObject({ pending: 1, saved: 0 });
+    expect(await runTailorSubmit(deps)).toMatchObject({ status: "nothing_to_do" }); // no double send
+    expect(store.resumes).toHaveLength(0);
+  });
+
+  it("rejects an ungrounded resume, retries once with the errors, then stops", async () => {
+    const { store, tailorer, deps } = setup([role("us1", "usa", 1)]);
+    tailorer.breakRoles.add("us1");
+    await runTailorSubmit(deps);
+    expect(await runTailorCollect(deps)).toMatchObject({ invalid: 1, saved: 0 });
+    expect(store.resumes).toHaveLength(0);
+
+    await runTailorSubmit(deps);
+    const retry = tailorer.submitted[1][0];
+    expect(retry.previousErrors?.join(" ")).toMatch(/40|ML/);
+    await runTailorCollect(deps);
+    expect(store.jobs.map((j) => j.status)).toEqual(["invalid", "invalid"]);
+    expect(await runTailorSubmit(deps)).toMatchObject({ status: "nothing_to_do" });
+  });
+
+  it("holds non-US roles past the $75 throttle and everything at the $90 cap", async () => {
+    const a = setup([role("us1", "usa", 1), role("in1", "chennai", 2)]);
+    a.store.spend = 75;
+    expect(await runTailorSubmit(a.deps)).toMatchObject({ status: "submitted", roles: 1, heldForBudget: 1 });
+    expect(a.tailorer.submitted[0].map((r) => r.roleId)).toEqual(["us1"]);
+
+    const b = setup([role("us1", "usa", 1)]);
+    b.store.spend = 90;
+    expect(await runTailorSubmit(b.deps)).toMatchObject({ status: "skipped", heldForBudget: 1 });
+  });
+
+  it("waits for an API key and for the resume sources", async () => {
+    const { store, deps } = setup([role("us1", "usa", 1)]);
+    expect(await runTailorSubmit({ ...deps, tailorer: null })).toMatchObject({ status: "skipped" });
+    store.sources = null;
+    expect(await runTailorSubmit(deps)).toMatchObject({ status: "skipped" });
+  });
+});
+
+describe("pilot markdown import", () => {
+  it("reads a pilot-format resume with {source} tags", () => {
+    const md = [
+      "# ALEX EXAMPLE",
+      "Senior Product Manager | Payments | Fraud & Risk {M2:2}",
+      "contact",
+      "## PROFESSIONAL EXPERIENCE",
+      "### Senior Product Manager | Bigmart Groceries (via Consultco) | Springfield, CA | Sep 2021 - Present",
+      "- Presented risk trade-offs, including fraud versus conversion, to VPs and directors {M3.2}",
+      "---",
+      "- Gaps (job asks, masters don't support): (1) crypto; (2) real-time ML detection",
+    ].join("\n");
+    const out = importPilotMarkdown(bank(), md);
+    expect(out.tagline.cites[0].ref).toBe("M2:2");
+    expect(out.experience[0].subsections[0].bullets[0].cites[0].ref).toBe("M3:3.2");
+    expect(out.gaps).toEqual(["crypto", "real-time ML detection"]);
+  });
+});
