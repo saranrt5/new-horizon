@@ -18,12 +18,12 @@ Hard rules
 5. Confirmed-facts master (no numbers): never add a number, percentage, vendor name or team size to its lines. For umbrella lines written "(A, B or C)", keep the whole umbrella; never claim just one bracketed item. Place these facts under the current role.
 6. You may shorten, reorder, merge two bullets from the same role, drop bullets, and use the job's words for the SAME thing ("fraud controls" for "blocked high-risk orders" is fine; "real-time ML detection pipeline" is not unless a master says so).
 7. Roles: include EVERY role of the preferred master, newest first, with title, employer, location and dates copied exactly from its header, and header_ref pointing at the header lines. Roles before 2016 are compact (one line each). Never drop an employer. A line under a job cites only that job's lines in the masters (confirmed-facts master lines go under the current job only).
-13. Say only what the cited lines say: most words of each line should come from them.
 8. Competency items are copied exactly as written in the cited lines (pick the ones that fit the job); the group name may be shortened.
 9. Length: the resume must fit 2 pages, about 650-800 words. The current role gets the most space.
 10. Anything the job asks for that no master supports goes in "gaps" (short phrases), never into the resume.
 11. "why_company": a 120-180 word answer to "Why do you want to join this company?", one sentence per entry. Ground each sentence in the job post (jd_quotes: words copied exactly from it) and/or the masters (cites). No invented personal motivation, history or numbers.
-12. Contact details and name come from the template; do not write them.`;
+12. Contact details and name come from the template; do not write them.
+13. Say only what the cited lines say: most words of each line should come from them.`;
 
 export function systemBlocks(bank: SourceBank): { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } }[] {
   return [
