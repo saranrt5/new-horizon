@@ -1,0 +1,40 @@
+{
+  "jobs": [
+    {
+      "id": "ab-1",
+      "title": "Senior Product Manager, Card Risk",
+      "location": "New York, NY",
+      "isListed": true,
+      "jobUrl": "https://jobs.ashbyhq.com/ramp/ab-1",
+      "applyUrl": "https://jobs.ashbyhq.com/ramp/ab-1/application",
+      "descriptionPlain": "Card fraud and risk, payments, machine learning, 5+ years product management.",
+      "address": { "postalAddress": { "addressCountry": "United States" } },
+      "compensation": { "summaryComponents": [ { "compensationType": "Salary", "interval": "1 YEAR", "currencyCode": "USD", "minValue": 220000, "maxValue": 260000 } ] }
+    },
+    {
+      "id": "ab-2",
+      "title": "Lead Program Manager",
+      "location": "Singapore",
+      "isListed": true,
+      "jobUrl": "https://jobs.ashbyhq.com/ramp/ab-2",
+      "descriptionPlain": "Run programs across APAC."
+    },
+    {
+      "id": "ab-3",
+      "title": "Senior Product Manager, Payments",
+      "location": "Dubai, United Arab Emirates",
+      "isListed": true,
+      "jobUrl": "https://jobs.ashbyhq.com/ramp/ab-3",
+      "descriptionPlain": "Payments and fraud risk across the Gulf. Machine learning, payments at scale.",
+      "compensation": { "summaryComponents": [ { "compensationType": "Salary", "interval": "1 MONTH", "currencyCode": "AED", "minValue": 30000, "maxValue": 45000 } ] }
+    },
+    {
+      "id": "ab-4",
+      "title": "Senior Product Manager, Hidden",
+      "location": "San Francisco, CA",
+      "isListed": false,
+      "jobUrl": "https://jobs.ashbyhq.com/ramp/ab-4",
+      "descriptionPlain": "Not listed."
+    }
+  ]
+}

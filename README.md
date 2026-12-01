@@ -14,6 +14,28 @@ geographies, with a $90 monthly cap.
 Milestone M3 foundation: app skeleton, data model and CI. Vercel and Supabase projects are **not
 created yet**; the app builds and renders without them.
 
+## Discovery and ranking (`src/lib/discovery`)
+
+Two daily Vercel Cron runs (`vercel.json`, times in UTC = 2 AM and 6 AM Pacific in winter):
+
+1. **`/api/cron/discover`** reads public job feeds only: Greenhouse, Lever and Ashby board APIs
+   for the companies in `boards.ts`, plus the Canada Job Bank open-data CSV when
+   `JOB_BANK_CSV_URL` is set. LinkedIn, Indeed, Naukri, Work at a Startup, HiringCafe and the
+   regional boards stay with the user (filing policy). Each posting is kept only if its title is
+   one of the 7 target roles and its location is one of the 10 geographies. Kept roles that miss
+   the pay floor or rule out sponsorship are stored as `filtered` with the reason; no pay posted is
+   kept and flagged. New roles go to the fit scorer as one Message Batch.
+2. **`/api/cron/rank`** collects the batch and, on weekdays, builds the review queue: up to 20 US
+   roles, up to 15 per other geography (fit above 65 only), at most 40 a day, US first then score.
+   A role not reviewed on its day carries over one day, then drops.
+
+The fit scorer is Sonnet 5.5 with the pilot rubric (0-100: required 50, responsibilities 20,
+domain 15, level 15) against the filled masters, which sit in a cached system block. Every call's
+cost goes to `ai_usage`; a batch is trimmed or skipped if it could push the month past the cap.
+Without `ANTHROPIC_API_KEY` or a filled master, roles are stored and scoring waits.
+
+Nothing here creates, fills or submits an application.
+
 ## Data model (`supabase/migrations`)
 
 | Table | Holds |
@@ -26,7 +48,9 @@ created yet**; the app builds and renders without them.
 | `applications` | From preparing to interview. Only the user can mark submitted. |
 | `application_events` | Who changed what (`user`, `app`, `muse`). |
 | `answer_bank` | Confirmed facts for forms and master 3. |
-| `app_settings` | Daily review limit (max 40), spend cap (max $90), throttle, fit line. |
+| `app_settings` | Daily review limit (max 40), spend cap (max $90), throttle, fit line, daily scoring limit. |
+| `discovery_runs` | One row per discover run: counts, errors, and the scoring batch until it is collected. |
+| `ai_usage` | Tokens and cost of every Claude API call, for the monthly cap. |
 
 Row level security is on for every table with no policies, so only the server (service role) can
 read or write.
