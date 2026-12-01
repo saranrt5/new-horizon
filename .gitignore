@@ -1,0 +1,12 @@
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+.env
+.env*.local
+.vercel
+.DS_Store
+# Resume files are private: they live in Supabase Storage, never in git.
+resumes/**/*.pdf
+resumes/**/*.docx
+resumes/**/*.txt
