@@ -172,4 +172,42 @@ select pg_temp.expect_error($$insert into tailoring_jobs (role_id, batch_id, mod
   values ('00000000-0000-0000-0000-000000000001', 'b', 'm', 1, 'done')$$, 'a done job without its resume');
 select pg_temp.expect_error($$update app_settings set daily_tailoring_limit = 500$$, 'a tailoring limit above 100');
 
+-- ---------------------------------------------------------------------------
+-- Review and apply screen (20261204000000_review.sql)
+-- ---------------------------------------------------------------------------
+insert into roles (id, source, company, title, geography, jd_url, status, queue_date, queue_rank)
+values ('00000000-0000-0000-0000-000000000002', 'lever', 'Beta', 'Staff PM', 'usa', 'https://example.com/jobs/r2', 'queued', '2026-12-02', 1),
+       ('00000000-0000-0000-0000-000000000003', 'lever', 'Gamma', 'Staff PM', 'usa', 'https://example.com/jobs/r3', 'queued', '2026-12-02', 2);
+insert into tailored_resumes (id, role_id, template_id, model, markdown, pdf_sha256)
+select '00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-000000000002', id, 'm', '# R', 'sha-c2'
+from resume_sources where kind = 'template';
+
+select pg_temp.expect_error($$select user_approve_resume('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000c2', 'other-pdf')$$,
+  'approving a PDF other than the one on the screen');
+select pg_temp.expect_error($$select user_approve_resume('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000c2', 'sha-c2')$$,
+  'approving another role''s resume');
+select user_approve_resume('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000c2', 'sha-c2');
+do $$
+begin
+  assert (select status from applications where role_id = '00000000-0000-0000-0000-000000000002') = 'ready_for_user';
+  assert (select approved_by from tailored_resumes where id = '00000000-0000-0000-0000-0000000000c2') = 'user';
+  assert (select actor from application_events e join applications a on a.id = e.application_id
+          where a.role_id = '00000000-0000-0000-0000-000000000002') = 'user';
+  raise notice 'ok   - approve: resume approved by the user and application ready, in one step';
+end $$;
+select pg_temp.expect_error($$select user_approve_resume('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000c2', 'sha-c2')$$,
+  'approving the same resume twice');
+
+select user_skip_role('00000000-0000-0000-0000-000000000003');
+select pg_temp.expect_error($$select user_skip_role('00000000-0000-0000-0000-000000000003')$$, 'skipping a role not in the queue');
+
+select user_mark_submitted(id) from applications where role_id = '00000000-0000-0000-0000-000000000002';
+do $$
+begin
+  assert (select submitted_by from applications where role_id = '00000000-0000-0000-0000-000000000002') = 'user';
+  raise notice 'ok   - mark submitted records the user as submitter';
+end $$;
+select pg_temp.expect_error($$select user_mark_submitted(id) from applications where role_id = '00000000-0000-0000-0000-000000000002'$$,
+  'marking an application submitted twice');
+
 do $$ begin raise notice 'ALL SCHEMA CHECKS PASSED'; end $$;

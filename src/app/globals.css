@@ -33,3 +33,20 @@ h1 { font-size: 28px; margin: 0 0 4px; }
 .card h2 { font-size: 16px; margin: 0 0 4px; }
 .tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
 .notice { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--card); margin: 16px 0; }
+.role { margin: 0 0 12px; }
+.role h2 { font-size: 17px; }
+.role ul { margin: 4px 0; padding-left: 20px; }
+details { margin: 6px 0; }
+summary { cursor: pointer; padding: 6px 0; }
+.why { white-space: pre-wrap; }
+.answers div { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 2px 0; }
+.answers dt { color: var(--muted); }
+.answers dd { margin: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+button, .button {
+  font: inherit; padding: 10px 16px; min-height: 44px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--card); color: var(--fg); text-decoration: none; display: inline-block;
+}
+.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.warn { border-left-color: #d97706; }
+.tag.warn { border-color: #d97706; color: #d97706; }

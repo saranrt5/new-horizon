@@ -1,0 +1,156 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Geography } from "../domain";
+import type { Flag } from "../tailoring/validate";
+import { formAnswers, payText, type BankRow, type Item, type ReviewStore } from "./store";
+
+function check<T>(res: { data: T; error: { message: string } | null }, what: string): T {
+  if (res.error) throw new Error(`${what}: ${res.error.message}`);
+  return res.data;
+}
+
+interface RoleRow {
+  id: string;
+  company: string;
+  title: string;
+  geography: Geography | null;
+  location_text: string | null;
+  jd_url: string;
+  apply_url: string | null;
+  pay_min: number | null;
+  pay_max: number | null;
+  pay_currency: string | null;
+  pay_period: string | null;
+  status: string;
+  queue_date: string | null;
+  queue_rank: number | null;
+}
+
+const ROLE_COLS =
+  "id, company, title, geography, location_text, jd_url, apply_url, pay_min, pay_max, pay_currency, pay_period, status, queue_date, queue_rank";
+/** Signed file links last an hour: long enough for one sitting. */
+const LINK_SECONDS = 3600;
+
+/** Supabase-backed review store (server only, service role). The user's actions go through the user_* SQL functions. */
+export class SupabaseReviewStore implements ReviewStore {
+  constructor(private readonly db: SupabaseClient) {}
+
+  async queue(): Promise<Item[]> {
+    const roles = check(
+      await this.db
+        .from("roles")
+        .select(ROLE_COLS)
+        .in("status", ["queued", "carried_over"])
+        .order("queue_date", { ascending: false })
+        .order("queue_rank", { ascending: true })
+        .limit(200),
+      "read queue",
+    ) as RoleRow[];
+    if (roles.length === 0) return [];
+    // An application row means the user already approved this role.
+    const apps = check(await this.db.from("applications").select("role_id").in("role_id", roles.map((r) => r.id)), "read applications") as {
+      role_id: string;
+    }[];
+    const reviewed = new Set(apps.map((a) => a.role_id));
+    return this.items(roles.filter((r) => !reviewed.has(r.id)), new Map());
+  }
+
+  async readyToApply(): Promise<Item[]> {
+    const apps = check(
+      await this.db.from("applications").select("id, role_id").eq("status", "ready_for_user").order("updated_at"),
+      "read ready applications",
+    ) as { id: string; role_id: string }[];
+    if (apps.length === 0) return [];
+    const roles = check(await this.db.from("roles").select(ROLE_COLS).in("id", apps.map((a) => a.role_id)), "read roles") as RoleRow[];
+    const byId = new Map(roles.map((r) => [r.id, r]));
+    return this.items(
+      apps.map((a) => byId.get(a.role_id)!).filter(Boolean),
+      new Map(apps.map((a) => [a.role_id, a.id])),
+    );
+  }
+
+  async approve(roleId: string, resumeId: string, pdfSha256: string) {
+    check(await this.db.rpc("user_approve_resume", { p_role: roleId, p_resume: resumeId, p_pdf_sha256: pdfSha256 }), "approve resume");
+  }
+
+  async skip(roleId: string) {
+    check(await this.db.rpc("user_skip_role", { p_role: roleId }), "skip role");
+  }
+
+  async markSubmitted(applicationId: string) {
+    check(await this.db.rpc("user_mark_submitted", { p_application: applicationId }), "mark submitted");
+  }
+
+  private async items(roles: RoleRow[], appIds: Map<string, string>): Promise<Item[]> {
+    if (roles.length === 0) return [];
+    const ids = roles.map((r) => r.id);
+    const [resumes, scores, bank] = await Promise.all([
+      this.db
+        .from("tailored_resumes")
+        .select("id, role_id, version, status, file_name, pdf_sha256, pdf_path, docx_path, gaps, review_flags, why_company")
+        .in("role_id", ids)
+        .order("version", { ascending: false }),
+      this.db.from("scores").select("role_id, stage, score").in("role_id", ids).order("created_at", { ascending: false }),
+      this.db.from("answer_bank").select("question_key, question, answer, status, use_in"),
+    ]);
+    const resumeRows = check(resumes, "read resumes") as {
+      id: string;
+      role_id: string;
+      status: "draft" | "approved" | "rejected";
+      file_name: string;
+      pdf_sha256: string | null;
+      pdf_path: string | null;
+      docx_path: string | null;
+      gaps: string[];
+      review_flags: Flag[];
+      why_company: string | null;
+    }[];
+    const scoreRows = check(scores, "read scores") as { role_id: string; stage: string; score: number }[];
+    const bankRows = check(bank, "read answer bank") as BankRow[];
+
+    const paths = resumeRows.flatMap((r) => [r.pdf_path, r.docx_path]).filter((p): p is string => !!p);
+    const links = new Map<string, string>();
+    if (paths.length > 0) {
+      const signed = check(await this.db.storage.from("tailored").createSignedUrls(paths, LINK_SECONDS), "sign file links");
+      (signed ?? []).forEach((s) => s.path && s.signedUrl && links.set(s.path, s.signedUrl));
+    }
+
+    return roles.map((r) => {
+      const appId = appIds.get(r.id) ?? null;
+      // Newest version, or the approved one on the apply screen.
+      const res = resumeRows.find((x) => x.role_id === r.id && (!appId || x.status === "approved"));
+      const score = (stage: string) => scoreRows.find((s) => s.role_id === r.id && s.stage === stage)?.score ?? null;
+      const { answers, open } = formAnswers(r.geography, bankRows);
+      return {
+        roleId: r.id,
+        company: r.company,
+        title: r.title,
+        geography: r.geography,
+        locationText: r.location_text,
+        jdUrl: r.jd_url,
+        applyUrl: r.apply_url ?? r.jd_url,
+        pay: payText(r.pay_min, r.pay_max, r.pay_currency, r.pay_period),
+        queueDate: r.queue_date,
+        queueRank: r.queue_rank,
+        carriedOver: r.status === "carried_over",
+        fitScore: score("pre_tailor"),
+        fitScoreAfter: score("post_tailor"),
+        resume: res
+          ? {
+              id: res.id,
+              status: res.status,
+              fileName: res.file_name,
+              pdfSha256: res.pdf_sha256,
+              pdfUrl: res.pdf_path ? (links.get(res.pdf_path) ?? null) : null,
+              docxUrl: res.docx_path ? (links.get(res.docx_path) ?? null) : null,
+              gaps: res.gaps ?? [],
+              flags: res.review_flags ?? [],
+              whyCompany: res.why_company ?? "",
+            }
+          : null,
+        answers,
+        openQuestions: open,
+        applicationId: appId,
+      };
+    });
+  }
+}
