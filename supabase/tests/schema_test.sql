@@ -67,6 +67,13 @@ select pg_temp.expect_error($$insert into tailored_bullets (tailored_resume_id, 
   values ('00000000-0000-0000-0000-0000000000a1', 'experience', 3, 'invented fact', 'L9', 'x')$$,
   'a bullet with no master source');
 
+select pg_temp.expect_error($$insert into tailored_bullets (tailored_resume_id, section, position, text, master_id, master_line, master_excerpt)
+  select '00000000-0000-0000-0000-0000000000a1', 'experience', 4, 'x', id, 'L1', 'Led fraud platform' from resume_sources where kind = 'master' and slot = 2$$,
+  'a bullet citing an empty master slot');
+select pg_temp.expect_error($$insert into tailored_bullets (tailored_resume_id, section, position, text, master_id, master_line, master_excerpt)
+  select '00000000-0000-0000-0000-0000000000a1', 'experience', 5, 'x', id, 'L7', 'Ran a 500-person org' from resume_sources where kind = 'master' and slot = 1$$,
+  'a bullet whose excerpt is not in the master');
+
 -- Approval must be by the user and bound to the current PDF hash.
 select pg_temp.expect_error($$update tailored_resumes set status = 'approved' where id = '00000000-0000-0000-0000-0000000000a1'$$,
   'approval without approver');
@@ -74,6 +81,12 @@ select pg_temp.expect_error($$update tailored_resumes set status = 'approved', a
   where id = '00000000-0000-0000-0000-0000000000a1'$$, 'approval by Muse');
 select pg_temp.expect_error($$update tailored_resumes set status = 'approved', approved_by = 'user', approved_at = now(), approved_pdf_sha256 = 'stale'
   where id = '00000000-0000-0000-0000-0000000000a1'$$, 'approval of a different PDF');
+
+insert into tailored_resumes (id, role_id, version, template_id, model, markdown)
+select '00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-000000000001', 2, id, 'm', 'x'
+from resume_sources where kind = 'template';
+select pg_temp.expect_error($$update tailored_resumes set status = 'approved', approved_by = 'user', approved_at = now(), approved_pdf_sha256 = 'abc123'
+  where id = '00000000-0000-0000-0000-0000000000a2'$$, 'approval of a resume with no PDF');
 
 insert into applications (id, role_id) values ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-000000000001');
 
@@ -87,6 +100,8 @@ where id = '00000000-0000-0000-0000-0000000000b1';
 
 select pg_temp.expect_error($$update applications set status = 'submitted' where id = '00000000-0000-0000-0000-0000000000b1'$$,
   'submitted without the user');
+select pg_temp.expect_error($$update applications set status = 'submitted', submitted_at = now()
+  where id = '00000000-0000-0000-0000-0000000000b1'$$, 'submitted with a time but no submitter');
 select pg_temp.expect_error($$update applications set status = 'submitted', submitted_by = 'app', submitted_at = now()
   where id = '00000000-0000-0000-0000-0000000000b1'$$, 'submitted by the app');
 select pg_temp.expect_error($$insert into application_events (application_id, actor, from_status, to_status)

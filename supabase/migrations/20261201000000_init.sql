@@ -116,7 +116,7 @@ create table tailored_resumes (
     (status = 'approved') = (approved_by is not null and approved_at is not null and approved_pdf_sha256 is not null)
   ),
   constraint tailored_resumes_approval_hash check (
-    approved_pdf_sha256 is null or approved_pdf_sha256 = pdf_sha256
+    approved_pdf_sha256 is null or (pdf_sha256 is not null and approved_pdf_sha256 = pdf_sha256)
   )
 );
 create trigger tailored_resumes_updated_at before update on tailored_resumes
@@ -154,9 +154,19 @@ begin
   if not exists (select 1 from resume_sources where id = new.master_id and kind = 'master') then
     raise exception 'master_id must reference a resume_sources row of kind master';
   end if;
+  -- The cited excerpt must appear verbatim in that master's stored text.
+  if not exists (
+    select 1 from resume_sources
+    where id = new.master_id
+      and content_text is not null
+      and length(btrim(new.master_excerpt)) > 0
+      and position(new.master_excerpt in content_text) > 0
+  ) then
+    raise exception 'master_excerpt must appear in the cited master''s content_text';
+  end if;
   return new;
 end $$;
-create trigger tailored_bullets_master_kind before insert or update of master_id on tailored_bullets
+create trigger tailored_bullets_master_kind before insert or update of master_id, master_excerpt on tailored_bullets
   for each row execute function check_bullet_master();
 
 -- ---------------------------------------------------------------------------
@@ -196,7 +206,7 @@ create table applications (
   updated_at          timestamptz not null default now(),
   constraint applications_submitted_by_user check (
     status in ('preparing', 'ready_for_user', 'withdrawn')
-    or (submitted_by = 'user' and submitted_at is not null)
+    or (submitted_by is not null and submitted_by = 'user' and submitted_at is not null)
   ),
   constraint applications_confirmed check (status <> 'confirmed' or confirmed_at is not null)
 );
