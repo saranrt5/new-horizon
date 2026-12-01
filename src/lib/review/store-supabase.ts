@@ -56,15 +56,15 @@ export class SupabaseReviewStore implements ReviewStore {
 
   async readyToApply(): Promise<Item[]> {
     const apps = check(
-      await this.db.from("applications").select("id, role_id").eq("status", "ready_for_user").order("updated_at"),
+      await this.db.from("applications").select("id, role_id, tailored_resume_id").eq("status", "ready_for_user").order("updated_at"),
       "read ready applications",
-    ) as { id: string; role_id: string }[];
+    ) as { id: string; role_id: string; tailored_resume_id: string }[];
     if (apps.length === 0) return [];
     const roles = check(await this.db.from("roles").select(ROLE_COLS).in("id", apps.map((a) => a.role_id)), "read roles") as RoleRow[];
     const byId = new Map(roles.map((r) => [r.id, r]));
     return this.items(
       apps.map((a) => byId.get(a.role_id)!).filter(Boolean),
-      new Map(apps.map((a) => [a.role_id, a.id])),
+      new Map(apps.map((a) => [a.role_id, { id: a.id, resumeId: a.tailored_resume_id }])),
     );
   }
 
@@ -80,7 +80,7 @@ export class SupabaseReviewStore implements ReviewStore {
     check(await this.db.rpc("user_mark_submitted", { p_application: applicationId }), "mark submitted");
   }
 
-  private async items(roles: RoleRow[], appIds: Map<string, string>): Promise<Item[]> {
+  private async items(roles: RoleRow[], apps: Map<string, { id: string; resumeId: string }>): Promise<Item[]> {
     if (roles.length === 0) return [];
     const ids = roles.map((r) => r.id);
     const [resumes, scores, bank] = await Promise.all([
@@ -115,9 +115,10 @@ export class SupabaseReviewStore implements ReviewStore {
     }
 
     return roles.map((r) => {
-      const appId = appIds.get(r.id) ?? null;
-      // Newest version, or the approved one on the apply screen.
-      const res = resumeRows.find((x) => x.role_id === r.id && (!appId || x.status === "approved"));
+      const app = apps.get(r.id);
+      const appId = app?.id ?? null;
+      // Newest version for review; on the apply screen exactly the resume the application was approved with.
+      const res = resumeRows.find((x) => x.role_id === r.id && (!app || x.id === app.resumeId));
       const score = (stage: string) => scoreRows.find((s) => s.role_id === r.id && s.stage === stage)?.score ?? null;
       const { answers, open } = formAnswers(r.geography, bankRows);
       return {
