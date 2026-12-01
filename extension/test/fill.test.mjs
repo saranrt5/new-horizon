@@ -82,6 +82,7 @@ test("Greenhouse: text, react-select comboboxes, remote location, file, checkbox
 test("Lever: resume first (its parser overwrites the name), radios, native selects; no guessed option", async () => {
   const { page, report } = await fillPage("lever.html", app("india", [["authorized", "Yes"], ["sponsorship", "No"], ["location", "Chennai"]], "Why Tala text."));
   assert.equal(await page.$eval("[name=resume]", (el) => el.files[0]?.name), "Saran_Ravindranath_Resume.pdf");
+  await page.waitForTimeout(3000); // the sample parser rewrites the name 2.5 s after upload
   assert.equal(await val(page, "[name=name]"), "Saran Ravindranath");
   assert.equal(await val(page, "[name=email]"), "saranrt.pm@gmail.com");
   assert.equal(await val(page, "[name=location]"), "Chennai");
@@ -95,6 +96,11 @@ test("Lever: resume first (its parser overwrites the name), radios, native selec
   assert.equal(await val(page, "[name=pronouns]"), "", "He/him/his is not an option; left for the user");
   assert.deepEqual(report.left, [{ q: "Pronouns", why: "no matching option" }]);
   assert.equal(await val(page, "[name=h-captcha-response]"), "");
+  // A user edit is never overwritten.
+  await page.fill("[name=email]", "other@example.com");
+  await page.focus("[name=phone]");
+  await page.waitForTimeout(500);
+  assert.equal(await val(page, "[name=email]"), "other@example.com");
   assert.equal(await page.evaluate(() => window.submitted), false);
   await page.close();
 });
@@ -154,9 +160,10 @@ test("page and tab matching: one tab per job", async () => {
       embed: NH.appForUrl(apps, "https://job-boards.greenhouse.io/embed/job_app?for=databricks&token=8560772002")?.company,
       leverApply: NH.appForUrl(apps, "https://jobs.lever.co/tala/55173848-5C20-4cea-a320-7248d51796bc/apply")?.company,
       other: NH.appForUrl(apps, "https://job-boards.greenhouse.io/coinbase/jobs/1234567") ?? null,
-      tab: NH.findTab([{ id: 1, url: "https://example.com" }, { id: 7, url: apps[0].applyUrl + "?gh_src=x" }], apps[0].applyUrl)?.id,
+      longer: NH.appForUrl(apps, "https://job-boards.greenhouse.io/coinbase/jobs/8351170123") ?? null,
+      tab: NH.findTab([{ id: 1, url: "https://example.com" }, { id: 3, url: apps[0].applyUrl + "123" }, { id: 7, url: apps[0].applyUrl + "?gh_src=x" }], apps[0].applyUrl)?.id,
     };
   });
-  assert.deepEqual(r, { embed: "Databricks", leverApply: "Tala", other: null, tab: 7 });
+  assert.deepEqual(r, { embed: "Databricks", leverApply: "Tala", other: null, longer: null, tab: 7 });
   await page.close();
 });

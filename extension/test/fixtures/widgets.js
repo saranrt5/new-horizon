@@ -62,4 +62,4 @@ for (const g of document.querySelectorAll("._yesno")) {
 }
 
 const lever = document.querySelector("[data-lever-parse]");
-lever?.addEventListener("change", () => setTimeout(() => (document.querySelector("[name=name]").value = "SARAN R (parsed)"), 300));
+lever?.addEventListener("change", () => setTimeout(() => (document.querySelector("[name=name]").value = "SARAN R (parsed)"), 2500));

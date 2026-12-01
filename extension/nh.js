@@ -221,6 +221,7 @@
       } else note(q, { ok: false, why: "skip" }, el);
     }
 
+    const typed = []; // text fields filled, guarded against a late resume parse below
     const groups = new Map(); // radio/checkbox/yes-no button groups, one question each
     for (const el of root.querySelectorAll("input, select, textarea, button[type='button']")) {
       if (el.type === "file" || skipEl(el)) continue;
@@ -244,6 +245,7 @@
       else if (el.tagName === "SELECT") note(q, fillSelect(el, answer), el);
       else {
         setValue(el, answer);
+        typed.push([el, q, answer]);
         el.dispatchEvent(new Event("blur", { bubbles: true }));
         note(q, el.value === answer ? { ok: true, value: answer } : { ok: false, why: "value did not stick" }, el);
       }
@@ -257,6 +259,14 @@
       if (answer == null) note(q, { ok: false, why: "skip" }, els[0]);
       else note(q, await fillChoices(els, answer, isButton), els[0]);
     }
+    // A slow resume parser (Lever) can rewrite fields after this returns: for 20 s put the approved
+    // answer back in any field that changed, unless the user has clicked into it.
+    const touched = new Set();
+    for (const [el] of typed) el.addEventListener("focus", () => touched.add(el), { once: true });
+    const watch = setInterval(() => {
+      for (const [el, , answer] of typed) if (el.value !== answer && !touched.has(el)) setValue(el, answer);
+    }, 250);
+    setTimeout(() => clearInterval(watch), 20000);
     return { filled, left };
   }
 
@@ -291,9 +301,14 @@
     const m = url.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) || url.match(/(?:jobs\/|gh_jid=|token=)(\d{5,})/);
     return m ? (m[1] || m[0]).toLowerCase() : null;
   }
-  const appForUrl = (apps, href) => apps.find((a) => a.applyUrl && idOf(a.applyUrl) && href.toLowerCase().includes(idOf(a.applyUrl)));
+  // The whole id, not a substring: job 8351170 must not match job 8351170123.
+  const hasId = (href, applyUrl) => {
+    const id = applyUrl && idOf(applyUrl);
+    return !!id && new RegExp(`(^|[^0-9a-z])${id}([^0-9a-z]|$)`).test((href || "").toLowerCase());
+  };
+  const appForUrl = (apps, href) => apps.find((a) => hasId(href, a.applyUrl));
   /** An open tab already showing this job, so "Open" focuses it instead of opening a duplicate. */
-  const findTab = (tabs, applyUrl) => tabs.find((t) => t.url && idOf(applyUrl) && t.url.toLowerCase().includes(idOf(applyUrl)));
+  const findTab = (tabs, applyUrl) => tabs.find((t) => hasId(t.url, applyUrl));
 
   globalThis.NH = { fill, fillCode, codeInputs, extractCode, idOf, appForUrl, findTab, pickOption, keyFor, answerFor, CODE_FIELD };
 })();
