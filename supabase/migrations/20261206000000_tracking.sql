@@ -20,6 +20,23 @@ begin
   values (p_application, 'app', 'submitted', 'confirmed', p_note);
 end $$;
 
+-- One receipt email confirms one application, across checks too.
+create unique index applications_confirmation_ref_unique on applications (confirmation_ref) where confirmation_ref is not null;
+
+-- queue_date moves when a role carries over; keep the first one for the weekly count.
+alter table roles add column first_queue_date date;
+update roles set first_queue_date = queue_date where queue_date is not null;
+create or replace function set_first_queue_date() returns trigger
+language plpgsql as $$
+begin
+  if new.first_queue_date is null then
+    new.first_queue_date := new.queue_date;
+  end if;
+  return new;
+end $$;
+create trigger roles_first_queue_date before insert or update of queue_date on roles
+  for each row execute function set_first_queue_date();
+
 create view overdue_confirmations with (security_invoker = true) as
 select a.id as application_id, r.company, r.title, a.submitted_at
 from applications a join roles r on r.id = a.role_id
@@ -29,7 +46,7 @@ where a.status = 'submitted' and a.confirmed_at is null and a.submitted_at < now
 create view weekly_funnel with (security_invoker = true) as
 with ev (week, stage, id) as (
   select date_trunc('week', discovered_at), 'found', id from roles
-  union all select date_trunc('week', queue_date::timestamp), 'queued', id from roles where queue_date is not null
+  union all select date_trunc('week', first_queue_date::timestamp), 'queued', id from roles where first_queue_date is not null
   union all select date_trunc('week', approved_at), 'approved', role_id from tailored_resumes where approved_at is not null
   union all select date_trunc('week', submitted_at), 'submitted', id from applications where submitted_at is not null
   union all select date_trunc('week', confirmed_at), 'confirmed', id from applications where confirmed_at is not null

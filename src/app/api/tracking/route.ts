@@ -1,5 +1,5 @@
 import { matchConfirmations, type Mail } from "@/lib/tracking/match";
-import { pendingConfirmations, recordConfirmation, trackingReport } from "@/lib/tracking/supabase";
+import { pendingConfirmations, recordConfirmation, trackingReport, usedReceipts } from "@/lib/tracking/supabase";
 import { getSupabase } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +30,9 @@ export async function POST(req: Request) {
     snippet: str(m?.snippet, 500),
     date: Number(m?.date) || 0,
   }));
-  const matches = matchConfirmations(await pendingConfirmations(db), mails.filter((m) => m.id && m.date));
+  // A receipt that already confirmed an application (in an earlier check) can't confirm another.
+  const used = await usedReceipts(db, mails.map((m) => m.id).filter(Boolean));
+  const matches = matchConfirmations(await pendingConfirmations(db), mails.filter((m) => m.id && m.date && !used.has(m.id)));
   for (const m of matches) await recordConfirmation(db, m);
   return Response.json({ confirmed: matches, overdue: (await trackingReport(db, 0)).overdue });
 }

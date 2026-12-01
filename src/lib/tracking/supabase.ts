@@ -19,6 +19,16 @@ export async function pendingConfirmations(db: SupabaseClient): Promise<Pending[
   return rows.map((r) => ({ applicationId: r.id, company: r.roles.company, title: r.roles.title, submittedAt: r.submitted_at }));
 }
 
+/** Gmail message ids already recorded as some application's receipt. */
+export async function usedReceipts(db: SupabaseClient, mailIds: string[]): Promise<Set<string>> {
+  if (!mailIds.length) return new Set();
+  const rows = check(
+    await db.from("applications").select("confirmation_ref").in("confirmation_ref", mailIds.map((id) => `gmail:${id}`)),
+    "read recorded receipts",
+  ) as { confirmation_ref: string }[];
+  return new Set(rows.map((r) => r.confirmation_ref.slice("gmail:".length)));
+}
+
 export async function recordConfirmation(db: SupabaseClient, m: Match): Promise<void> {
   check(
     await db.rpc("app_record_confirmation", { p_application: m.applicationId, p_ref: `gmail:${m.mailId}`, p_at: m.at, p_note: `receipt email: ${m.subject}`.slice(0, 500) }),

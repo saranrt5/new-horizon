@@ -267,6 +267,14 @@ end $$;
 select app_record_confirmation(id, 'gmail:r1', now() - interval '2 days', 'receipt: Thanks for applying') from applications where role_id = '00000000-0000-0000-0000-000000000004';
 select pg_temp.expect_error($$select app_record_confirmation(id, 'gmail:r2', now(), null) from applications where role_id = '00000000-0000-0000-0000-000000000004'$$,
   'confirming twice');
+select pg_temp.expect_error($$update applications set confirmation_ref = 'gmail:r1' where role_id = '00000000-0000-0000-0000-000000000002'$$,
+  'one receipt email confirming two applications');
+update roles set queue_date = queue_date + 7 where id = '00000000-0000-0000-0000-000000000004';
+do $$
+begin
+  assert (select first_queue_date = queue_date - 7 from roles where id = '00000000-0000-0000-0000-000000000004');
+  raise notice 'ok   - a carried-over role keeps its first queue date for the weekly count';
+end $$;
 select muse_update_tracking(id, 'interview', 'Recruiter screen booked', null) from applications where role_id = '00000000-0000-0000-0000-000000000002';
 do $$
 begin
