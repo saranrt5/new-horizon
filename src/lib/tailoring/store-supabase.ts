@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Geography } from "../domain";
+import { docxName } from "./render";
 import type { JobPatch, SavedResume, Sources, TailoringSettings, TailoringStore, TailorTask, UsageRow } from "./store";
 
 function check<T>(res: { data: T; error: { message: string } | null }, what: string): T {
@@ -169,6 +170,15 @@ export class SupabaseTailoringStore implements TailoringStore {
     const path = `${r.roleId}/v${version}/${r.fileName}`;
     const up = await this.db.storage.from("tailored").upload(path, r.pdf, { contentType: "application/pdf", upsert: false });
     if (up.error) throw new Error(`upload resume PDF: ${up.error.message}`);
+    const docxPath = `${r.roleId}/v${version}/${docxName(r.fileName)}`;
+    const upDocx = await this.db.storage.from("tailored").upload(docxPath, r.docx, {
+      contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      upsert: false,
+    });
+    if (upDocx.error) {
+      await this.db.storage.from("tailored").remove([path]);
+      throw new Error(`upload resume Word file: ${upDocx.error.message}`);
+    }
 
     const row = check(
       await this.db
@@ -183,6 +193,7 @@ export class SupabaseTailoringStore implements TailoringStore {
           markdown_tagged: r.markdownTagged,
           output_json: r.output,
           pdf_path: path,
+          docx_path: docxPath,
           pdf_sha256: r.pdfSha256,
           page_count: r.pageCount,
           font_size: r.fontSize,
@@ -213,7 +224,7 @@ export class SupabaseTailoringStore implements TailoringStore {
     if (ins.error) {
       // Keep the store consistent: a resume whose lines fail the database's grounding check is not kept.
       await this.db.from("tailored_resumes").delete().eq("id", row.id);
-      await this.db.storage.from("tailored").remove([path]);
+      await this.db.storage.from("tailored").remove([path, docxPath]);
       throw new Error(`insert resume lines: ${ins.error.message}`);
     }
     return row.id;

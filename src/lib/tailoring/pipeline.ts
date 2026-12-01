@@ -11,7 +11,7 @@ import { resumeLines, type Cite, type TailoredOutput } from "./schema";
 import { buildBank, parseRef, resolveRef, type SourceBank } from "./sources";
 import type { JobPatch, SavedLine, TailoringStore } from "./store";
 import { estimateTailorCost, modelFor, type Tailorer, type TailorRequest, type TailorResult } from "./tailorer";
-import { renderMarkdown, renderPdf, whyCompanyText } from "./render";
+import { renderDocx, renderMarkdown, renderPdf, whyCompanyText } from "./render";
 import { validateOutput } from "./validate";
 
 export const MAX_ATTEMPTS = 2;
@@ -118,6 +118,7 @@ async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult
     markdownTagged: renderMarkdown(bank, r.output, true),
     fileName: bank.template.fileName,
     pdf: pdf.pdf,
+    docx: await renderDocx(bank, r.output, pdf.fontSize),
     pdfSha256: pdf.sha256,
     pageCount: pdf.pages,
     fontSize: pdf.fontSize,

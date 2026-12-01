@@ -50,6 +50,8 @@ export interface WhySentence {
   /** Words copied exactly from the job description. */
   jd_quotes: string[];
   cites: Cite[];
+  /** A sentence about why he would want to join: his to rewrite in his own words before sending. */
+  motivation: boolean;
 }
 
 export interface TailoredOutput {
@@ -62,6 +64,8 @@ export interface TailoredOutput {
   tools: Line[];
   /** Job asks that no master supports. Never written into the resume. */
   gaps: string[];
+  /** Up to 5 short questions whose answers would make the resume stronger ("Would be stronger with"). */
+  questions?: string[];
   why_company: WhySentence[];
 }
 
@@ -135,7 +139,12 @@ export const TAILOR_SCHEMA = {
     projects: { type: "array", items: line },
     education: { type: "array", items: line },
     tools: { type: "array", items: line },
-    gaps: { type: "array", items: { type: "string" } },
+    gaps: { type: "array", description: "What the job asks for that no master supports (Not claimed).", items: { type: "string" } },
+    questions: {
+      type: "array",
+      description: "Up to 5 short questions to the person whose answers would strengthen this resume: a missing number, a tool they may have used.",
+      items: { type: "string" },
+    },
     why_company: {
       type: "array",
       description: "'Why this company' answer, 120-180 words, one sentence per entry.",
@@ -145,13 +154,14 @@ export const TAILOR_SCHEMA = {
           text: { type: "string" },
           jd_quotes: { type: "array", items: { type: "string" } },
           cites,
+          motivation: { type: "boolean", description: "True for a sentence about why he wants to join; he edits these." },
         },
-        required: ["text", "jd_quotes", "cites"],
+        required: ["text", "jd_quotes", "cites", "motivation"],
         additionalProperties: false,
       },
     },
   },
-  required: ["tagline", "summary", "competencies", "experience", "projects", "education", "tools", "gaps", "why_company"],
+  required: ["tagline", "summary", "competencies", "experience", "projects", "education", "tools", "gaps", "questions", "why_company"],
   additionalProperties: false,
 } as const;
 

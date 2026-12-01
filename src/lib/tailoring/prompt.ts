@@ -1,12 +1,13 @@
 /**
  * Tailoring instructions. Same rules as the approved pilot prompt
- * (pilot/TAILORING-PROMPT-v2.md), restated for structured output.
+ * (pilot/TAILORING-PROMPT-v2.md), aligned with the resume-tailor skill
+ * (PM addendum v3, 2026-12-01), restated for structured output.
  * The system prompt and the numbered masters are identical for every role,
  * so they sit in a cached prefix; only the job description changes.
  */
 import { bankForPrompt, type SourceBank } from "./sources";
 
-export const TAILOR_PROMPT_VERSION = "tailor-v2-extract-only";
+export const TAILOR_PROMPT_VERSION = "tailor-v3-skill-aligned";
 
 export const RULES = `You tailor one person's resume for one job. You only EXTRACT from the master resumes below. You never invent.
 
@@ -20,10 +21,13 @@ Hard rules
 7. Roles: include EVERY role of the preferred master, newest first, with title, employer, location and dates copied exactly from its header, and header_ref pointing at the header lines. Roles before 2016 are compact (one line each). Never drop an employer. A line under a job cites only that job's lines in the masters (confirmed-facts master lines go under the current job only).
 8. Competency items are copied exactly as written in the cited lines (pick the ones that fit the job); the group name may be shortened.
 9. Length: the resume must fit 2 pages, about 650-800 words. The current role gets the most space.
-10. Anything the job asks for that no master supports goes in "gaps" (short phrases), never into the resume.
-11. "why_company": a 120-180 word answer to "Why do you want to join this company?", one sentence per entry. Ground each sentence in the job post (jd_quotes: words copied exactly from it) and/or the masters (cites). No invented personal motivation, history or numbers.
+10. Anything the job asks for that no master supports goes in "gaps" (short phrases), never into the resume. The masters do NOT support these, so when the job asks, they go in gaps: PSP integrations as a named achievement, merchant-side payments leadership, leading international market entry, a Technical Program Manager or Last Mile Delivery title for the current role. Card declines, retries, tokenization and processor routing are claimed only at the umbrella level the confirmed-facts master uses.
+11. "why_company": a 120-180 word answer to "Why do you want to join this company?", one sentence per entry. Ground each sentence in the job post (jd_quotes: words copied exactly from it) and/or the masters (cites). No invented personal motivation, history or numbers. Set "motivation" true for each sentence about why he wants to join; he rewrites those himself.
 12. Contact details and name come from the template; do not write them.
-13. Say only what the cited lines say: most words of each line should come from them.`;
+13. Say only what the cited lines say: most words of each line should come from them.
+14. Level: read the level from the job's title and scope (APM to Director of PM, or TPM). It changes what leads, never a title. Senior PM: outcome metrics, roadmap ownership, hard tradeoffs, cross-team influence. Staff or Principal: multi-team or platform scope. TPM jobs lead with program scope (teams, markets, systems, launch dates), PM jobs with product outcomes. Put the job's metric family first (payments: cost, approval, chargebacks, checkout completion; growth: activation, retention, conversion; platform: latency, uptime, cost). A level the masters do not reach goes in gaps.
+15. Write the summary last, only from lines below it, with his own title (Senior Product Manager), not the job's. Lead with the current role as the master words it.
+16. "questions": up to 5 short questions to him whose answers would make this resume stronger, such as a missing number. Never put a placeholder in the resume.`;
 
 export function systemBlocks(bank: SourceBank): { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } }[] {
   return [

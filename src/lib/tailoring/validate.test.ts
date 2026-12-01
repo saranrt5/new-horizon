@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bank, goodOutput, JD } from "./__fixtures__/fixture";
 import { parseRef, quoteIn, resolveRef } from "./sources";
-import { umbrellas, validateOutput } from "./validate";
+import { capitalRuns, umbrellas, validateOutput } from "./validate";
 
 const codes = (o = goodOutput()) => validateOutput(bank(), o, JD).errors.map((e) => e.code);
 
@@ -110,8 +110,8 @@ describe("grounding checks", () => {
 
   it("grounds every 'Why company' sentence in the job post or the masters", () => {
     const o = goodOutput();
-    o.why_company.push({ text: "I have always loved Acme Pay.", jd_quotes: [], cites: [] });
-    o.why_company.push({ text: "Acme Pay is the market leader.", jd_quotes: ["the market leader in payments"], cites: [] });
+    o.why_company.push({ text: "I have always loved Acme Pay.", jd_quotes: [], cites: [], motivation: true });
+    o.why_company.push({ text: "Acme Pay is the market leader.", jd_quotes: ["the market leader in payments"], cites: [], motivation: false });
     const c = codes(o);
     expect(c).toContain("why_ungrounded");
     expect(c).toContain("quote_not_in_jd");
@@ -141,3 +141,20 @@ describe("claims and employers", () => {
     expect(codes(o)).toContain("wrong_employer");
   });
 });
+
+describe("names and titles (resume-tailor claim check)", () => {
+  it("finds capitalised runs outside sentence starts", () => {
+    expect(capitalRuns("Led the move to Kubernetes as Head of Growth, with 2M+ users. Owned Worldpay")).toEqual([
+      "Kubernetes", "Head of Growth", "Worldpay",
+    ]);
+  });
+
+  it("rejects a tool or a recombined title the cited lines lack", () => {
+    const o = goodOutput();
+    o.experience[0].subsections[0].bullets[1].text += " on Kubernetes";
+    o.summary[0].text = o.summary[0].text.replace("Senior Product Manager", "Senior Product Director");
+    const msgs = validateOutput(bank(), o, JD).errors.filter((e) => e.code === "name_not_in_source").map((e) => e.message);
+    expect(msgs.join(" ")).toMatch(/Kubernetes.*Product Director|Product Director.*Kubernetes/);
+  });
+});
+

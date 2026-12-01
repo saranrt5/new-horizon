@@ -13,7 +13,7 @@
  *  - every role in master 2 appears, with title, employer and dates as written.
  */
 import { resumeLines, type Cite, type TailoredOutput } from "./schema";
-import { norm, parseRef, quoteIn, refInRole, resolveRef, type Master, type SourceBank } from "./sources";
+import { norm, parseRef, quoteIn, refInRole, resolveRef, roleSections, type Master, type SourceBank } from "./sources";
 
 export interface Issue {
   code: string;
@@ -63,6 +63,50 @@ export function numbersIn(s: string): string[] {
 export function namesIn(s: string): string[] {
   return (norm(s).match(/[0-9A-Za-z&]+/g) ?? []).filter((t) => (t.match(/[A-Z]/g) ?? []).length >= 2);
 }
+
+/**
+ * Capitalised runs outside a sentence's first word ("Senior Manager", "Kubernetes", "Head of Growth"),
+ * as in the resume-tailor skill's claim_check: each run must appear as written in the cited lines,
+ * which catches unsourced tools and recombined titles. Single-letter words are ignored.
+ * shortcut: a sentence's first word is skipped entirely, so a run starting there is checked without it.
+ */
+export function capitalRuns(s: string): string[] {
+  const out: string[] = [];
+  let run: string[] = [];
+  let start = true;
+  const flush = () => {
+    while (run.length && /^(of|and|for|the|in|at)$/.test(run[run.length - 1])) run.pop();
+    if (run.length) out.push(run.join(" "));
+    run = [];
+  };
+  for (const tok of norm(s).match(/[A-Za-z0-9][A-Za-z0-9+#'-]*|[^\sA-Za-z0-9]/g) ?? []) {
+    if (/^[0-9]/.test(tok)) {
+      flush(); // "2M+" is a number, checked as one
+      start = false;
+      continue;
+    }
+    if (!/^[A-Za-z]/.test(tok)) {
+      flush();
+      start = /[.!?;:|]/.test(tok) || (start && /[-–•*(]/.test(tok));
+      continue;
+    }
+    if (start) {
+      start = false;
+      continue;
+    }
+    if (/^[A-Z]/.test(tok) && tok.length > 1) run.push(tok);
+    else if (run.length && /^(of|and|for|the|in|at)$/.test(tok)) run.push(tok);
+    else flush();
+  }
+  flush();
+  return out;
+}
+
+const runIn = (run: string, supLower: string): boolean => {
+  const esc = run.toLowerCase().split(" ").map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\s-]+");
+  return new RegExp(`(^|[^a-z0-9])${esc}s?('s)?([^a-z0-9]|$)`).test(supLower) ||
+    (/s$/i.test(run) && runIn(run.slice(0, -1), supLower));
+};
 
 const termIn = (term: string, s: string) => {
   const esc = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -122,6 +166,15 @@ function checkClaims(path: string, text: string, support: string, errors: Issue[
     const n = name.toLowerCase();
     if (!supLower.includes(n) && !(n.endsWith("s") && supLower.includes(n.slice(0, -1)))) {
       errors.push({ code: "name_not_in_source", path, message: `"${name}" does not appear in the cited lines` });
+    }
+  }
+  // Competency items are checked verbatim on their own, and group names may be shortened.
+  for (const run of path.startsWith("competencies") ? [] : new Set(capitalRuns(text))) {
+    // "Claude Code and the Anthropic API": separate names the cited lines both have (claim_check's separate_names).
+    const parts = run.split(/ (?:of|and|for|the|in|at)(?: (?:of|and|for|the|in|at))* /);
+    const separate = parts.length > 1 && parts.every((p) => (p.includes(" ") || namesIn(p).length > 0) && runIn(p, supLower));
+    if (!separate && !runIn(run, supLower)) {
+      errors.push({ code: "name_not_in_source", path, message: `"${run}" does not appear as written in the cited lines` });
     }
   }
   for (const t of UPGRADE_TERMS) {
@@ -257,7 +310,8 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
         errors.push({ code: "quote_not_in_jd", path: `${path}.jd_quotes[${j}]`, message: `"${q}" is not in the job description` });
       }
     });
-    checkClaims(path, s.text, [...s.jd_quotes, ...resolved.map((r) => r.text)].join(" \n "), errors);
+    // The job post is support here: naming the employer and its products is the point of this answer.
+    checkClaims(path, s.text, [jdText, ...resolved.map((r) => r.text)].join(" \n "), errors);
   });
 
   if (wordCount > 900) warnings.push({ code: "long", path: "", message: `${wordCount} words; 2 pages fit about 650-850` });
@@ -269,3 +323,41 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
 
   return { ok: errors.length === 0, errors, warnings, flags, wordCount, whyWordCount };
 }
+
+/**
+ * Experience bullets of the preferred master that no line of `o` cites: the skill's "Cut" list,
+ * so nothing is cut silently. A bullet starts with a bullet mark; indented lines below it are its wrap.
+ */
+export function cutBullets(bank: SourceBank, o: TailoredOutput): string[] {
+  const m = bank.preferred;
+  const cited = new Set<number>();
+  for (const { line } of resumeLines(o)) {
+    for (const c of line.cites) {
+      const p = parseRef(c.ref);
+      if (p?.master !== m.id || p.loc.includes(".")) continue;
+      const [a, b = a] = p.loc.split("-").map(Number);
+      for (let n = a; n <= b; n++) cited.add(n);
+    }
+  }
+  const out: string[] = [];
+  for (const s of roleSections(m)) {
+    let cur: { lines: number[]; text: string[] } | null = null;
+    const push = () => {
+      if (cur && !cur.lines.some((n) => cited.has(n))) out.push(norm(cur.text.join(" ")));
+      cur = null;
+    };
+    for (let n = s.from + 1; n <= s.to; n++) {
+      const l = m.lines[n - 1];
+      if (/^\s*[•●*-]\s/.test(l)) {
+        push();
+        cur = { lines: [n], text: [l.replace(/^\s*[•●*-]\s*/, "")] };
+      } else if (cur && /^\s{2,}\S/.test(l)) {
+        cur.lines.push(n);
+        cur.text.push(l.trim());
+      } else push();
+    }
+    push();
+  }
+  return out;
+}
+

@@ -162,6 +162,8 @@ select pg_temp.expect_error($$insert into tailored_bullets (tailored_resume_id, 
   from resume_sources where kind = 'master' and slot = 2$$, 'a second citation whose quote is not in its master');
 select pg_temp.expect_error($$update tailored_resumes set file_name = 'Acme_Resume.pdf' where id = '00000000-0000-0000-0000-0000000000a1'$$,
   'a resume file name other than the generic one');
+select pg_temp.expect_error($$update tailored_resumes set docx_path = 'r/v1/Acme_Resume.docx' where id = '00000000-0000-0000-0000-0000000000a1'$$,
+  'a Word file name other than the generic one');
 select pg_temp.expect_error($$update tailored_resumes set page_count = 3 where id = '00000000-0000-0000-0000-0000000000a1'$$,
   'a resume longer than 2 pages');
 select pg_temp.expect_error($$insert into tailoring_jobs (role_id, batch_id, model, attempt)

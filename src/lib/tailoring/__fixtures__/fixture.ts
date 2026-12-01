@@ -116,16 +116,19 @@ export function goodOutput(): TailoredOutput {
     ],
     tools: [{ text: "Payments: Worldpay | CyberSource | 3-D Secure", cites: [{ ref: "M2:40", quote: "Worldpay | CyberSource | 3-D Secure" }] }],
     gaps: ["real-time ML detection", "crypto"],
+    questions: ["How many orders a day did the grocery app take?"],
     why_company: [
       {
         text: "Acme Pay is building the trust layer for online payments, which is the work I have done on a grocery payments flow.",
         jd_quotes: ["building the trust layer for online payments"],
         cites: [{ ref: "M2:7", quote: "grocery payments flow end to end" }],
+        motivation: true,
       },
       {
         text: "The role owns fraud rules and chargeback reduction, where I cut chargebacks 40% by blocking orders that bypassed 3-D Secure.",
         jd_quotes: ["own fraud rules and chargeback reduction"],
         cites: [{ ref: "M2:7", quote: "cut chargebacks 40% by blocking orders" }],
+        motivation: false,
       },
     ],
   };

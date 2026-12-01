@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bank, goodOutput, JD, MASTER_2, MASTERS } from "./__fixtures__/fixture";
 import { importPilotMarkdown } from "./import-md";
 import { runTailorCollect, runTailorSubmit } from "./pipeline";
-import { renderMarkdown, renderPdf } from "./render";
+import { docxName, renderDocx, renderMarkdown, renderPdf } from "./render";
 import { MemoryTailoringStore, type MemRole } from "./store-memory";
 import { estimateTailorCost, MockTailorer, mockOutput, modelFor } from "./tailorer";
 import { validateOutput } from "./validate";
@@ -52,6 +52,10 @@ describe("render", () => {
     expect(md).toContain("{M2:21-22}");
     expect(md).toContain("alex@example.com");
     expect(renderMarkdown(bank(), goodOutput(), false)).not.toMatch(/\{M\d/);
+    // The skill's reply sections go in the review copy only.
+    expect(md).toMatch(/## CUT[^#]*Own roadmaps/);
+    expect(md).toContain("yours to rewrite");
+    expect(renderMarkdown(bank(), goodOutput(), false)).not.toContain("NOT CLAIMED");
   });
 
   it("renders a PDF within the template's 2 pages", async () => {
@@ -60,6 +64,12 @@ describe("render", () => {
     expect(pdf.pages).toBeLessThanOrEqual(2);
     expect(pdf.pdf.subarray(0, 5).toString()).toBe("%PDF-");
     expect(pdf.sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("writes the same resume as a Word file", async () => {
+    const docx = await renderDocx(bank(), goodOutput());
+    expect(docx.subarray(0, 2).toString()).toBe("PK");
+    expect(docxName("Saran_Ravindranath_Resume.pdf")).toBe("Saran_Ravindranath_Resume.docx");
   });
 });
 

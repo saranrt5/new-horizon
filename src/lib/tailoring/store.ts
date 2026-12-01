@@ -57,6 +57,8 @@ export interface SavedResume {
   markdownTagged: string;
   fileName: string;
   pdf: Buffer;
+  /** Same content as the PDF, as Word, for edits before sending. */
+  docx: Buffer;
   pdfSha256: string;
   pageCount: number;
   fontSize: number;

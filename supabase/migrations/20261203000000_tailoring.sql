@@ -36,6 +36,9 @@ alter table tailored_resumes add column file_name text not null default 'Saran_R
 -- Uploaded files never carry the company name (user's rule, 2026-12-01): one fixed name.
 alter table tailored_resumes add constraint tailored_resumes_generic_file_name
   check (file_name = 'Saran_Ravindranath_Resume.pdf');
+-- Word copy of the same resume for his edits (resume-tailor skill: Word and PDF every time).
+alter table tailored_resumes add column docx_path text
+  check (docx_path is null or docx_path like '%/Saran_Ravindranath_Resume.docx');
 alter table tailored_resumes add column markdown_tagged text;   -- each line with its {M2:50} sources, for review
 alter table tailored_resumes add column output_json jsonb;      -- the model's structured reply
 alter table tailored_resumes add column why_company text;       -- "Why <company>?" draft; the user edits before Submit
