@@ -15,7 +15,8 @@
     "test": "vitest run",
     "db:test": "bash supabase/tests/run.sh",
     "tailor:local": "tsx scripts/tailor-local.ts",
-    "sources:load": "tsx scripts/load-sources.ts"
+    "sources:load": "tsx scripts/load-sources.ts",
+    "test:extension": "node --test extension/test/*.test.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
@@ -35,6 +36,7 @@
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.29",
+    "playwright": "1.63.0",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"

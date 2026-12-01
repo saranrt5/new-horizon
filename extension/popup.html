@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  body { font: 13px/1.4 system-ui; width: 320px; margin: 12px; }
+  label { display: block; margin: 6px 0 2px; }
+  input { width: 100%; box-sizing: border-box; padding: 4px; }
+  li { margin: 4px 0; }
+  button { margin-top: 6px; }
+  #err { color: #b00; }
+</style>
+<h3>Ready to apply</h3>
+<p id="err"></p>
+<ul id="list"></ul>
+<details>
+  <summary>Settings</summary>
+  <label for="appUrl">App address</label><input id="appUrl" placeholder="https://new-horizon.vercel.app" />
+  <label for="password">App password</label><input id="password" type="password" />
+  <label for="clientId">Google client id (for emailed codes, optional)</label><input id="clientId" />
+  <button id="save">Save</button>
+</details>
+<script src="nh.js"></script>
+<script src="popup.js"></script>

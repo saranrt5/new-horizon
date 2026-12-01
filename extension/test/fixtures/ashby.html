@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Ashby-style form (fixture)</title>
+<form id="application-form">
+  <div class="_fieldEntry"><label class="_label" for="_systemfield_name">Name *</label><input id="_systemfield_name" required></div>
+  <div class="_fieldEntry"><label class="_label" for="_systemfield_email">Email *</label><input id="_systemfield_email" type="email" required></div>
+  <div class="_fieldEntry"><label class="_label" for="_systemfield_resume">Resume *</label><input id="_systemfield_resume" type="file" required></div>
+  <div class="_fieldEntry"><label class="_label" for="phone-1">Phone Number</label><input id="phone-1" type="tel"></div>
+  <div data-combo="_systemfield_location" data-label="Location *" data-required="1" data-remote data-inline data-options="San Jose, California, United States|Toronto, Ontario, Canada"></div>
+  <div class="_fieldEntry"><label class="_label" for="li-1">LinkedIn</label><input id="li-1"></div>
+  <div class="_fieldEntry"><label class="_label">Are you legally authorized to work in Canada? *</label>
+    <div class="_yesno"><button type="button">Yes</button><button type="button">No</button></div></div>
+  <div class="_fieldEntry"><label class="_label">Will you require visa sponsorship to work in Canada? *</label>
+    <div class="_yesno"><button type="button">Yes</button><button type="button">No</button></div></div>
+  <div class="_fieldEntry"><label class="_label">Are you willing to relocate to Toronto? *</label>
+    <div class="_yesno"><button type="button">Yes</button><button type="button">No</button></div></div>
+  <div class="_fieldEntry"><label class="_label" for="why-1">Why Stripe?</label><textarea id="why-1"></textarea></div>
+  <div class="_fieldEntry"><input id="ack-1" type="checkbox" required><label for="ack-1">I acknowledge the candidate privacy policy *</label></div>
+  <button type="submit">Submit Application</button>
+</form>
+<script src="widgets.js"></script>
