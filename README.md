@@ -2,7 +2,7 @@
 
 A personal job-search pipeline for one user: discover roles, rank them, tailor a resume as an
 extract of master resumes, and hand a ready application to the user. **The user presses Submit on
-every application. Nothing in this app submits, and Muse (via the future MCP endpoint) can fill but
+every application. Nothing in this app submits, and Muse (via the MCP endpoint) can fill but
 never approve or submit.**
 
 Stack (approved architecture): Next.js on Vercel, Supabase (Postgres + Storage) as the only data
@@ -123,6 +123,26 @@ user and the `gmail.readonly` scope, then create an OAuth client id of type *Web
 with redirect URI `https://<extension id>.chromiumapp.org/` (the id is on `chrome://extensions`;
 it changes if the folder moves). Paste the client id into the popup's Settings. The extension
 refuses to read a mailbox other than the email on the form.
+
+## Muse MCP endpoint (`/api/mcp`, `src/lib/muse`)
+
+An MCP server (Streamable HTTP, stateless, tools only) so Muse can work alongside the app.
+Muse signs in with its own token, `MUSE_TOKEN`, sent as `Authorization: Bearer <token>` (or
+`?key=<token>` for MCP clients that cannot send headers). Muse never gets `APP_PASSWORD`, so it
+cannot reach the review screen's approve, skip or submitted buttons.
+
+| Tool | Does |
+|---|---|
+| `list_roles` | Roles newest first, optional status filter, with each role's application status. |
+| `get_role` | One role: job post, fit scores, newest resume package (PDF/Word links valid 1 hour, gaps, Why-company draft), application and its history. |
+| `add_role` | Stores a role as added by Muse (`status new`); the daily run scores and queues it. Same job URL returns the stored role. |
+| `list_ready_to_apply` | The user's approved, unsubmitted applications with fill data (same as `GET /api/apply`). |
+| `update_tracking` | Only after the user submitted: `confirmed`, `interview`, `offer` or `rejected`, and/or a note, via the `muse_update_tracking` SQL function, recorded as `muse`. |
+
+There is no tool to approve a resume, skip a role or mark an application submitted, and the
+database refuses those from Muse anyway (`approved_by`/`submitted_by` must be `user`; Muse cannot
+set `submitted` or `ready_for_user`). Connect from Claude: add a custom connector (or
+`claude mcp add --transport http muse-nh https://<app>/api/mcp --header "Authorization: Bearer <token>"`).
 
 ## Data model (`supabase/migrations`)
 

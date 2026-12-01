@@ -11,9 +11,13 @@ export function isAuthorized(header: string | null, password: string | undefined
   } catch {
     return false;
   }
-  const given = decoded.slice(decoded.indexOf(":") + 1);
-  // Constant-time compare (the edge runtime has no crypto.timingSafeEqual).
-  let diff = given.length ^ password.length;
-  for (let i = 0; i < given.length; i++) diff |= given.charCodeAt(i) ^ password.charCodeAt(i % password.length);
+  return sameSecret(decoded.slice(decoded.indexOf(":") + 1), password);
+}
+
+/** Constant-time compare (the edge runtime has no crypto.timingSafeEqual). No secret set = false. */
+export function sameSecret(given: string, secret: string | undefined): boolean {
+  if (!secret) return false;
+  let diff = given.length ^ secret.length;
+  for (let i = 0; i < given.length; i++) diff |= given.charCodeAt(i) ^ secret.charCodeAt(i % secret.length);
   return diff === 0;
 }
