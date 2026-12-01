@@ -72,6 +72,9 @@ export class MemoryTailoringStore implements TailoringStore {
   async pendingBatchIds() {
     return [...new Set(this.jobs.filter((j) => j.status === "pending").map((j) => j.batchId))];
   }
+  async pendingRoleIds(batchId: string) {
+    return new Set(this.jobs.filter((j) => j.batchId === batchId && j.status === "pending").map((j) => j.roleId));
+  }
   async finishJob(batchId: string, roleId: string, patch: JobPatch) {
     const j = this.jobs.find((x) => x.batchId === batchId && x.roleId === roleId);
     if (!j) throw new Error(`no job ${batchId}/${roleId}`);
@@ -79,7 +82,13 @@ export class MemoryTailoringStore implements TailoringStore {
     j.errors = patch.errors ?? [];
     j.tailoredResumeId = patch.tailoredResumeId;
   }
+  async resumeIdFor(roleId: string) {
+    return this.resumes.filter((r) => r.roleId === roleId).pop()?.id ?? null;
+  }
+  /** Set to make saveResume throw for this role (crash tests). */
+  failSaveFor: string | null = null;
   async saveResume(r: SavedResume) {
+    if (this.failSaveFor === r.roleId) throw new Error("storage down");
     const id = `resume_${this.resumes.length + 1}`;
     this.resumes.push({ ...r, id });
     return id;

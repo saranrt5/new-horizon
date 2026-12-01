@@ -121,6 +121,14 @@ export class SupabaseTailoringStore implements TailoringStore {
     return [...new Set(rows.map((r) => r.batch_id))];
   }
 
+  async pendingRoleIds(batchId: string) {
+    const rows = check(
+      await this.db.from("tailoring_jobs").select("role_id").eq("batch_id", batchId).eq("status", "pending"),
+      "read pending roles",
+    ) as { role_id: string }[];
+    return new Set(rows.map((r) => r.role_id));
+  }
+
   async finishJob(batchId: string, roleId: string, patch: JobPatch, now: Date) {
     check(
       await this.db
@@ -135,6 +143,14 @@ export class SupabaseTailoringStore implements TailoringStore {
         .eq("role_id", roleId),
       "finish tailoring job",
     );
+  }
+
+  async resumeIdFor(roleId: string) {
+    const rows = check(
+      await this.db.from("tailored_resumes").select("id").eq("role_id", roleId).order("version", { ascending: false }).limit(1),
+      "read resume",
+    ) as { id: string }[];
+    return rows[0]?.id ?? null;
   }
 
   async saveResume(r: SavedResume): Promise<string> {

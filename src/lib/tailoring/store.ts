@@ -89,7 +89,11 @@ export interface TailoringStore {
   monthToDateSpendUsd(now: Date): Promise<number>;
   startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number }[], now: Date): Promise<void>;
   pendingBatchIds(): Promise<string[]>;
+  /** Roles of this batch whose job is still pending (a rerun skips the ones already finished). */
+  pendingRoleIds(batchId: string): Promise<Set<string>>;
   finishJob(batchId: string, roleId: string, patch: JobPatch, now: Date): Promise<void>;
+  /** The newest tailored resume of a role, if any. */
+  resumeIdFor(roleId: string): Promise<string | null>;
   /** Stores the PDF, the resume row and one row per line; returns the resume id. */
   saveResume(r: SavedResume): Promise<string>;
   logUsage(rows: UsageRow[]): Promise<void>;

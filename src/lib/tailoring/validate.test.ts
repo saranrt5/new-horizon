@@ -61,7 +61,7 @@ describe("grounding checks", () => {
     const o = goodOutput();
     o.experience[0].subsections[0].bullets[0] = {
       text: "Cut chargebacks 40% with ML fraud controls",
-      cites: [{ ref: "M1:6", quote: "Cut chargebacks 40% with ML fraud controls" }],
+      cites: [{ ref: "M1:8", quote: "Cut chargebacks 40% with ML fraud controls" }],
     };
     expect(codes(o)).toContain("conflict:chargeback-not-ml");
   });
@@ -70,7 +70,7 @@ describe("grounding checks", () => {
     const o = goodOutput();
     o.experience[0].subsections[0].bullets.push({
       text: "Launched digital wallet integrations (Apple Pay, Google Pay) across web and mobile checkout",
-      cites: [{ ref: "M1:5", quote: "Launched digital wallet integrations" }],
+      cites: [{ ref: "M1:7", quote: "Launched digital wallet integrations" }],
     });
     const rep = validateOutput(bank(), o, JD);
     expect(rep.errors).toEqual([]);
@@ -115,5 +115,29 @@ describe("grounding checks", () => {
     const c = codes(o);
     expect(c).toContain("why_ungrounded");
     expect(c).toContain("quote_not_in_jd");
+  });
+});
+
+describe("claims and employers", () => {
+  it("rejects a line that says things its (real) citation does not", () => {
+    const o = goodOutput();
+    o.experience[0].subsections[0].bullets[0].text = "Doubled revenue by launching a mortgage lending platform";
+    expect(codes(o)).toContain("claim_not_supported");
+  });
+
+  it("rejects an achievement moved under another employer", () => {
+    const o = goodOutput();
+    const moved = o.experience[0].subsections[0].bullets.shift()!;
+    o.experience[1].subsections[0].bullets.push(moved);
+    expect(codes(o)).toContain("wrong_employer");
+  });
+
+  it("keeps confirmed (id-cited) facts under the current job only", () => {
+    const o = goodOutput();
+    o.experience[2].subsections[0].bullets.push({
+      text: "Presented risk trade-offs, including fraud versus conversion, to VPs and directors",
+      cites: [{ ref: "M3:3.2", quote: "Presented risk trade-offs" }],
+    });
+    expect(codes(o)).toContain("wrong_employer");
   });
 });

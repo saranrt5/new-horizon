@@ -13,7 +13,7 @@
  *  - every role in master 2 appears, with title, employer and dates as written.
  */
 import { resumeLines, type Cite, type TailoredOutput } from "./schema";
-import { norm, quoteIn, resolveRef, type Master, type SourceBank } from "./sources";
+import { norm, parseRef, quoteIn, refInRole, resolveRef, type Master, type SourceBank } from "./sources";
 
 export interface Issue {
   code: string;
@@ -93,6 +93,24 @@ function checkCites(bank: SourceBank, path: string, cites: Cite[], errors: Issue
   return out;
 }
 
+const STOP = new Set(
+  "the and for with from into onto that this these those their them they then than over under across about after before while where which whose what when also only more most less such each every both other within without through using used into its it's was were been being have has had our your you are will can may per via all any one two own".split(" "),
+);
+const stem = (w: string) => w.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5);
+const contentWords = (s: string) =>
+  (norm(s).toLowerCase().match(/[a-z][a-z0-9-]{3,}/g) ?? []).filter((w) => !STOP.has(w)).flatMap((w) => w.split("-")).filter((w) => w.length >= 4);
+
+/** Share of a line's content words found (by stem) in its cited lines. */
+export function supportRatio(text: string, support: string): number {
+  const words = contentWords(text);
+  if (words.length === 0) return 1;
+  const have = new Set(contentWords(support).map(stem));
+  return words.filter((w) => have.has(stem(w))).length / words.length;
+}
+
+/** Below this, a line says things its cited lines don't (rewording and the job's terms allowed above it). */
+export const MIN_SUPPORT = 0.6;
+
 /** Numbers, names and upgrade words in `text` must be present in `support`. */
 function checkClaims(path: string, text: string, support: string, errors: Issue[]) {
   const supNums = new Set(numbersIn(support));
@@ -144,6 +162,14 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
     if (resolved.length !== line.cites.length) continue;
     const support = resolved.map((r) => r.text).join(" \n ");
     checkClaims(path, line.text, support, errors);
+    const ratio = supportRatio(line.text, support);
+    if (ratio < MIN_SUPPORT) {
+      errors.push({
+        code: "claim_not_supported",
+        path,
+        message: `only ${Math.round(ratio * 100)}% of the words in "${line.text}" are backed by the cited lines; say only what they say`,
+      });
+    }
 
     for (const rule of CONFLICT_RULES) {
       if (rule.pattern.test(norm(line.text))) errors.push({ code: `conflict:${rule.id}`, path, message: rule.message });
@@ -192,6 +218,18 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
     for (const [field, want] of [["dates", known.dates], ["location", known.location]] as const) {
       if (norm(role[field]) !== norm(want)) {
         errors.push({ code: "role_header_changed", path: `${path}.${field}`, message: `${field} must be "${want}" (${known.ref})` });
+      }
+    }
+    // Every fact under a job must come from that job's lines (confirmed id-cited facts: current job only).
+    const lines = [{ p: `${path}.scope`, l: role.scope }, ...role.subsections.flatMap((s, j) => s.bullets.map((b, k) => ({ p: `${path}.subsections[${j}].bullets[${k}]`, l: b })))];
+    for (const { p, l } of lines) {
+      for (const c of l.cites) {
+        const inside = refInRole(bank, c.ref, known.dates);
+        if (inside === false) {
+          errors.push({ code: "wrong_employer", path: p, message: `${c.ref} is not part of ${known.employer} (${known.dates}) in its master` });
+        } else if (inside === null && parseRef(c.ref) && !/Present/.test(known.dates)) {
+          errors.push({ code: "wrong_employer", path: p, message: `${c.ref} is a confirmed fact placed under the current job only` });
+        }
       }
     }
     if (role.subsections.every((s) => s.bullets.length === 0) && !role.scope.text.trim()) {

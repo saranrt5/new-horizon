@@ -6,7 +6,7 @@
  */
 import { bankForPrompt, type SourceBank } from "./sources";
 
-export const TAILOR_PROMPT_VERSION = "tailor-v1-extract-only";
+export const TAILOR_PROMPT_VERSION = "tailor-v2-extract-only";
 
 export const RULES = `You tailor one person's resume for one job. You only EXTRACT from the master resumes below. You never invent.
 
@@ -17,7 +17,8 @@ Hard rules
 4. Facts that appear only in the long-form master may be used; the app flags them for the person to confirm. Prefer the preferred master's wording when both have the fact.
 5. Confirmed-facts master (no numbers): never add a number, percentage, vendor name or team size to its lines. For umbrella lines written "(A, B or C)", keep the whole umbrella; never claim just one bracketed item. Place these facts under the current role.
 6. You may shorten, reorder, merge two bullets from the same role, drop bullets, and use the job's words for the SAME thing ("fraud controls" for "blocked high-risk orders" is fine; "real-time ML detection pipeline" is not unless a master says so).
-7. Roles: include EVERY role of the preferred master, newest first, with title, employer, location and dates copied exactly from its header, and header_ref pointing at the header lines. Roles before 2016 are compact (one line each). Never drop an employer.
+7. Roles: include EVERY role of the preferred master, newest first, with title, employer, location and dates copied exactly from its header, and header_ref pointing at the header lines. Roles before 2016 are compact (one line each). Never drop an employer. A line under a job cites only that job's lines in the masters (confirmed-facts master lines go under the current job only).
+13. Say only what the cited lines say: most words of each line should come from them.
 8. Competency items are copied exactly as written in the cited lines (pick the ones that fit the job); the group name may be shortened.
 9. Length: the resume must fit 2 pages, about 650-800 words. The current role gets the most space.
 10. Anything the job asks for that no master supports goes in "gaps" (short phrases), never into the resume.

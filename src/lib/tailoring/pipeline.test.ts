@@ -26,12 +26,13 @@ describe("model routing and cost", () => {
     expect(modelFor(null)).toBe("claude-haiku-5-5");
   });
 
-  it("estimates a few cents per US resume and much less elsewhere", () => {
+  it("budgets the worst case: a few cents to ~15 cents per US resume, much less elsewhere", () => {
     const b = bank();
     const us = estimateTailorCost({ roleId: "a", company: "", title: "", jdText: JD, model: "claude-sonnet-5-5" }, b);
     const india = estimateTailorCost({ roleId: "a", company: "", title: "", jdText: JD, model: "claude-haiku-5-5" }, b);
     expect(us).toBeGreaterThan(0);
-    expect(us).toBeLessThan(0.1);
+    expect(us).toBeGreaterThan(0.08); // full 16K output ceiling at batch price
+    expect(us).toBeLessThan(0.15);
     expect(india).toBeLessThan(us / 5);
   });
 });
@@ -141,5 +142,30 @@ describe("pilot markdown import", () => {
     expect(out.tagline.cites[0].ref).toBe("M2:2");
     expect(out.experience[0].subsections[0].bullets[0].cites[0].ref).toBe("M3:3.2");
     expect(out.gaps).toEqual(["crypto", "real-time ML detection"]);
+  });
+});
+
+describe("collect after a partial run", () => {
+  it("never logs cost or saves a resume twice, and retries only what failed to store", async () => {
+    const { store, tailorer, deps } = setup([role("us1", "usa", 1), role("us2", "usa", 2)]);
+    await runTailorSubmit(deps);
+    const batchId = tailorer.submitted.length && (await store.pendingBatchIds())[0];
+    const original = tailorer.collect.bind(tailorer);
+    tailorer.collect = async (id: string) => {
+      const res = await original(id);
+      if (res.status === "done") res.results.forEach((r) => (r.costUsd = 0.01));
+      return res;
+    };
+    store.failSaveFor = "us2";
+    const first = await runTailorCollect(deps);
+    expect(first).toMatchObject({ saved: 1 });
+    expect(first.errors).toHaveLength(1);
+    expect(await store.pendingBatchIds()).toEqual([batchId]);
+
+    store.failSaveFor = null;
+    const second = await runTailorCollect(deps);
+    expect(second).toMatchObject({ saved: 1 });
+    expect(store.resumes.map((r) => r.roleId)).toEqual(["us1", "us2"]);
+    expect(store.usage.map((u) => u.roleId)).toEqual(["us1", "us2"]); // each logged once
   });
 });

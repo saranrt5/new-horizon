@@ -9,8 +9,8 @@
 import { US_GEOGRAPHIES } from "../domain";
 import { resumeLines, type Cite, type TailoredOutput } from "./schema";
 import { buildBank, parseRef, resolveRef, type SourceBank } from "./sources";
-import type { SavedLine, TailoringStore } from "./store";
-import { estimateTailorCost, modelFor, type Tailorer, type TailorRequest } from "./tailorer";
+import type { JobPatch, SavedLine, TailoringStore } from "./store";
+import { estimateTailorCost, modelFor, type Tailorer, type TailorRequest, type TailorResult } from "./tailorer";
 import { renderMarkdown, renderPdf, whyCompanyText } from "./render";
 import { validateOutput } from "./validate";
 
@@ -92,11 +92,47 @@ export interface CollectSummary {
   invalid: number;
   failed: number;
   costUsd: number;
+  /** Results that could not be stored this run (they stay pending and are retried). */
+  errors: string[];
+}
+
+async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult): Promise<JobPatch> {
+  // Saved on an earlier run that stopped before closing the job: close it, don't save again.
+  const existing = await deps.store.resumeIdFor(r.roleId);
+  if (existing) return { status: "done", tailoredResumeId: existing };
+  if (!r.output) return { status: "failed", errors: [r.error ?? "no output"] };
+  const report = validateOutput(bank, r.output, await deps.store.jdText(r.roleId));
+  const errors = report.errors.map((e) => `${e.path}: ${e.message}`);
+  if (!report.ok) return { status: "invalid", errors };
+  const pdf = await renderPdf(bank, r.output);
+  if (!pdf.fits) {
+    return { status: "invalid", errors: [`too long: ${pdf.pages} pages at the smallest font; cut about ${Math.round(report.wordCount * 0.15)} words`] };
+  }
+  const flagged = new Set(report.flags.map((f) => f.path));
+  const id = await deps.store.saveResume({
+    roleId: r.roleId,
+    model: r.model,
+    promptVersion: deps.tailorer!.promptVersion,
+    output: r.output,
+    markdown: renderMarkdown(bank, r.output, false),
+    markdownTagged: renderMarkdown(bank, r.output, true),
+    fileName: bank.template.fileName,
+    pdf: pdf.pdf,
+    pdfSha256: pdf.sha256,
+    pageCount: pdf.pages,
+    fontSize: pdf.fontSize,
+    gaps: r.output.gaps,
+    whyCompany: whyCompanyText(r.output),
+    report,
+    lines: toSavedLines(bank, r.output, flagged),
+    costUsd: r.costUsd,
+  });
+  return { status: "done", tailoredResumeId: id };
 }
 
 export async function runTailorCollect(deps: TailorDeps): Promise<CollectSummary> {
   const now = deps.now?.() ?? new Date();
-  const sum: CollectSummary = { batches: 0, pending: 0, saved: 0, invalid: 0, failed: 0, costUsd: 0 };
+  const sum: CollectSummary = { batches: 0, pending: 0, saved: 0, invalid: 0, failed: 0, costUsd: 0, errors: [] };
   if (!deps.tailorer) return sum;
   const batchIds = await deps.store.pendingBatchIds();
   if (batchIds.length === 0) return sum;
@@ -111,47 +147,22 @@ export async function runTailorCollect(deps: TailorDeps): Promise<CollectSummary
       sum.pending++;
       continue;
     }
-    await deps.store.logUsage(res.results.map((r) => ({ roleId: r.roleId, model: r.model, usage: r.usage, costUsd: r.costUsd })));
-    for (const r of res.results) {
-      sum.costUsd += r.costUsd;
-      if (!r.output) {
-        sum.failed++;
-        await deps.store.finishJob(batchId, r.roleId, { status: "failed", errors: [r.error ?? "no output"] }, now);
-        continue;
+    // Only results still pending: a rerun after a crash or timeout never logs cost or saves a resume twice.
+    const pending = await deps.store.pendingRoleIds(batchId);
+    for (const r of res.results.filter((x) => pending.has(x.roleId))) {
+      try {
+        const patch = await processResult(deps, bank, r);
+        // Cost is logged in the same step that closes the job, so it is counted once.
+        await deps.store.logUsage([{ roleId: r.roleId, model: r.model, usage: r.usage, costUsd: r.costUsd }]);
+        await deps.store.finishJob(batchId, r.roleId, patch, now);
+        sum.costUsd += r.costUsd;
+        if (patch.status === "done") sum.saved++;
+        else if (patch.status === "invalid") sum.invalid++;
+        else sum.failed++;
+      } catch (e) {
+        // Leave this job pending; the next run picks it up. Other results carry on.
+        sum.errors.push(`${r.roleId}: ${(e as Error).message}`);
       }
-      const report = validateOutput(bank, r.output, await deps.store.jdText(r.roleId));
-      const errors = report.errors.map((e) => `${e.path}: ${e.message}`);
-      let pdf = null;
-      if (report.ok) {
-        pdf = await renderPdf(bank, r.output);
-        if (!pdf.fits) errors.push(`too long: ${pdf.pages} pages at the smallest font; cut about ${Math.round(report.wordCount * 0.15)} words`);
-      }
-      if (errors.length > 0 || !pdf) {
-        sum.invalid++;
-        await deps.store.finishJob(batchId, r.roleId, { status: "invalid", errors }, now);
-        continue;
-      }
-      const flagged = new Set(report.flags.map((f) => f.path));
-      const id = await deps.store.saveResume({
-        roleId: r.roleId,
-        model: r.model,
-        promptVersion: deps.tailorer.promptVersion,
-        output: r.output,
-        markdown: renderMarkdown(bank, r.output, false),
-        markdownTagged: renderMarkdown(bank, r.output, true),
-        fileName: bank.template.fileName,
-        pdf: pdf.pdf,
-        pdfSha256: pdf.sha256,
-        pageCount: pdf.pages,
-        fontSize: pdf.fontSize,
-        gaps: r.output.gaps,
-        whyCompany: whyCompanyText(r.output),
-        report,
-        lines: toSavedLines(bank, r.output, flagged),
-        costUsd: r.costUsd,
-      });
-      sum.saved++;
-      await deps.store.finishJob(batchId, r.roleId, { status: "done", tailoredResumeId: id }, now);
     }
   }
   sum.costUsd = Number(sum.costUsd.toFixed(5));

@@ -194,3 +194,57 @@ export function bankForPrompt(bank: SourceBank): string {
     })
     .join("\n\n");
 }
+
+// ---------------------------------------------------------------------------
+// Role sections: which lines of a master belong to which job
+// ---------------------------------------------------------------------------
+
+const DATE_RANGE = /([A-Z][a-z]{2} \d{4} - (?:Present|[A-Z][a-z]{2} \d{4}))\s*$/;
+const SECTION_HEADING = /^[A-Z][A-Z &]{5,}$/;
+
+export interface Section {
+  dates: string;
+  /** 1-based, inclusive. */
+  from: number;
+  to: number;
+}
+
+/**
+ * Each job's lines in a line-numbered master, found by its date range: a role
+ * header either ends with the dates ("Title | Employer   Sep 2021 - Present")
+ * or sits on the line above them ("Location | Sep 2021 - Present").
+ */
+export function roleSections(m: Master): Section[] {
+  const starts: { dates: string; header: number }[] = [];
+  m.lines.forEach((l, i) => {
+    const d = l.trim().match(DATE_RANGE);
+    if (!d || !/\|/.test(l)) return;
+    const n = i + 1;
+    starts.push({ dates: d[1], header: ROLE_LINE.test(l) ? n : n - 1 });
+  });
+  return starts.map((s, i) => {
+    let to = (starts[i + 1]?.header ?? m.lines.length + 1) - 1;
+    if (i === starts.length - 1) {
+      for (let n = s.header + 1; n <= m.lines.length; n++) {
+        if (SECTION_HEADING.test(m.lines[n - 1].trim())) {
+          to = n - 1;
+          break;
+        }
+      }
+    }
+    return { dates: s.dates, from: s.header, to };
+  });
+}
+
+/** True when `ref` (a line or range) lies inside the section of the job with these dates. */
+export function refInRole(bank: SourceBank, ref: string, dates: string): boolean | null {
+  const p = parseRef(ref);
+  if (!p) return null;
+  const m = bank.masters.find((x) => x.id === p.master);
+  if (!m) return null;
+  if (/^\d+\.\d+$/.test(p.loc)) return null; // id-cited lines carry no job; caller decides
+  const [a, b = a] = p.loc.split("-").map(Number);
+  const s = roleSections(m).find((x) => norm(x.dates) === norm(dates));
+  if (!s) return false;
+  return a >= s.from && b <= s.to;
+}

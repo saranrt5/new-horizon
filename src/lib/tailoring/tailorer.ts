@@ -32,12 +32,17 @@ export interface Tailorer {
   collect(batchId: string): Promise<TailorCollect>;
 }
 
-const OUTPUT_TOKENS = 5000;
+/** Output ceiling per request (thinking + the JSON reply). The cap check budgets for all of it. */
+export const MAX_OUTPUT_TOKENS = 16000;
 
-/** Worst-case cost of one tailoring request (no cache hits), for the cap check. */
+/**
+ * Worst-case cost of one tailoring request, for the cap check: the cached
+ * prefix (rules + masters) priced as a cache write, and the full output ceiling.
+ */
 export function estimateTailorCost(req: TailorRequest, bank: SourceBank): number {
-  const input = estimateTokens(RULES) + estimateTokens(bankForPrompt(bank)) + estimateTokens(req.jdText) + 300;
-  return costUsd(req.model, { inputTokens: input, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: OUTPUT_TOKENS }, true);
+  const prefix = estimateTokens(RULES) + estimateTokens(bankForPrompt(bank));
+  const input = estimateTokens(req.jdText) + 300 + (req.previousErrors?.length ? 1500 : 0);
+  return costUsd(req.model, { inputTokens: input, cacheWriteTokens: prefix, cacheReadTokens: 0, outputTokens: MAX_OUTPUT_TOKENS }, true);
 }
 
 const zero: Usage = { inputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
@@ -56,7 +61,7 @@ export class AnthropicBatchTailorer implements Tailorer {
         custom_id: r.roleId,
         params: {
           model: r.model,
-          max_tokens: 16000,
+          max_tokens: MAX_OUTPUT_TOKENS,
           // Adaptive thinking at medium effort: careful extraction without paying for max depth.
           thinking: { type: "adaptive" },
           output_config: { effort: "medium", format: { type: "json_schema", schema: TAILOR_SCHEMA } },

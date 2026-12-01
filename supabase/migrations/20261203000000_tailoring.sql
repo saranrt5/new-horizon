@@ -46,6 +46,11 @@ alter table tailored_resumes add column cost_usd numeric(10, 5);
 alter table tailored_resumes add constraint tailored_resumes_two_pages check (page_count is null or page_count <= 2);
 
 alter table tailored_bullets add column cites jsonb not null default '[]'::jsonb; -- [{ref, quote, slot}]
+-- Rows written before this migration keep their single citation as their one entry.
+update tailored_bullets b
+set cites = jsonb_build_array(jsonb_build_object('ref', b.master_line, 'quote', b.master_excerpt, 'slot', s.slot))
+from resume_sources s
+where s.id = b.master_id and jsonb_array_length(b.cites) = 0;
 alter table tailored_bullets add constraint tailored_bullets_has_cites
   check (jsonb_typeof(cites) = 'array' and jsonb_array_length(cites) >= 1);
 
