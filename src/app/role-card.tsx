@@ -1,6 +1,6 @@
 import type { Item } from "@/lib/review/store";
 
-const GEO: Record<string, string> = {
+export const GEO: Record<string, string> = {
   bay_area: "Bay Area",
   silicon_valley: "Silicon Valley",
   usa: "USA",
@@ -13,65 +13,112 @@ const GEO: Record<string, string> = {
   abu_dhabi: "Abu Dhabi",
 };
 
-/** One role: what the user needs to decide on the phone and to fill the form on the laptop. */
+export const place = (item: Item) =>
+  `${item.geography ? GEO[item.geography] : "Unknown place"}${item.locationText ? ` (${item.locationText})` : ""}`;
+
+/** One role, phone first: the decision up top, details folded, the action bar (children) pinned at the bottom. */
 export function RoleCard({ item, children }: { item: Item; children?: React.ReactNode }) {
   const r = item.resume;
   const fit = item.fitScore == null ? "not scored" : item.fitScoreAfter == null ? `${item.fitScore}` : `${item.fitScore} → ${item.fitScoreAfter}`;
   return (
-    <article className="card role">
-      <h2>
-        {item.company} · {item.title}
-      </h2>
-      <p className="muted">
-        {item.geography ? GEO[item.geography] : "Unknown place"}
-        {item.locationText ? ` (${item.locationText})` : ""} · {item.pay ?? "pay not posted"}
-      </p>
-      <p>
-        <span className="tag">Fit {fit}</span> {item.carriedOver ? <span className="tag">carried over: last day</span> : null}{" "}
-        {r && r.flags.length > 0 ? <span className="tag warn">{r.flags.length} fact(s) to confirm</span> : null}{" "}
-        <a href={item.jdUrl} target="_blank" rel="noreferrer">Job post</a>
-      </p>
+    <article className="panel role">
+      <div className="top">
+        <span className="muted">{item.company}</span>
+        <h2>{item.title}</h2>
+        <p style={{ color: "var(--text-2)" }}>
+          {place(item)} · {item.pay ?? "pay not posted"}
+        </p>
+        <div className="tags">
+          <span className="chip tone-ready">Fit {fit}</span>
+          {item.carriedOver ? <span className="chip tone-attention">Last day: drops tonight</span> : null}
+          {r && r.flags.length > 0 ? <span className="chip tone-attention">{r.flags.length} to confirm</span> : null}
+          <a href={item.jdUrl} target="_blank" rel="noreferrer">
+            Job post
+          </a>
+        </div>
+      </div>
+
+      {r && r.flags.length > 0 ? (
+        <div className="flag">
+          <strong>Only in master 1. Keep it only if it&apos;s true for this role:</strong>
+          <ul>
+            {r.flags.map((f) => (
+              <li key={f.path}>{f.text}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {!r ? (
-        <p className="notice">Resume not ready yet (tailoring runs at 7 and 10 AM Pacific).</p>
+        <p className="notice" style={{ margin: "0 20px 16px" }}>
+          Resume not ready yet. Tailoring runs at 7 and 10 AM Pacific.
+        </p>
       ) : (
         <>
-          <p>
-            Resume:{" "}
-            {r.pdfUrl ? <a href={r.pdfUrl} target="_blank" rel="noreferrer">PDF</a> : "PDF"} ·{" "}
-            {r.docxUrl ? <a href={r.docxUrl} target="_blank" rel="noreferrer">Word</a> : "Word"}{" "}
-            <span className="muted">({r.fileName})</span>
-          </p>
-          {r.flags.length > 0 ? (
-            <div className="notice warn">
-              <strong>Only in master 1, confirm before approving:</strong>
-              <ul>{r.flags.map((f) => <li key={f.path}>{f.text}</li>)}</ul>
+          <details open>
+            <summary>
+              Resume <small>2 pages</small>
+            </summary>
+            <div className="inner">
+              <div className="actions">
+                {r.pdfUrl ? (
+                  <a className="button" href={r.pdfUrl} target="_blank" rel="noreferrer">
+                    Open the PDF
+                  </a>
+                ) : null}
+                {r.docxUrl ? (
+                  <a className="button" href={r.docxUrl} target="_blank" rel="noreferrer">
+                    Word file
+                  </a>
+                ) : null}
+              </div>
+              <span className="muted">{r.fileName}</span>
             </div>
-          ) : null}
-          <details>
-            <summary>Gaps ({r.gaps.length})</summary>
-            {r.gaps.length ? <ul>{r.gaps.map((g) => <li key={g}>{g}</li>)}</ul> : <p className="muted">None: every ask is covered by a master.</p>}
           </details>
           <details>
-            <summary>Why {item.company} (draft)</summary>
-            <p className="why">{r.whyCompany || "No draft."}</p>
-            <p className="muted">Rewrite the motivation sentences in your own words on the form.</p>
+            <summary>
+              Gaps <small>{r.gaps.length}</small>
+            </summary>
+            <div className="inner">
+              {r.gaps.length ? (
+                <ul>
+                  {r.gaps.map((g) => (
+                    <li key={g}>{g}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted">None: every ask is covered by a master.</p>
+              )}
+            </div>
+          </details>
+          <details>
+            <summary>
+              Why {item.company} <small>draft</small>
+            </summary>
+            <div className="inner">
+              <p className="why">{r.whyCompany || "No draft."}</p>
+              <p className="muted">Rewrite the motivation sentences in your own words on the form.</p>
+            </div>
           </details>
         </>
       )}
       <details>
-        <summary>Form answers ({item.answers.length})</summary>
-        <dl className="answers">
-          {item.answers.map((a) => (
-            <div key={a.key}>
-              <dt>{a.question}</dt>
-              <dd>{a.answer}</dd>
-            </div>
-          ))}
-        </dl>
-        {item.openQuestions.length ? <p className="muted">Yours to answer: {item.openQuestions.join("; ")}</p> : null}
+        <summary>
+          Form answers <small>{item.answers.length} filled{item.openQuestions.length ? `, ${item.openQuestions.length} yours` : ""}</small>
+        </summary>
+        <div className="inner">
+          <dl className="answers">
+            {item.answers.map((a) => (
+              <div key={a.key}>
+                <dt>{a.question}</dt>
+                <dd>{a.answer}</dd>
+              </div>
+            ))}
+          </dl>
+          {item.openQuestions.length ? <p className="muted">Yours to answer: {item.openQuestions.join("; ")}</p> : null}
+        </div>
       </details>
-      {children ? <div className="actions">{children}</div> : null}
+      {children ? <div className="decide">{children}</div> : null}
     </article>
   );
 }
