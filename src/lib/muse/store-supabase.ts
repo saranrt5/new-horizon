@@ -10,7 +10,7 @@ function check<T>(res: { data: T; error: { message: string } | null }, what: str
 const ROLE_COLS =
   "id, company, title, role_family, geography, location_text, jd_url, apply_url, pay_min, pay_max, pay_currency, pay_period, status, filter_reason, queue_date, queue_rank, source, added_by, discovered_at";
 
-/** Supabase-backed Muse store (server only, service role). Tracking goes through muse_update_tracking. */
+/** Supabase-backed Muse store (server only, service role). Writes go through the muse_* SQL functions. */
 export class SupabaseMuseStore implements MuseStore {
   constructor(private readonly db: SupabaseClient) {}
 
@@ -71,6 +71,14 @@ export class SupabaseMuseStore implements MuseStore {
       "add role",
     ) as { id: string };
     return { roleId: row.id, existing: false };
+  }
+
+  async approveResume(roleId: string, resumeId: string, pdfSha256: string) {
+    return check(await this.db.rpc("muse_approve_resume", { p_role: roleId, p_resume: resumeId, p_pdf_sha256: pdfSha256 }), "approve resume") as string;
+  }
+
+  async markSubmittedByMuse(applicationId: string, note: string | null) {
+    check(await this.db.rpc("muse_mark_submitted", { p_application: applicationId, p_note: note }), "mark submitted");
   }
 
   async updateTracking(applicationId: string, status: TrackingStatus | null, note: string | null, confirmationRef: string | null) {

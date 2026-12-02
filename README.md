@@ -1,9 +1,9 @@
 # New Horizon
 
 A personal job-search pipeline for one user: discover roles, rank them, tailor a resume as an
-extract of master resumes, and hand a ready application to the user. **The user presses Submit on
-every application. Nothing in this app submits, and Muse (via the MCP endpoint) can fill but
-never approve or submit.**
+extract of master resumes, and hand a ready application to the user or to Muse. **Nothing in this app submits.** The user, or
+Muse (via the MCP endpoint, in its own browser), presses Submit; each approval and submit records
+who did it.
 
 Stack (approved architecture): Next.js on Vercel, Supabase (Postgres + Storage) as the only data
 store, both on free tiers. AI runs on the Anthropic API: Sonnet 5.5 for US roles, Haiku 5.5 for other
@@ -136,13 +136,15 @@ cannot reach the review screen's approve, skip or submitted buttons.
 | `list_roles` | Roles newest first, optional status filter, with each role's application status. |
 | `get_role` | One role: job post, fit scores, newest resume package (PDF/Word links valid 1 hour, gaps, Why-company draft), application and its history. |
 | `add_role` | Needs the job text. Stores a role as added by Muse (`status new`); the daily run scores and queues it. Same job URL returns the stored role. |
-| `list_ready_to_apply` | The user's approved, unsubmitted applications with fill data (same as `GET /api/apply`). |
-| `update_tracking` | Only after the user submitted: `confirmed`, `interview`, `offer` or `rejected`, and/or a note, via the `muse_update_tracking` SQL function, recorded as `muse`. |
+| `approve_resume` | Approves the newest draft resume of a role still in the review queue (`queued`/`carried_over`), bound to the `pdf_sha256` Muse read, via `muse_approve_resume`. Recorded as `muse`. |
+| `list_ready_to_apply` | Approved, unsubmitted applications with fill data (same as `GET /api/apply`). |
+| `mark_submitted` | After Muse itself pressed Submit on the employer site: moves a `ready_for_user` application to `submitted` via `muse_mark_submitted`, `submitted_by = muse`. If a CAPTCHA or code stops Muse, it does not call this and the application stays in the user's Submit sitting. |
+| `update_tracking` | Only after submit: `confirmed`, `interview`, `offer` or `rejected`, and/or a note, via the `muse_update_tracking` SQL function, recorded as `muse`. |
 | `weekly_report` | Weekly funnel for the last 8 weeks and submissions with no receipt email after 48 hours (same as `/report`). |
 
-There is no tool to approve a resume, skip a role or mark an application submitted, and the
-database refuses those from Muse anyway (`approved_by`/`submitted_by` must be `user`; Muse cannot
-set `submitted` or `ready_for_user`). Connect from Claude: add a custom connector (or
+There is no tool to skip a role. Muse can approve or submit only pending work (the SQL functions
+check the state), and `approved_by`/`submitted_by` and `application_events` say whether the user
+or Muse did it. The app (`app`) can never approve or submit. Connect from Claude: add a custom connector (or
 `claude mcp add --transport http muse-nh https://<app>/api/mcp --header "Authorization: Bearer <token>"`).
 
 ## Confirmations and weekly report (`/report`, `src/lib/tracking`)
