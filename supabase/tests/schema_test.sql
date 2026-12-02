@@ -74,11 +74,11 @@ select pg_temp.expect_error($$insert into tailored_bullets (tailored_resume_id, 
   select '00000000-0000-0000-0000-0000000000a1', 'experience', 5, 'x', id, 'L7', 'Ran a 500-person org' from resume_sources where kind = 'master' and slot = 1$$,
   'a bullet whose excerpt is not in the master');
 
--- Approval must be by the user and bound to the current PDF hash.
+-- Approval must be by the user or Muse and bound to the current PDF hash.
 select pg_temp.expect_error($$update tailored_resumes set status = 'approved' where id = '00000000-0000-0000-0000-0000000000a1'$$,
   'approval without approver');
-select pg_temp.expect_error($$update tailored_resumes set status = 'approved', approved_by = 'muse', approved_at = now(), approved_pdf_sha256 = 'abc123'
-  where id = '00000000-0000-0000-0000-0000000000a1'$$, 'approval by Muse');
+select pg_temp.expect_error($$update tailored_resumes set status = 'approved', approved_by = 'app', approved_at = now(), approved_pdf_sha256 = 'abc123'
+  where id = '00000000-0000-0000-0000-0000000000a1'$$, 'approval by the app');
 select pg_temp.expect_error($$update tailored_resumes set status = 'approved', approved_by = 'user', approved_at = now(), approved_pdf_sha256 = 'stale'
   where id = '00000000-0000-0000-0000-0000000000a1'$$, 'approval of a different PDF');
 
@@ -105,7 +105,7 @@ select pg_temp.expect_error($$update applications set status = 'submitted', subm
 select pg_temp.expect_error($$update applications set status = 'submitted', submitted_by = 'app', submitted_at = now()
   where id = '00000000-0000-0000-0000-0000000000b1'$$, 'submitted by the app');
 select pg_temp.expect_error($$insert into application_events (application_id, actor, from_status, to_status)
-  values ('00000000-0000-0000-0000-0000000000b1', 'muse', 'ready_for_user', 'submitted')$$, 'a submit event by Muse');
+  values ('00000000-0000-0000-0000-0000000000b1', 'app', 'ready_for_user', 'submitted')$$, 'a submit event by the app');
 
 update applications set status = 'submitted', submitted_by = 'user', submitted_at = now()
 where id = '00000000-0000-0000-0000-0000000000b1';
@@ -219,8 +219,6 @@ insert into tailored_resumes (id, role_id, template_id, model, markdown, pdf_sha
 select '00000000-0000-0000-0000-0000000000c4', '00000000-0000-0000-0000-000000000004', id, 'm', '# R', 'sha-c4'
 from resume_sources where kind = 'template';
 
-select pg_temp.expect_error($$update tailored_resumes set status = 'approved', approved_by = 'muse', approved_at = now(), approved_pdf_sha256 = 'sha-c4'
-  where id = '00000000-0000-0000-0000-0000000000c4'$$, 'Muse approving a resume');
 select user_approve_resume('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-0000000000c4', 'sha-c4');
 select pg_temp.expect_error($$select muse_update_tracking(id, 'interview', 'x', null) from applications where role_id = '00000000-0000-0000-0000-000000000004'$$,
   'Muse tracking an application the user has not submitted');
@@ -230,10 +228,6 @@ select pg_temp.expect_error($$select muse_update_tracking(id, 'submitted', null,
   'Muse setting status submitted');
 select pg_temp.expect_error($$select muse_update_tracking(id, 'ready_for_user', null, null) from applications where role_id = '00000000-0000-0000-0000-000000000002'$$,
   'Muse setting status ready_for_user');
-select pg_temp.expect_error($$insert into application_events (application_id, actor, to_status)
-  select id, 'muse', 'submitted' from applications where role_id = '00000000-0000-0000-0000-000000000004'$$, 'a Muse event marking submitted');
-select pg_temp.expect_error($$update applications set status = 'submitted', submitted_by = 'muse', submitted_at = now()
-  where role_id = '00000000-0000-0000-0000-000000000004'$$, 'Muse as submitter');
 
 select muse_update_tracking(id, null, 'Recruiter emailed', null) from applications where role_id = '00000000-0000-0000-0000-000000000002';
 do $$
@@ -283,6 +277,57 @@ begin
           where a.role_id = '00000000-0000-0000-0000-000000000004' order by e.id desc limit 1) = 'app';
   assert (select sum(submitted) = 3 and sum(confirmed) = 2 and sum(interviews) = 1 and sum(roles_found) >= 2 from weekly_funnel);
   raise notice 'ok   - matched receipt confirms as the app; weekly funnel counts submitted, confirmed, interviews';
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Muse approves and submits pending work (20261207000000_muse_submit.sql)
+-- ---------------------------------------------------------------------------
+insert into roles (id, source, company, title, geography, jd_url, status, queue_date, queue_rank) values
+  ('00000000-0000-0000-0000-000000000005', 'greenhouse', 'Echo', 'Senior PM', 'usa', 'https://example.com/jobs/r5', 'queued', '2026-12-03', 1),
+  ('00000000-0000-0000-0000-000000000006', 'greenhouse', 'Fox', 'Senior PM', 'usa', 'https://example.com/jobs/r6', 'new', null, null);
+insert into tailored_resumes (id, role_id, version, template_id, model, markdown, pdf_sha256)
+select v.id::uuid, v.role_id::uuid, v.version, t.id, 'm', '# R', v.sha
+from resume_sources t,
+  (values ('00000000-0000-0000-0000-0000000000c5', '00000000-0000-0000-0000-000000000005', 1, 'sha-c5'),
+          ('00000000-0000-0000-0000-0000000000d5', '00000000-0000-0000-0000-000000000005', 2, 'sha-d5'),
+          ('00000000-0000-0000-0000-0000000000c6', '00000000-0000-0000-0000-000000000006', 1, 'sha-c6')) as v(id, role_id, version, sha)
+where t.kind = 'template';
+
+select pg_temp.expect_error($$select muse_approve_resume('00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-0000000000c6', 'sha-c6')$$,
+  'Muse approving a role that is not in the review queue');
+select pg_temp.expect_error($$select muse_approve_resume('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-0000000000c5', 'sha-c5')$$,
+  'Muse approving an older resume version');
+select pg_temp.expect_error($$select muse_approve_resume('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-0000000000d5', 'sha-stale')$$,
+  'Muse approving a different PDF than it saw');
+select pg_temp.expect_error($$select muse_approve_resume('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-0000000000c4', 'sha-c4')$$,
+  'Muse approving a role that is already submitted');
+select muse_approve_resume('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-0000000000d5', 'sha-d5');
+select pg_temp.expect_error($$select muse_approve_resume('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-0000000000d5', 'sha-d5')$$,
+  'Muse approving the same role twice');
+select pg_temp.expect_error($$select muse_mark_submitted(id, null) from applications where role_id = '00000000-0000-0000-0000-000000000005'$$,
+  'Muse submitting before the user hands off');
+select pg_temp.expect_error($$select muse_post_code(id, 'bad code!') from applications where role_id = '00000000-0000-0000-0000-000000000005'$$,
+  'a malformed email code');
+select app_request_code(id) from applications where role_id = '00000000-0000-0000-0000-000000000005';
+select muse_post_code(id, '482913') from applications where role_id = '00000000-0000-0000-0000-000000000005';
+select user_handoff_to_muse(id) from applications where role_id = '00000000-0000-0000-0000-000000000005';
+select pg_temp.expect_error($$select user_handoff_to_muse(id) from applications where role_id = '00000000-0000-0000-0000-000000000005'$$,
+  'handing off twice');
+select muse_mark_submitted(id, null) from applications where role_id = '00000000-0000-0000-0000-000000000005';
+select pg_temp.expect_error($$select muse_post_code(id, '123456') from applications where role_id = '00000000-0000-0000-0000-000000000005'$$,
+  'Muse posting a code after submit');
+select pg_temp.expect_error($$select muse_mark_submitted(id, null) from applications where role_id = '00000000-0000-0000-0000-000000000005'$$,
+  'Muse submitting an application twice');
+select pg_temp.expect_error($$select muse_mark_submitted(id, null) from applications where role_id = '00000000-0000-0000-0000-000000000004'$$,
+  'Muse submitting an application the user already submitted');
+do $$
+begin
+  assert (select approved_by = 'muse' from tailored_resumes where id = '00000000-0000-0000-0000-0000000000d5');
+  assert (select submitted_by = 'muse' and submitted_at is not null and status = 'submitted' and email_code is null and code_requested_at is not null from applications where role_id = '00000000-0000-0000-0000-000000000005');
+  assert (select array_agg(actor || ':' || to_status order by e.id) = array['muse:ready_for_user', 'user:ready_for_user', 'muse:submitted']
+          from application_events e join applications a on a.id = e.application_id where a.role_id = '00000000-0000-0000-0000-000000000005');
+  assert (select submitted_by = 'user' from applications where role_id = '00000000-0000-0000-0000-000000000004');
+  raise notice 'ok   - Muse approves a queued role and submits it, after the user''s hand-off, recorded as Muse; the user''s submissions stay the user''s';
 end $$;
 
 do $$ begin raise notice 'ALL SCHEMA CHECKS PASSED'; end $$;

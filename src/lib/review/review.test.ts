@@ -25,7 +25,13 @@ describe("review and apply flow (sample data)", () => {
     expect(ready[0]).toMatchObject({ applyUrl: expect.any(String), resume: { fileName: "Saran_Ravindranath_Resume.pdf", status: "approved" } });
     expect(ready[0].answers.map((a) => a.key)).toContain("contact.email");
 
-    await s.markSubmitted(ready[0].applicationId!);
+    await s.requestCode(ready[0].applicationId!);
+    expect((await s.readyToApply())[0]).toMatchObject({ codeRequested: true, emailCode: null, handedToMuse: false });
+    await s.handOffToMuse(ready[0].applicationId!);
+    await expect(s.handOffToMuse(ready[0].applicationId!)).rejects.toThrow(/already handed off/);
+    expect((await s.readyToApply())[0].handedToMuse).toBe(true);
+
+    await s.markSubmitted(ready[0].applicationId!); // the user can still submit it themselves
     expect(await s.readyToApply()).toEqual([]);
     await expect(s.markSubmitted(ready[0].applicationId!)).rejects.toThrow(/not ready/);
     await expect(s.skip("role_2")).rejects.toThrow(/not in the review queue/);

@@ -6,9 +6,11 @@ import { TRACKING_STATUSES, type MuseStore, type TrackingStatus } from "./store"
 
 /**
  * MCP server for Muse (JSON-RPC over Streamable HTTP, stateless, tools only).
- * Muse can read, add roles, get fill data and update tracking after Submit.
- * There is deliberately no tool that approves a resume, skips a role or marks
- * an application submitted: those are the user's, on the review screen.
+ * Muse can read, add roles, approve a queued role's resume, get fill data,
+ * record that it pressed Submit, and update tracking. Approve and submit act
+ * only on pending work and are recorded as Muse's. Skipping a role stays the
+ * user's. The app itself never submits: Muse submits in its own browser and
+ * leaves anything it cannot finish (CAPTCHA, code) for the user's sitting.
  */
 
 const ROLE_STATUSES = ["new", "filtered", "queued", "skipped", "carried_over", "dropped", "closed"] as const;
@@ -56,13 +58,28 @@ export const TOOLS = [
     },
   },
   {
+    name: "approve_resume",
+    description: "Approve the tailored resume of a role in the review queue (status queued or carried_over), as Muse. Pass the resume id and pdf_sha256 from get_role: only the newest draft, unchanged since you read it, is approved. The role then shows in list_ready_to_apply.",
+    inputSchema: { type: "object", properties: { role_id: str, resume_id: str, pdf_sha256: str }, required: ["role_id", "resume_id", "pdf_sha256"] },
+  },
+  {
     name: "list_ready_to_apply",
-    description: "Applications the user approved and has not submitted yet, with everything needed to fill the form: apply link, resume files, form answers, open questions, Why-company text. Fill only; the user presses Submit.",
+    description: "Approved applications not submitted yet, with everything needed to fill the form: apply link, resume files, form answers, open questions, Why-company text. handedToMuse = the user handed it to you to submit. codeRequested = the form is waiting for an emailed code: read it from the user's mail and call post_email_code.",
     inputSchema: { type: "object", properties: {} },
   },
   {
+    name: "mark_submitted",
+    description: "Record that you pressed Submit on the employer's site and saw it accepted. Only for applications the user handed off to you (handedToMuse in list_ready_to_apply). Call it only after a real submit. If a CAPTCHA, an email or SMS code, an open question or anything else stops you, do not call it: the application stays in the user's daily Submit sitting.",
+    inputSchema: { type: "object", properties: { application_id: str, note: { type: "string", description: "e.g. what the confirmation page said" } }, required: ["application_id"] },
+  },
+  {
+    name: "post_email_code",
+    description: "Post a verification code you read from the user's mail for an application waiting to be submitted (see codeRequested in list_ready_to_apply). The user's autofill extension fills it into the form. Backup to the extension's own Gmail read; whichever arrives first is used.",
+    inputSchema: { type: "object", properties: { application_id: str, code: { type: "string", pattern: "^[A-Za-z0-9-]{4,12}$" } }, required: ["application_id", "code"] },
+  },
+  {
     name: "update_tracking",
-    description: "After the user has submitted: set status to confirmed, interview, offer or rejected, and/or add a note. Cannot approve, submit or change an application the user has not submitted.",
+    description: "After the application was submitted: set status to confirmed, interview, offer or rejected, and/or add a note. Cannot change an application that has not been submitted.",
     inputSchema: {
       type: "object",
       properties: {
@@ -133,6 +150,25 @@ async function callTool(name: string, args: Args, deps: McpDeps): Promise<unknow
         roleFamily: text(args, "role_family", { oneOf: ROLE_FAMILIES }) as RoleFamily | undefined,
         jdText: text(args, "jd_text", { required: true, max: 50_000 })!,
       });
+    case "approve_resume":
+      return {
+        applicationId: await deps.muse.approveResume(
+          text(args, "role_id", { required: true })!,
+          text(args, "resume_id", { required: true })!,
+          text(args, "pdf_sha256", { required: true, max: 128 })!,
+        ),
+      };
+    case "mark_submitted": {
+      const id = text(args, "application_id", { required: true })!;
+      await deps.muse.markSubmittedByMuse(id, text(args, "note", { max: 2000 }) ?? null);
+      return { applicationId: id, status: "submitted" };
+    }
+    case "post_email_code": {
+      const code = text(args, "code", { required: true, max: 12 })!;
+      if (!/^[A-Za-z0-9-]{4,12}$/.test(code)) throw new InputError("code must be 4-12 letters, digits or dashes");
+      await deps.muse.postEmailCode(text(args, "application_id", { required: true })!, code);
+      return { ok: true };
+    }
     case "list_ready_to_apply":
       return { applications: await deps.readyToApply() };
     case "update_tracking": {
@@ -168,7 +204,7 @@ export async function handleMcp(msg: RpcRequest, deps: McpDeps): Promise<object 
         protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: {} },
         serverInfo: { name: "new-horizon", version: "0.1.0" },
-        instructions: "New Horizon job pipeline. You can read roles and resume packages, add roles, fill forms and track applications after the user submits. Only the user approves resumes and presses Submit.",
+        instructions: "New Horizon job pipeline. You can read roles and resume packages, add roles, approve a queued role's resume, fill forms, post emailed codes the form asks for, submit applications the user handed off to you, and track applications. Never fake a submit: if a CAPTCHA or code stops you, leave the application for the user's Submit sitting.",
       });
     }
     case "ping":

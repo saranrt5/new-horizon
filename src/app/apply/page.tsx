@@ -1,4 +1,4 @@
-import { submittedAction } from "../actions";
+import { handOffAction, submittedAction } from "../actions";
 import { RoleCard } from "../role-card";
 import { reviewStore } from "@/lib/review/server";
 
@@ -13,7 +13,8 @@ export default async function ApplyPage() {
       <h1>Submit sitting</h1>
       <p className="muted">
         {ready.length} approved {ready.length === 1 ? "role" : "roles"}. On your laptop: open each form, let the extension fill it, check
-        it, clear any CAPTCHA and press Submit yourself. Then mark it here. Nothing in this app submits.
+        it, clear any CAPTCHA and press Submit yourself, then mark it here. Or hand it off and Muse submits it; anything Muse can&apos;t
+        finish (a CAPTCHA) stays here for you. Nothing in this app submits.
       </p>
       {ready.map((item) => (
         <RoleCard key={item.roleId} item={item}>
@@ -24,6 +25,14 @@ export default async function ApplyPage() {
             <input type="hidden" name="applicationId" value={item.applicationId!} />
             <button type="submit">I pressed Submit on their site</button>
           </form>
+          {item.handedToMuse ? (
+            <span className="muted">Handed off to Muse</span>
+          ) : (
+            <form action={handOffAction}>
+              <input type="hidden" name="applicationId" value={item.applicationId!} />
+              <button type="submit">Hand off to Muse</button>
+            </form>
+          )}
         </RoleCard>
       ))}
       {ready.length === 0 ? <p className="notice">Nothing waiting. Approve resumes on the <a href="/review">Review</a> screen first.</p> : null}

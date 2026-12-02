@@ -27,6 +27,18 @@ interface RoleRow {
 
 const ROLE_COLS =
   "id, company, title, geography, location_text, jd_url, apply_url, pay_min, pay_max, pay_currency, pay_period, status, queue_date, queue_rank";
+interface AppRow {
+  id: string;
+  role_id: string;
+  tailored_resume_id: string;
+  muse_handoff_at: string | null;
+  code_requested_at: string | null;
+  email_code: string | null;
+  email_code_at: string | null;
+}
+
+/** Emailed codes expire fast; an older one is never offered. */
+const CODE_MS = 15 * 60 * 1000;
 /** Signed file links last an hour: long enough for one sitting. */
 const LINK_SECONDS = 3600;
 
@@ -56,16 +68,28 @@ export class SupabaseReviewStore implements ReviewStore {
 
   async readyToApply(): Promise<Item[]> {
     const apps = check(
-      await this.db.from("applications").select("id, role_id, tailored_resume_id").eq("status", "ready_for_user").order("updated_at"),
+      await this.db
+        .from("applications")
+        .select("id, role_id, tailored_resume_id, muse_handoff_at, code_requested_at, email_code, email_code_at")
+        .eq("status", "ready_for_user")
+        .order("updated_at"),
       "read ready applications",
-    ) as { id: string; role_id: string; tailored_resume_id: string }[];
+    ) as AppRow[];
     if (apps.length === 0) return [];
     const roles = check(await this.db.from("roles").select(ROLE_COLS).in("id", apps.map((a) => a.role_id)), "read roles") as RoleRow[];
     const byId = new Map(roles.map((r) => [r.id, r]));
     return this.items(
       apps.map((a) => byId.get(a.role_id)!).filter(Boolean),
-      new Map(apps.map((a) => [a.role_id, { id: a.id, resumeId: a.tailored_resume_id }])),
+      new Map(apps.map((a) => [a.role_id, a])),
     );
+  }
+
+  async handOffToMuse(applicationId: string) {
+    check(await this.db.rpc("user_handoff_to_muse", { p_application: applicationId }), "hand off to Muse");
+  }
+
+  async requestCode(applicationId: string) {
+    check(await this.db.rpc("app_request_code", { p_application: applicationId }), "request code");
   }
 
   async approve(roleId: string, resumeId: string, pdfSha256: string) {
@@ -80,7 +104,7 @@ export class SupabaseReviewStore implements ReviewStore {
     check(await this.db.rpc("user_mark_submitted", { p_application: applicationId }), "mark submitted");
   }
 
-  private async items(roles: RoleRow[], apps: Map<string, { id: string; resumeId: string }>): Promise<Item[]> {
+  private async items(roles: RoleRow[], apps: Map<string, AppRow>): Promise<Item[]> {
     if (roles.length === 0) return [];
     const ids = roles.map((r) => r.id);
     const [resumes, scores, bank] = await Promise.all([
@@ -118,7 +142,7 @@ export class SupabaseReviewStore implements ReviewStore {
       const app = apps.get(r.id);
       const appId = app?.id ?? null;
       // Newest version for review; on the apply screen exactly the resume the application was approved with.
-      const res = resumeRows.find((x) => x.role_id === r.id && (!app || x.id === app.resumeId));
+      const res = resumeRows.find((x) => x.role_id === r.id && (!app || x.id === app.tailored_resume_id));
       const score = (stage: string) => scoreRows.find((s) => s.role_id === r.id && s.stage === stage)?.score ?? null;
       const { answers, open } = formAnswers(r.geography, bankRows);
       return {
@@ -151,6 +175,9 @@ export class SupabaseReviewStore implements ReviewStore {
         answers,
         openQuestions: open,
         applicationId: appId,
+        handedToMuse: !!app?.muse_handoff_at,
+        codeRequested: !!app?.code_requested_at && !app.email_code,
+        emailCode: app?.email_code && Date.now() - Date.parse(app.email_code_at!) < CODE_MS ? app.email_code : null,
       };
     });
   }

@@ -104,3 +104,30 @@ test("popup reads receipt headers from the saved mailbox (read-only) and posts t
     await ctx.close();
   }
 });
+
+test("emailed code: Muse is the backup when the extension can't read the mailbox", async () => {
+  const ctx = await chromium.launchPersistentContext("", {
+    channel: "chromium",
+    args: [`--disable-extensions-except=${here("..")}`, `--load-extension=${here("..")}`],
+  });
+  try {
+    let asked = null;
+    await ctx.route("http://localhost:3000/api/apply/code", (r) => {
+      asked = JSON.parse(r.request().postData());
+      r.fulfill({ json: { ok: true } });
+    });
+    await ctx.route("http://localhost:3000/api/apply", (r) =>
+      r.fulfill({ json: { applications: [{ applicationId: "app-1", emailCode: asked ? "482913" : null }, { applicationId: "app-2", emailCode: "999999" }] } }),
+    );
+    const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker"));
+    // No Google client id: the extension's own Gmail read fails at once, Muse's code still arrives.
+    const res = await sw.evaluate(async () => {
+      await chrome.storage.local.set({ appUrl: "http://localhost:3000", password: "pw" });
+      return anyCode("saranrt.pm@gmail.com", Date.now(), "app-1");
+    });
+    assert.deepEqual(asked, { applicationId: "app-1" });
+    assert.deepEqual(res, { code: "482913", from: "Muse" });
+  } finally {
+    await ctx.close();
+  }
+});

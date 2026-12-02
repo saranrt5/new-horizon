@@ -15,15 +15,15 @@
   const { filled, left } = await NH.fill(app, file);
   panel(`Filled ${filled.length} fields for ${app.company}.`, left.map((l) => `${l.q || "(unlabelled)"}: ${l.why}`));
 
-  // Greenhouse shows a code field after Submit; fill it from the mailbox (if set up), never press Submit again.
+  // Greenhouse shows a code field after Submit; fill it from the mailbox or from Muse, never press Submit again.
   let asked = false;
   new MutationObserver(async () => {
     if (asked || !NH.codeInputs().length) return;
     asked = true;
     panel("Looking for the emailed code…", []);
     const email = NH.answerFor(app, "contact.email");
-    const res = await chrome.runtime.sendMessage({ type: "otp", email, since: Date.now() - 2 * 60_000 });
-    if (res?.code && NH.fillCode(res.code)) panel(`Code ${res.code} filled from ${email}. Press Submit when ready.`, []);
+    const res = await chrome.runtime.sendMessage({ type: "otp", email, since: Date.now() - 2 * 60_000, applicationId: app.applicationId });
+    if (res?.code && NH.fillCode(res.code)) panel(`Code ${res.code} filled (read by ${res.from}). Press Submit when ready.`, []);
     else panel("Code not filled.", [res?.error || "No code email found; type it from your inbox."]);
   }).observe(document.body, { childList: true, subtree: true });
 
