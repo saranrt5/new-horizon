@@ -125,7 +125,7 @@ export const TAILOR_SCHEMA = {
             type: "array",
             items: {
               type: "object",
-              properties: { heading: { type: "string" }, bullets: { type: "array", items: line } },
+              properties: { heading: { type: "string", description: "Copied as written from a subsection heading in this job's master lines, or empty." }, bullets: { type: "array", items: line } },
               required: ["heading", "bullets"],
               additionalProperties: false,
             },

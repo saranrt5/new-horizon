@@ -23,7 +23,7 @@ export interface MemRole {
 /** In-memory store with the same rules as the Supabase store. For tests and dry runs. */
 export class MemoryStore implements DiscoveryStore {
   roles: MemRole[] = [];
-  runs: { id: string; status: string; batchId: string | null; roleIds: string[]; stats?: unknown; error?: string | null }[] = [];
+  runs: { id: string; status: string; batchId: string | null; roleIds: string[]; estimatedCostUsd?: number; stats?: unknown; error?: string | null }[] = [];
   usage: { roleId: string; model: string; costUsd: number; at: Date }[] = [];
   settings: DiscoverySettings = { ...DEFAULT_QUEUE_SETTINGS, monthlySpendCapUsd: 90, dailyScoringLimit: 60 };
   mastersText = "";
@@ -76,7 +76,8 @@ export class MemoryStore implements DiscoveryStore {
       }));
   }
   async monthToDateSpendUsd() {
-    return this.spentBeforeUsd + this.usage.reduce((s, u) => s + u.costUsd, 0);
+    const pending = this.runs.filter((r) => r.status === "scoring").reduce((s, r) => s + (r.estimatedCostUsd ?? 0), 0);
+    return this.spentBeforeUsd + pending + this.usage.reduce((s, u) => s + u.costUsd, 0);
   }
   async startRun(now: Date) {
     this.clock = now;
@@ -91,6 +92,7 @@ export class MemoryStore implements DiscoveryStore {
     if (patch.scoringBatchId !== undefined) run.batchId = patch.scoringBatchId;
     if (patch.scoringRoleIds) run.roleIds = patch.scoringRoleIds;
     if (patch.stats) run.stats = patch.stats;
+    if (patch.estimatedCostUsd !== undefined) run.estimatedCostUsd = patch.estimatedCostUsd;
     if (patch.error !== undefined) run.error = patch.error;
   }
   async pendingRuns(): Promise<PendingRun[]> {

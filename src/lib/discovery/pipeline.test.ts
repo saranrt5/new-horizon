@@ -175,6 +175,15 @@ describe("discover -> score -> rank, end to end", () => {
     expect(r.scoring).toMatchObject({ batchId: null, note: expect.stringContaining("cap") });
   });
 
+  it("counts a scoring batch that is not collected yet against the cap", async () => {
+    const { store, deps } = setup();
+    const r = await runDiscover(deps);
+    expect(r.scoring.estimatedCostUsd).toBeGreaterThan(0);
+    expect(await store.monthToDateSpendUsd()).toBeCloseTo(r.scoring.estimatedCostUsd);
+    await runRank(deps); // collected: the estimate gives way to recorded usage
+    expect(await store.monthToDateSpendUsd()).toBeCloseTo(store.usage.reduce((s, u) => s + u.costUsd, 0));
+  });
+
   it("scores at most the daily scoring limit, best geographies first", async () => {
     const { store, deps, scorer } = setup();
     store.settings.dailyScoringLimit = 3;

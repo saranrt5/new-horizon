@@ -330,4 +330,20 @@ begin
   raise notice 'ok   - Muse approves a queued role and submits it, after the user''s hand-off, recorded as Muse; the user''s submissions stay the user''s';
 end $$;
 
+-- Scoring picks only unscored 'new' roles, so scored ones below the fit line can't fill its window.
+insert into roles (id, source, company, title, geography, jd_url, status)
+values ('00000000-0000-0000-0000-0000000000f1', 'manual', 'Old', 'PM', 'usa', 'https://example.com/jobs/unscored-1', 'new'),
+       ('00000000-0000-0000-0000-0000000000f2', 'manual', 'Fresh', 'PM', 'usa', 'https://example.com/jobs/unscored-2', 'new');
+insert into scores (role_id, stage, score, model) values ('00000000-0000-0000-0000-0000000000f1', 'pre_tailor', 40, 'm');
+do $$
+begin
+  assert not exists (select 1 from unscored_new_roles where id = '00000000-0000-0000-0000-0000000000f1');
+  assert exists (select 1 from unscored_new_roles where id = '00000000-0000-0000-0000-0000000000f2');
+  assert not exists (select 1 from unscored_new_roles where status <> 'new');
+  raise notice 'ok   - unscored_new_roles leaves out scored roles and roles that are not new';
+end $$;
+select pg_temp.expect_error($$insert into tailoring_jobs (role_id, batch_id, model, attempt, estimated_cost_usd)
+  values ('00000000-0000-0000-0000-0000000000f2', 'b', 'm', 1, -1)$$, 'a negative batch estimate');
+select pg_temp.expect_error($$insert into discovery_runs (estimated_cost_usd) values (-1)$$, 'a negative scoring estimate');
+
 do $$ begin raise notice 'ALL SCHEMA CHECKS PASSED'; end $$;

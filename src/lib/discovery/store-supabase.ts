@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Geography } from "../domain";
+import { monthSpendUsd } from "../spend";
 import { geographyRank } from "./classify";
 import { dedupeKey } from "./filters";
 import type { CollectResult } from "./scorer";
@@ -107,30 +108,23 @@ export class SupabaseStore implements DiscoveryStore {
   }
 
   async rolesToScore(limit: number): Promise<ScoreTask[]> {
-    const rows = check(
-      await this.db
-        .from("roles")
-        .select("id, company, title, jd_text, geography, discovered_at")
-        .eq("status", "new")
-        .order("discovered_at", { ascending: true })
-        .limit(2000),
-      "read new roles",
-    ) as { id: string; company: string; title: string; jd_text: string | null; geography: Geography; discovered_at: string }[];
-    const scored = await this.scoredRoleIds(rows.map((r) => r.id));
-    const pending = new Set((await this.pendingRuns()).flatMap((r) => r.roleIds));
+    // Scored and in-flight roles are excluded in the query, before the limit, so they can't fill the window.
+    const pending = (await this.pendingRuns()).flatMap((r) => r.roleIds);
+    let q = this.db
+      .from("unscored_new_roles")
+      .select("id, company, title, jd_text, geography, discovered_at")
+      .order("discovered_at", { ascending: true })
+      .limit(2000);
+    if (pending.length) q = q.not("id", "in", `(${pending.join(",")})`);
+    const rows = check(await q, "read new roles") as { id: string; company: string; title: string; jd_text: string | null; geography: Geography; discovered_at: string }[];
     return rows
-      .filter((r) => !scored.has(r.id) && !pending.has(r.id))
       .sort((a, b) => geographyRank(a.geography) - geographyRank(b.geography) || a.discovered_at.localeCompare(b.discovered_at))
       .slice(0, limit)
       .map((r) => ({ roleId: r.id, company: r.company, title: r.title, jdText: r.jd_text ?? "", geography: r.geography }));
   }
 
   async monthToDateSpendUsd(now: Date) {
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-    const rows = check(await this.db.from("ai_usage").select("cost_usd").gte("created_at", start), "read spend") as {
-      cost_usd: number | string;
-    }[];
-    return rows.reduce((s, r) => s + Number(r.cost_usd), 0);
+    return monthSpendUsd(this.db, now);
   }
 
   async startRun(now: Date) {
@@ -147,6 +141,7 @@ export class SupabaseStore implements DiscoveryStore {
     if (patch.stats) update.stats = patch.stats;
     if (patch.scoringBatchId !== undefined) update.scoring_batch_id = patch.scoringBatchId;
     if (patch.scoringRoleIds) update.scoring_role_ids = patch.scoringRoleIds;
+    if (patch.estimatedCostUsd !== undefined) update.estimated_cost_usd = patch.estimatedCostUsd;
     if (patch.error !== undefined) update.error = patch.error;
     check(await this.db.from("discovery_runs").update(update).eq("id", id), "finish run");
   }

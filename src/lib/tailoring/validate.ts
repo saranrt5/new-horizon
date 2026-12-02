@@ -273,6 +273,15 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
         errors.push({ code: "role_header_changed", path: `${path}.${field}`, message: `${field} must be "${want}" (${known.ref})` });
       }
     }
+    // Subsection headings are copied from a heading in this job's lines (no cites, so nothing else grounds them).
+    const jobText = bank.masters
+      .flatMap((m) => roleSections(m).filter((x) => norm(x.dates) === norm(known.dates)).map((x) => m.lines.slice(x.from - 1, x.to).join("\n")))
+      .join("\n");
+    role.subsections.forEach((s, j) => {
+      if (s.heading.trim() && !quoteIn(s.heading, jobText)) {
+        errors.push({ code: "heading_not_in_source", path: `${path}.subsections[${j}].heading`, message: `"${s.heading}" is not a heading in ${known.employer}'s lines of any master; copy one as written or leave it empty` });
+      }
+    });
     // Every fact under a job must come from that job's lines (confirmed id-cited facts: current job only).
     const lines = [{ p: `${path}.scope`, l: role.scope }, ...role.subsections.flatMap((s, j) => s.bullets.map((b, k) => ({ p: `${path}.subsections[${j}].bullets[${k}]`, l: b })))];
     for (const { p, l } of lines) {

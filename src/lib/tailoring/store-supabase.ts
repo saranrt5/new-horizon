@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Geography } from "../domain";
+import { monthSpendUsd } from "../spend";
 import { docxName } from "./render";
 import type { JobPatch, SavedResume, Sources, TailoringSettings, TailoringStore, TailorTask, UsageRow } from "./store";
 
@@ -101,15 +102,13 @@ export class SupabaseTailoringStore implements TailoringStore {
   }
 
   async monthToDateSpendUsd(now: Date) {
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-    const rows = check(await this.db.from("ai_usage").select("cost_usd").gte("created_at", start), "read spend") as { cost_usd: number | string }[];
-    return rows.reduce((s, r) => s + Number(r.cost_usd), 0);
+    return monthSpendUsd(this.db, now);
   }
 
-  async startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number }[], now: Date) {
+  async startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number; estimatedCostUsd: number }[], now: Date) {
     check(
       await this.db.from("tailoring_jobs").insert(
-        jobs.map((j) => ({ role_id: j.roleId, batch_id: batchId, model: j.model, attempt: j.attempt, created_at: now.toISOString() })),
+        jobs.map((j) => ({ role_id: j.roleId, batch_id: batchId, model: j.model, attempt: j.attempt, estimated_cost_usd: j.estimatedCostUsd, created_at: now.toISOString() })),
       ),
       "start tailoring jobs",
     );

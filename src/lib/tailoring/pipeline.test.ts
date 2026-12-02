@@ -128,6 +128,14 @@ describe("daily tailoring run", () => {
     expect(await runTailorSubmit(b.deps)).toMatchObject({ status: "skipped", heldForBudget: 1 });
   });
 
+  it("counts a batch that is sent but not collected against the cap", async () => {
+    const { store, deps } = setup([role("us1", "usa", 1)]);
+    store.spend = 89.9;
+    expect(await runTailorSubmit(deps)).toMatchObject({ status: "submitted", roles: 1 });
+    store.roles.push(role("us2", "usa", 2));
+    expect(await runTailorSubmit(deps)).toMatchObject({ status: "skipped", heldForBudget: 1 });
+  });
+
   it("waits for an API key and for the resume sources", async () => {
     const { store, deps } = setup([role("us1", "usa", 1)]);
     expect(await runTailorSubmit({ ...deps, tailorer: null })).toMatchObject({ status: "skipped" });

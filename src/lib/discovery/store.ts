@@ -15,6 +15,8 @@ export interface RunPatch {
   stats?: Record<string, unknown>;
   scoringBatchId?: string | null;
   scoringRoleIds?: string[];
+  /** Held against the monthly cap until the batch is collected. */
+  estimatedCostUsd?: number;
   error?: string | null;
 }
 
