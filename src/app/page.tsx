@@ -52,7 +52,10 @@ export default async function Today() {
     db ? recentActivity(db) : [],
   ]);
   const topics = hotTopics(queue, ready, report?.overdue ?? [], spend, cap);
-  const week = (report as Report | null)?.weeks[0];
+  // weekly_funnel has no row for a week without activity: only use the row for this UTC Monday.
+  const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7))).toISOString().slice(0, 10);
+  const latest = (report as Report | null)?.weeks[0];
+  const week = report ? (latest && String(latest.week_start) === monday ? latest : { ...Object.fromEntries(FUNNEL.map(([k]) => [k, 0])), week_start: monday }) : undefined;
   const runAt = (utcHour: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), utcHour));
   const withMuse = ready.filter((i) => i.handedToMuse).length;
   const regions = Object.entries(

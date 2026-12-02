@@ -22,12 +22,39 @@ function Row({ item, mine }: { item: Item; mine: boolean }) {
           {item.company}, {item.title}
         </strong>
         <span>{place(item)}</span>
-        {mine && item.resume?.whyCompany ? (
-          <details>
-            <summary style={{ fontSize: 14, cursor: "pointer" }}>Why {item.company} (draft)</summary>
-            <p className="why" style={{ fontSize: 14 }}>{item.resume.whyCompany}</p>
-          </details>
+        {item.resume ? (
+          <span>
+            Resume:{" "}
+            {item.resume.pdfUrl ? (
+              <a href={item.resume.pdfUrl} target="_blank" rel="noreferrer">
+                PDF
+              </a>
+            ) : (
+              "PDF"
+            )}{" "}
+            ·{" "}
+            {item.resume.docxUrl ? (
+              <a href={item.resume.docxUrl} target="_blank" rel="noreferrer">
+                Word
+              </a>
+            ) : (
+              "Word"
+            )}
+          </span>
         ) : null}
+        <details>
+          <summary style={{ fontSize: 14, cursor: "pointer" }}>Why {item.company} and form answers</summary>
+          {item.resume?.whyCompany ? <p className="why" style={{ fontSize: 14 }}>{item.resume.whyCompany}</p> : null}
+          <dl className="answers" style={{ fontSize: 14, marginTop: 8 }}>
+            {item.answers.map((a) => (
+              <div key={a.key}>
+                <dt>{a.question}</dt>
+                <dd>{a.answer}</dd>
+              </div>
+            ))}
+          </dl>
+          {item.openQuestions.length ? <p className="muted" style={{ fontSize: 14 }}>Yours to answer: {item.openQuestions.join("; ")}</p> : null}
+        </details>
       </div>
       <span className={`chip ${status[0]}`}>{status[1]}</span>
       <div className="actions">
