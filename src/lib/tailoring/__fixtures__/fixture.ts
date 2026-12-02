@@ -52,7 +52,7 @@ export function goodOutput(): TailoredOutput {
         scope: { text: "Own payments and loyalty products for the grocery app", cites: [{ ref: "M2:17", quote: "Own payments and loyalty products" }] },
         subsections: [
           {
-            heading: "Payments & Fraud",
+            heading: "Payments and loyalty products",
             bullets: [
               {
                 text: "Found international transactions that bypassed 3-D Secure and blocked those orders, cutting chargebacks 40%",

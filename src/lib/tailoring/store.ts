@@ -89,7 +89,7 @@ export interface TailoringStore {
   rolesToTailor(limit: number, maxAttempts: number): Promise<TailorTask[]>;
   jdText(roleId: string): Promise<string>;
   monthToDateSpendUsd(now: Date): Promise<number>;
-  startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number }[], now: Date): Promise<void>;
+  startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number; estimatedCostUsd: number }[], now: Date): Promise<void>;
   pendingBatchIds(): Promise<string[]>;
   /** Roles of this batch whose job is still pending (a rerun skips the ones already finished). */
   pendingRoleIds(batchId: string): Promise<Set<string>>;

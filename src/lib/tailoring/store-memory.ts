@@ -16,6 +16,7 @@ interface MemJob {
   roleId: string;
   model: string;
   attempt: number;
+  estimatedCostUsd: number;
   status: JobStatus;
   errors: string[];
   tailoredResumeId?: string;
@@ -64,9 +65,10 @@ export class MemoryTailoringStore implements TailoringStore {
     return this.roles.find((r) => r.id === roleId)?.jdText ?? "";
   }
   async monthToDateSpendUsd() {
-    return this.spend + this.usage.reduce((s, u) => s + u.costUsd, 0);
+    const pending = this.jobs.filter((j) => j.status === "pending").reduce((s, j) => s + j.estimatedCostUsd, 0);
+    return this.spend + pending + this.usage.reduce((s, u) => s + u.costUsd, 0);
   }
-  async startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number }[]) {
+  async startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number; estimatedCostUsd: number }[]) {
     for (const j of jobs) this.jobs.push({ batchId, ...j, status: "pending", errors: [] });
   }
   async pendingBatchIds() {

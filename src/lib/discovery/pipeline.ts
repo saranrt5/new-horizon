@@ -130,6 +130,7 @@ export async function runDiscover(deps: PipelineDeps): Promise<DiscoverReport> {
         stats: { ...report, runId: undefined },
         scoringBatchId: scoring.batchId,
         scoringRoleIds: scoring.roleIds,
+        estimatedCostUsd: scoring.cost,
       },
       now(),
     );

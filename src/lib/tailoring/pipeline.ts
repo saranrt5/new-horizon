@@ -42,7 +42,7 @@ export async function runTailorSubmit(deps: TailorDeps): Promise<SubmitSummary> 
   if (tasks.length === 0) return { status: "nothing_to_do" };
 
   let spend = await deps.store.monthToDateSpendUsd(now);
-  const picked: (TailorRequest & { attempt: number })[] = [];
+  const picked: (TailorRequest & { attempt: number; est: number })[] = [];
   let held = 0;
   for (const t of tasks) {
     const req = { ...t, model: modelFor(t.geography) };
@@ -54,13 +54,13 @@ export async function runTailorSubmit(deps: TailorDeps): Promise<SubmitSummary> 
       continue;
     }
     spend += est;
-    picked.push(req);
+    picked.push({ ...req, est });
   }
   if (picked.length === 0) return { status: "skipped", reason: "monthly AI spend cap reached", heldForBudget: held };
 
   const batchId = await deps.tailorer.submit(picked, bank);
-  await deps.store.startJobs(batchId, picked.map((p) => ({ roleId: p.roleId, model: p.model, attempt: p.attempt })), now);
-  const est = picked.reduce((s, p) => s + estimateTailorCost(p, bank), 0);
+  await deps.store.startJobs(batchId, picked.map((p) => ({ roleId: p.roleId, model: p.model, attempt: p.attempt, estimatedCostUsd: p.est })), now);
+  const est = picked.reduce((s, p) => s + p.est, 0);
   return { status: "submitted", batchId, roles: picked.length, heldForBudget: held, estimatedCostUsd: Number(est.toFixed(4)) };
 }
 

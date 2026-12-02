@@ -33,6 +33,14 @@ describe("grounding checks", () => {
     expect(rep.flags).toEqual([]);
   });
 
+  it("rejects a subsection heading that is not copied from the job's lines", () => {
+    const o = goodOutput();
+    o.experience[0].subsections[0].heading = "Led 500 ML engineers on Kubernetes";
+    expect(codes(o)).toEqual(["heading_not_in_source"]);
+    o.experience[0].subsections[0].heading = "Automated purchase-order creation"; // another job's line
+    expect(codes(o)).toEqual(["heading_not_in_source"]);
+  });
+
   it("rejects a line with no citation, a bad reference, or a quote the master lacks", () => {
     const o = goodOutput();
     o.summary[0].cites = [];
