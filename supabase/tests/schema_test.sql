@@ -346,4 +346,49 @@ select pg_temp.expect_error($$insert into tailoring_jobs (role_id, batch_id, mod
   values ('00000000-0000-0000-0000-0000000000f2', 'b', 'm', 1, -1)$$, 'a negative batch estimate');
 select pg_temp.expect_error($$insert into discovery_runs (estimated_cost_usd) values (-1)$$, 'a negative scoring estimate');
 
+-- ---------------------------------------------------------------------------
+-- Public API keys (anon, authenticated): no data, no writes, no server-only functions.
+-- supabase_roles.sql gives these roles Supabase's default grants before the migrations.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  rel text;
+  who text;
+  n bigint;
+  rels text[] := array(select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace
+                       where s.nspname = 'public' and c.relkind in ('r', 'v') order by 1);
+  fns text[] := array(select p.oid::regprocedure::text from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+                      where s.nspname = 'public' and p.proname ~ '^(user|muse|app)_');
+begin
+  assert (select count(*) from roles) > 0, 'expected rows to hide';
+  assert array_length(fns, 1) >= 10, 'expected the server-only functions';
+  foreach who in array array['anon', 'authenticated'] loop
+    foreach rel in array rels loop
+      execute format('set local role %I', who);
+      begin
+        execute format('select count(*) from %I', rel) into n;
+      exception when insufficient_privilege then n := 0;
+      end;
+      reset role;
+      assert n = 0, format('%s can read %s rows from %s', who, n, rel);
+    end loop;
+    foreach rel in array fns loop
+      assert not has_function_privilege(who, rel, 'execute'), format('%s can call %s', who, rel);
+    end loop;
+    assert has_function_privilege('service_role', 'user_mark_submitted(uuid)', 'execute'), 'the server lost user_mark_submitted';
+  end loop;
+  raise notice 'ok   - anon and authenticated read 0 rows from % tables and views, and call none of % server-only functions', array_length(rels, 1), array_length(fns, 1);
+end $$;
+set role anon;
+select pg_temp.expect_error($$insert into roles (source, company, title, geography, jd_url) values ('manual', 'X', 'PM', 'usa', 'https://example.com/anon')$$, 'a role written with the public key');
+do $$
+declare n bigint;
+begin
+  update applications set status = 'submitted';
+  get diagnostics n = row_count;
+  assert n = 0, 'the public key changed applications';
+  raise notice 'ok   - the public key changes no application';
+end $$;
+reset role;
+
 do $$ begin raise notice 'ALL SCHEMA CHECKS PASSED'; end $$;

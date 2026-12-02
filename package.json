@@ -16,7 +16,8 @@
     "db:test": "bash supabase/tests/run.sh",
     "tailor:local": "tsx scripts/tailor-local.ts",
     "sources:load": "tsx scripts/load-sources.ts",
-    "test:extension": "node --test extension/test/*.test.mjs"
+    "test:extension": "node --test extension/test/*.test.mjs",
+    "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

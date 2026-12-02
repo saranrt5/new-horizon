@@ -7,6 +7,7 @@ migrations="$here/../migrations"
 
 run_all() {
   local url="$1"
+  psql "$url" -X -v ON_ERROR_STOP=1 -q -f "$here/supabase_roles.sql"
   for f in $(ls "$migrations"/*.sql | sort); do
     echo "applying $(basename "$f")"
     psql "$url" -X -v ON_ERROR_STOP=1 -q -f "$f"
