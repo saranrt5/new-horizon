@@ -17,7 +17,7 @@ export function Nav() {
     <nav className="nav" aria-label="Main">
       {LINKS.map((l) => (
         <Link key={l.href} href={l.href} aria-current={path === l.href ? "page" : undefined}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">{l.icon}</svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">{l.icon}</svg>
           {l.label}
         </Link>
       ))}

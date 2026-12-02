@@ -14,19 +14,20 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <head>
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" />
       </head>
       <body>
         <div className="shell">
           <aside className="side">
             <Link href="/" className="brand">
-              <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
-                <circle cx="14" cy="18" r="8" fill="none" stroke="var(--accent)" strokeWidth="2.5" />
-                <path d="M2 18h24" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-              </svg>
+              <i aria-hidden="true" />
               New Horizon
             </Link>
             <Nav />
+            <div className="side-foot">
+              <b>Senior PM search</b>
+              <span className="muted">US first, then 9 more regions</span>
+            </div>
           </aside>
           <main className="content">{children}</main>
         </div>

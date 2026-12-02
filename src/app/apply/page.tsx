@@ -1,5 +1,6 @@
 import { handOffAction, submittedAction } from "../actions";
 import { place } from "../role-card";
+import { TopBar } from "../top-bar";
 import { reviewStore } from "@/lib/review/server";
 import type { Item } from "@/lib/review/store";
 import { getSupabase } from "@/lib/supabase";
@@ -18,9 +19,9 @@ function Row({ item, mine }: { item: Item; mine: boolean }) {
   return (
     <div className="row">
       <div className="who">
-        <strong>
+        <b>
           {item.company}, {item.title}
-        </strong>
+        </b>
         <span>{place(item)}</span>
         {item.resume ? (
           <span>
@@ -43,9 +44,9 @@ function Row({ item, mine }: { item: Item; mine: boolean }) {
           </span>
         ) : null}
         <details>
-          <summary style={{ fontSize: 14, cursor: "pointer" }}>Why {item.company} and form answers</summary>
-          {item.resume?.whyCompany ? <p className="why" style={{ fontSize: 14 }}>{item.resume.whyCompany}</p> : null}
-          <dl className="answers" style={{ fontSize: 14, marginTop: 8 }}>
+          <summary>Why {item.company} and form answers</summary>
+          {item.resume?.whyCompany ? <p className="why">{item.resume.whyCompany}</p> : null}
+          <dl className="answers" style={{ marginTop: 8 }}>
             {item.answers.map((a) => (
               <div key={a.key}>
                 <dt>{a.question}</dt>
@@ -53,7 +54,7 @@ function Row({ item, mine }: { item: Item; mine: boolean }) {
               </div>
             ))}
           </dl>
-          {item.openQuestions.length ? <p className="muted" style={{ fontSize: 14 }}>Yours to answer: {item.openQuestions.join("; ")}</p> : null}
+          {item.openQuestions.length ? <p className="muted">Yours to answer: {item.openQuestions.join("; ")}</p> : null}
         </details>
       </div>
       <span className={`chip ${status[0]}`}>{status[1]}</span>
@@ -80,73 +81,91 @@ function Row({ item, mine }: { item: Item; mine: boolean }) {
 
 export default async function ApplyPage() {
   const store = reviewStore();
-  if (!store) return <p className="notice">Database not connected yet, so there is nothing to submit.</p>;
+  if (!store)
+    return (
+      <div className="page">
+        <p className="notice">Database not connected yet, so there is nothing to submit.</p>
+      </div>
+    );
   const db = getSupabase();
   const [ready, recent] = await Promise.all([store.readyToApply(), db ? recentSubmissions(db) : []]);
   const mine = ready.filter((i) => !i.handedToMuse);
   const muse = ready.filter((i) => i.handedToMuse);
   return (
     <>
-      <header className="page-head">
-        <div>
-          <h1>Submit sitting</h1>
-          <p className="sub">
-            On your laptop: open each form and let the extension fill it. Check it, clear any CAPTCHA and press Submit on their site, then mark it here.
-            Or hand it to Muse. Muse never solves a CAPTCHA; if one stops it, press Submit yourself.
-          </p>
-        </div>
-      </header>
+      <TopBar title="Submit sitting">
+        <span>
+          <b>{mine.length}</b> yours · <b>{muse.length}</b> with Muse
+        </span>
+      </TopBar>
+      <div className="page">
+        <p className="lead">
+          On your laptop: open each form and let the extension fill it. Check it, clear any CAPTCHA and press Submit on their site, then mark it here.
+          Or hand it to Muse. Muse never solves a CAPTCHA; if one stops it, press Submit yourself.
+        </p>
 
-      <section className="panel group" aria-labelledby="mine">
-        <div className="panel-head">
-          <h2 id="mine">
-            Yours to submit <span className="muted">{mine.length}</span>
-          </h2>
-        </div>
-        {mine.map((i) => (
-          <Row key={i.roleId} item={i} mine />
-        ))}
-        {mine.length === 0 ? <p className="row muted">Nothing waiting. Approve resumes in Review first.</p> : null}
-      </section>
-
-      {muse.length ? (
-        <section className="panel group" aria-labelledby="muse">
+        <section className="panel flush" aria-labelledby="mine">
           <div className="panel-head">
-            <h2 id="muse">
-              With Muse <span className="muted">{muse.length}</span>
+            <h2 id="mine">
+              Yours to submit <span className="muted">{mine.length}</span>
             </h2>
-            <span className="muted" style={{ fontSize: 14 }}>Still here means not submitted yet</span>
           </div>
-          {muse.map((i) => (
-            <Row key={i.roleId} item={i} mine={false} />
+          {mine.map((i) => (
+            <Row key={i.roleId} item={i} mine />
           ))}
+          {mine.length === 0 ? (
+            <p className="row muted" style={{ borderTop: 0 }}>
+              Nothing waiting. Approve resumes in Review first.
+            </p>
+          ) : null}
         </section>
-      ) : null}
 
-      {recent.length ? (
-        <section className="panel group" aria-labelledby="sent">
-          <div className="panel-head">
-            <h2 id="sent">
-              Submitted, last 3 days <span className="muted">{recent.length}</span>
-            </h2>
-            <span className="muted" style={{ fontSize: 14 }}>Receipts are matched from your mailbox</span>
-          </div>
-          {recent.map((r, n) => (
-            <div key={n} className="row">
-              <div className="who">
-                <strong>
-                  {r.company}, {r.title}
-                </strong>
-                <span>
-                  Submitted by {r.submittedBy === "muse" ? "Muse" : "you"},{" "}
-                  {new Date(r.submittedAt).toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric" })}
+        {muse.length ? (
+          <section className="panel flush" aria-labelledby="muse">
+            <div className="panel-head">
+              <h2 id="muse">
+                With Muse <span className="muted">{muse.length}</span>
+              </h2>
+              <span>Still here means not submitted yet</span>
+            </div>
+            {muse.map((i) => (
+              <Row key={i.roleId} item={i} mine={false} />
+            ))}
+          </section>
+        ) : null}
+
+        {recent.length ? (
+          <section className="panel flush" aria-labelledby="sent">
+            <div className="panel-head">
+              <h2 id="sent">
+                Submitted, last 3 days <span className="muted">{recent.length}</span>
+              </h2>
+              <span>Receipts are matched from your mailbox</span>
+            </div>
+            {recent.map((r, n) => (
+              <div key={n} className="row">
+                <div className="who">
+                  <b>
+                    {r.company}, {r.title}
+                  </b>
+                  <span>
+                    Submitted by {r.submittedBy === "muse" ? "Muse" : "you"},{" "}
+                    {new Date(r.submittedAt).toLocaleDateString("en-US", {
+                      timeZone: "America/Los_Angeles",
+                      weekday: "short",
+                      month: "short",
+                      day: "numeric",
+                    })}
+                  </span>
+                </div>
+                <span className={`chip ${r.confirmedAt ? "tone-good" : "tone-neutral"}`}>
+                  {r.confirmedAt ? "Receipt matched" : "Waiting for receipt"}
                 </span>
               </div>
-              <span className={`chip ${r.confirmedAt ? "tone-good" : "tone-neutral"}`}>{r.confirmedAt ? "Receipt matched" : "Waiting for receipt"}</span>
-            </div>
-          ))}
-        </section>
-      ) : null}
+            ))}
+          </section>
+        ) : null}
+      </div>
     </>
   );
 }

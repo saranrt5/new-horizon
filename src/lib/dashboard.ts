@@ -1,7 +1,7 @@
 import { isUS } from "./rules";
 import type { Item } from "./review/store";
 
-export type Tone = "urgent" | "attention" | "ready";
+export type Tone = "urgent" | "attention" | "ready" | "routine";
 
 /** One thing on the Today screen that needs the user, with the one action that clears it. */
 export interface HotTopic {
@@ -41,37 +41,15 @@ export function hotTopics(queue: Item[], ready: Item[], overdue: Overdue[], spen
   }
 
   if (overdue.length) {
-    const first = overdue[0];
+    const named = overdue.slice(0, 2).map((o) => `${o.company}, ${o.title}`).join(" · ");
     out.push({
       key: "receipts",
       count: overdue.length,
-      title: "No receipt after 48 hours",
-      detail: `${first.company}, ${first.title}${overdue.length > 1 ? ` and ${plural(overdue.length - 1, "more")}` : ""}. The application may not have gone through.`,
+      title: `${plural(overdue.length, "application")} ${overdue.length === 1 ? "has" : "have"} no receipt after 48 hours`,
+      detail: overdue.length > 2 ? `${named} and ${overdue.length - 2} more` : named,
       action: "Check them",
       href: "/report#receipts",
       tone: "urgent",
-    });
-  }
-
-  if (queue.length) {
-    const us = queue.filter((i) => i.geography && isUS(i.geography)).length;
-    const lastDay = queue.filter((i) => i.carriedOver).length;
-    const parts = [`${us} US, ${queue.length - us} other regions.`];
-    if (lastDay) parts.push(`${plural(lastDay, "role")} carried over from yesterday and ${lastDay === 1 ? "drops" : "drop"} tonight.`);
-    parts.push(`About ${queue.length * MINUTES_PER_ROLE} minutes.`);
-    out.push({ key: "review", count: queue.length, title: "Roles to review", detail: parts.join(" "), action: "Start review", href: "/review", tone: "ready" });
-  }
-
-  const mine = ready.filter((i) => !i.handedToMuse);
-  if (mine.length) {
-    out.push({
-      key: "submit",
-      count: mine.length,
-      title: "Approved and ready to submit",
-      detail: "Do them in your Submit sitting, or hand them to Muse.",
-      action: "Open Submit",
-      href: "/apply",
-      tone: "ready",
     });
   }
 
@@ -80,11 +58,33 @@ export function hotTopics(queue: Item[], ready: Item[], overdue: Overdue[], spen
     out.push({
       key: "codes",
       count: codes.length,
-      title: "Form waiting for an email code",
-      detail: `${codes[0].company}. Muse and the extension are reading your mailbox for it.`,
-      action: "Open Submit",
+      title: `${plural(codes.length, "form")} ${codes.length === 1 ? "is" : "are"} waiting for an email code`,
+      detail: `${codes[0].company}, ${codes[0].title}. Muse and the extension are reading your mailbox for it.`,
+      action: "Open",
       href: "/apply",
       tone: "attention",
+    });
+  }
+
+  if (queue.length) {
+    const us = queue.filter((i) => i.geography && isUS(i.geography)).length;
+    const lastDay = queue.filter((i) => i.carriedOver).length;
+    const parts = [`${us} US, ${queue.length - us} other regions`];
+    if (lastDay) parts.push(`${lastDay} on ${lastDay === 1 ? "its" : "their"} last day`);
+    parts.push(`about ${queue.length * MINUTES_PER_ROLE} min`);
+    out.push({ key: "review", count: queue.length, title: `Review ${plural(queue.length, "role")}`, detail: parts.join(" · "), action: "Start review", href: "/review", tone: "ready" });
+  }
+
+  const mine = ready.filter((i) => !i.handedToMuse);
+  if (mine.length) {
+    out.push({
+      key: "submit",
+      count: mine.length,
+      title: `Submit ${mine.length} approved ${mine.length === 1 ? "application" : "applications"}`,
+      detail: "Open each form and the extension fills it, or hand it to Muse.",
+      action: "Submit sitting",
+      href: "/apply",
+      tone: "ready",
     });
   }
 
@@ -93,11 +93,11 @@ export function hotTopics(queue: Item[], ready: Item[], overdue: Overdue[], spen
     out.push({
       key: "facts",
       count: flagged,
-      title: "Facts to confirm before approving",
-      detail: `${plural(flagged, "resume uses", "resumes use")} a fact found only in master 1. Confirm or remove it during review.`,
-      action: "Review them",
+      title: `Confirm facts in ${plural(flagged, "resume")}`,
+      detail: "Lines found only in master 1. Keep them only if true for the role.",
+      action: "Confirm",
       href: "/review",
-      tone: "attention",
+      tone: "routine",
     });
   }
 
