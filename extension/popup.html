@@ -11,11 +11,13 @@
 <h3>Ready to apply</h3>
 <p id="err"></p>
 <ul id="list"></ul>
+<p id="mail" role="status"></p>
 <details>
   <summary>Settings</summary>
   <label for="appUrl">App address</label><input id="appUrl" placeholder="https://new-horizon.vercel.app" />
   <label for="password">App password</label><input id="password" type="password" />
-  <label for="clientId">Google client id (for emailed codes, optional)</label><input id="clientId" />
+  <label for="clientId">Google client id (for emailed codes and receipts, optional)</label><input id="clientId" />
+  <label for="mailbox">Mailbox for receipts (read-only)</label><input id="mailbox" type="email" placeholder="you@gmail.com" />
   <button id="save">Save</button>
 </details>
 <script src="nh.js"></script>

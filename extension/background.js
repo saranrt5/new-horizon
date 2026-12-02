@@ -1,7 +1,7 @@
 // Talks to the app and Gmail for the content script and popup (content scripts can't fetch cross-site).
 importScripts("nh.js");
 
-const settings = () => chrome.storage.local.get(["appUrl", "password", "clientId"]);
+const settings = () => chrome.storage.local.get(["appUrl", "password", "clientId", "mailbox"]);
 
 async function apps() {
   const { appUrl, password } = await settings();
@@ -56,7 +56,8 @@ function bodyText(part) {
   return part.mimeType === "text/html" ? s.replace(/<[^>]+>/g, " ") : s;
 }
 
-async function otp(email, since) {
+// Silent sign-in first, the Google window only if needed; refuses a different mailbox.
+async function mailToken(email) {
   let token;
   try {
     token = await gmailToken(email, false);
@@ -64,7 +65,12 @@ async function otp(email, since) {
     token = await gmailToken(email, true);
   }
   const me = await gmail(token, "profile");
-  if (me.emailAddress.toLowerCase() !== email.toLowerCase()) throw new Error(`Signed in as ${me.emailAddress}, but the form uses ${email}.`);
+  if (me.emailAddress.toLowerCase() !== email.toLowerCase()) throw new Error(`Signed in as ${me.emailAddress}, but expected ${email}.`);
+  return token;
+}
+
+async function otp(email, since) {
+  const token = await mailToken(email);
   for (let tries = 0; tries < 36; tries++) {
     const list = await gmail(token, "messages?maxResults=5&q=" + encodeURIComponent("code newer_than:1h"));
     for (const { id } of list.messages || []) {
@@ -78,8 +84,41 @@ async function otp(email, since) {
   return { error: "No code email arrived in 3 minutes." };
 }
 
+// Reads receipt-email headers (read-only) since the oldest unconfirmed submission; the app matches and records them.
+async function confirmations() {
+  const { appUrl, password, mailbox, clientId } = await settings();
+  if (!appUrl || !mailbox || !clientId) return { skipped: true };
+  const api = (init = {}) =>
+    fetch(new URL("/api/tracking", appUrl), { ...init, headers: { authorization: "Basic " + btoa("user:" + password), "content-type": "application/json" } }).then((r) => {
+      if (!r.ok) throw new Error(`app answered ${r.status}`);
+      return r.json();
+    });
+  const { pending } = await api();
+  if (!pending.length) return { confirmed: [], overdue: [] };
+  const since = Math.min(...pending.map((p) => Date.parse(p.submittedAt))) - 10 * 60 * 1000;
+  const token = await mailToken(mailbox);
+  const q = encodeURIComponent(`after:${Math.floor(since / 1000)} {apply applying application applied}`);
+  const ids = [];
+  let page = "";
+  do {
+    const list = await gmail(token, `messages?maxResults=100&q=${q}${page && "&pageToken=" + page}`);
+    ids.push(...(list.messages || []).map((m) => m.id));
+    page = list.nextPageToken || "";
+  } while (page && ids.length < 500);
+  const mails = [];
+  for (let i = 0; i < ids.length; i += 10) {
+    // 10 at a time stays under Gmail's per-user rate limit.
+    const batch = await Promise.all(ids.slice(i, i + 10).map((id) => gmail(token, `messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`)));
+    for (const m of batch) {
+      const h = (n) => m.payload.headers.find((x) => x.name.toLowerCase() === n)?.value || "";
+      mails.push({ id: m.id, from: h("from"), subject: h("subject"), snippet: m.snippet || "", date: Number(m.internalDate) });
+    }
+  }
+  return api({ method: "POST", body: JSON.stringify({ mails }) });
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
-  const run = { apps: () => apps().then((a) => ({ apps: a })), resume: () => resume(msg.url), otp: () => otp(msg.email, msg.since) }[msg.type];
+  const run = { apps: () => apps().then((a) => ({ apps: a })), resume: () => resume(msg.url), otp: () => otp(msg.email, msg.since), confirmations }[msg.type];
   run?.().then(reply, (e) => reply({ error: String(e.message || e) }));
   return true;
 });
