@@ -25,7 +25,7 @@ export function RoleCard({ item, children }: { item: Item; children?: React.Reac
       <div className="top">
         <span className="muted">{item.company}</span>
         <h2>{item.title}</h2>
-        <p style={{ color: "var(--text-2)" }}>
+        <p>
           {place(item)} · {item.pay ?? "pay not posted"}
         </p>
         <div className="tags">
@@ -50,7 +50,7 @@ export function RoleCard({ item, children }: { item: Item; children?: React.Reac
       ) : null}
 
       {!r ? (
-        <p className="notice" style={{ margin: "0 20px 16px" }}>
+        <p className="notice" style={{ margin: "0 16px 16px" }}>
           Resume not ready yet. Tailoring runs at 7 and 10 AM Pacific.
         </p>
       ) : (

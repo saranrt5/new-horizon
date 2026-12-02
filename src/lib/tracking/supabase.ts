@@ -78,24 +78,3 @@ export async function recentSubmissions(db: SupabaseClient, days = 3): Promise<R
     confirmedAt: r.confirmed_at,
   }));
 }
-
-export interface Activity {
-  at: string;
-  actor: string;
-  toStatus: string;
-  company: string;
-  title: string;
-}
-
-/** The latest application events (who submitted, receipts, interviews), newest first. */
-export async function recentActivity(db: SupabaseClient, limit = 6): Promise<Activity[]> {
-  const rows = check(
-    await db
-      .from("application_events")
-      .select("created_at, actor, to_status, applications(roles(company, title))")
-      .order("created_at", { ascending: false })
-      .limit(limit),
-    "read recent activity",
-  ) as unknown as { created_at: string; actor: string; to_status: string; applications: { roles: { company: string; title: string } } }[];
-  return rows.map((r) => ({ at: r.created_at, actor: r.actor, toStatus: r.to_status, company: r.applications.roles.company, title: r.applications.roles.title }));
-}

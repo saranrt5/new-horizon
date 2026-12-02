@@ -9,10 +9,10 @@ describe("Today hot topics", () => {
     ready.applicationId = "app_1";
     ready.codeRequested = true;
     const t = hotTopics(queue, [ready], [{ company: "Acme", title: "PM" }], 10, 90);
-    expect(t.map((h) => h.key)).toEqual(["receipts", "review", "submit", "codes", "facts"]);
+    expect(t.map((h) => h.key)).toEqual(["receipts", "codes", "review", "submit", "facts"]);
     const review = t.find((h) => h.key === "review")!;
     expect(review.count).toBe(3);
-    expect(review.detail).toBe("2 US, 1 other regions. 1 role carried over from yesterday and drops tonight. About 15 minutes.");
+    expect(review.detail).toBe("2 US, 1 other regions · 1 on its last day · about 15 min");
     expect(t.find((h) => h.key === "facts")!.count).toBe(1);
   });
 
