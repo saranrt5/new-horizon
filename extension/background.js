@@ -84,6 +84,34 @@ async function otp(email, since) {
   return { error: "No code email arrived in 3 minutes." };
 }
 
+// Backup reader: asks the app for a code; Muse (which reads the same mail) posts it, and it shows up in the feed.
+async function museCode(applicationId) {
+  const { appUrl, password } = await settings();
+  if (!appUrl || !applicationId) throw new Error("App not set up, so Muse can't be asked.");
+  const res = await fetch(new URL("/api/apply/code", appUrl), {
+    method: "POST",
+    headers: { authorization: "Basic " + btoa("user:" + password), "content-type": "application/json" },
+    body: JSON.stringify({ applicationId }),
+  });
+  if (!res.ok) throw new Error(`app answered ${res.status}`);
+  for (let tries = 0; tries < 36; tries++) {
+    await new Promise((r) => setTimeout(r, 5000));
+    const code = (await apps()).find((a) => a.applicationId === applicationId)?.emailCode;
+    if (code) return { code, from: "Muse" };
+  }
+  throw new Error("Muse posted no code in 3 minutes.");
+}
+
+// Two readers for the emailed code, the first one wins.
+async function anyCode(email, since, applicationId) {
+  const own = otp(email, since).then((r) => (r.code ? { code: r.code, from: email } : Promise.reject(new Error(r.error))));
+  try {
+    return await Promise.any([own, museCode(applicationId)]);
+  } catch (e) {
+    return { error: e.errors.map((x) => x.message).join(" ") };
+  }
+}
+
 // Reads receipt-email headers (read-only) since the oldest unconfirmed submission; the app matches and records them.
 async function confirmations() {
   const { appUrl, password, mailbox, clientId } = await settings();
@@ -118,7 +146,7 @@ async function confirmations() {
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
-  const run = { apps: () => apps().then((a) => ({ apps: a })), resume: () => resume(msg.url), otp: () => otp(msg.email, msg.since), confirmations }[msg.type];
+  const run = { apps: () => apps().then((a) => ({ apps: a })), resume: () => resume(msg.url), otp: () => anyCode(msg.email, msg.since, msg.applicationId), confirmations }[msg.type];
   run?.().then(reply, (e) => reply({ error: String(e.message || e) }));
   return true;
 });

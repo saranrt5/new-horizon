@@ -49,7 +49,7 @@ describe("Muse MCP endpoint", () => {
     );
     expect(note.status).toBe(202);
     const names = (await rpc("tools/list")).body.result.tools.map((t: { name: string }) => t.name);
-    expect(names).toEqual(["list_roles", "get_role", "add_role", "approve_resume", "list_ready_to_apply", "mark_submitted", "update_tracking", "weekly_report"]);
+    expect(names).toEqual(["list_roles", "get_role", "add_role", "approve_resume", "list_ready_to_apply", "mark_submitted", "post_email_code", "update_tracking", "weekly_report"]);
     expect(names.join(" ")).not.toMatch(/skip/);
     expect((await rpc("resources/list")).body.error.code).toBe(-32601);
   });
@@ -93,7 +93,7 @@ describe("Muse MCP endpoint", () => {
     expect(apps[0]).toMatchObject({ applyUrl: expect.any(String), resume: { status: "approved" }, answers: expect.any(Array) });
   });
 
-  it("approves only the newest unchanged draft of a queued role, then submits only from ready_for_user, as Muse", async () => {
+  it("approves only the newest unchanged draft of a queued role, then submits only after the user's hand-off, as Muse", async () => {
     const { call, muse } = setup();
     muse.roles.push(
       { id: "q1", status: "queued", addedBy: "app", company: "A", title: "PM", jdUrl: "https://a.example/1", jdText: "x" },
@@ -113,8 +113,12 @@ describe("Muse MCP endpoint", () => {
     expect(muse.resumes[1]).toMatchObject({ status: "approved", approvedBy: "muse" });
 
     expect((await call("mark_submitted", {})).isError).toBe(true);
+    expect((await call("mark_submitted", { application_id: "app_q1" })).content[0].text).toMatch(/not handed off/);
+    for (const code of ["12", "48 29 13", "<script>"]) expect((await call("post_email_code", { application_id: "app_q1", code })).isError).toBe(true);
+    expect((await call("post_email_code", { application_id: "app_q1", code: "482913" })).structuredContent).toEqual({ ok: true });
+    muse.apps[0].handedOff = true; // the user pressed "Hand off to Muse"
     expect((await call("mark_submitted", { application_id: "app_q1", note: "Thanks page shown" })).structuredContent).toEqual({ applicationId: "app_q1", status: "submitted" });
-    expect((await call("mark_submitted", { application_id: "app_q1" })).content[0].text).toMatch(/not waiting to be submitted/);
+    expect((await call("mark_submitted", { application_id: "app_q1" })).content[0].text).toMatch(/not handed off to Muse and waiting/);
     expect(muse.apps[0]).toMatchObject({ status: "submitted", submittedBy: "muse" });
     expect(muse.apps[0].events.map((e) => `${e.actor}:${e.to}`)).toEqual(["muse:ready_for_user", "muse:submitted"]);
   });
@@ -141,6 +145,6 @@ describe("Muse MCP endpoint", () => {
     for (const f of ["mcp.ts", "store-supabase.ts", "../../app/api/mcp/route.ts"]) {
       expect(readFileSync(new URL(f, import.meta.url), "utf8")).not.toMatch(/user_approve_resume|user_skip_role|user_mark_submitted|\.approve\(|markSubmitted\(|\.skip\(/);
     }
-    expect(TOOLS).toHaveLength(8);
+    expect(TOOLS).toHaveLength(9);
   });
 });

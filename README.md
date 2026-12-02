@@ -77,9 +77,12 @@ Nothing here approves a resume or submits an application.
   role being carried over.
 - **`/apply`** (laptop, the batched daily Submit sitting): approved roles with the form link,
   resume files and answers. The user presses Submit on the employer's site, then **I pressed
-  Submit on their site** here.
+  Submit on their site** here, or **Hand off to Muse** (`user_handoff_to_muse`) so Muse submits
+  it. Anything Muse can't finish (a CAPTCHA) stays on this screen.
 - **`GET /api/apply`**: read-only JSON of the same ready applications for the autofill
-  extension. There is no submit or approve endpoint for it.
+  extension (with `handedToMuse`, `codeRequested`, `emailCode`). **`POST /api/apply/code`**
+  `{ applicationId }` asks Muse for an emailed code (`app_request_code`). There is no submit or
+  approve endpoint for it.
 - The three user actions are SQL functions (`user_approve_resume`, `user_skip_role`,
   `user_mark_submitted`) that record the user as actor and are not callable with public keys.
 - Form answers come from `answer_bank` rows with `use_in` form/both. Keys `work_auth.<region>.*`
@@ -104,9 +107,11 @@ Submit, never touches a CAPTCHA and never ticks a consent or agreement box.**
   ("Yes (H-1B)" → "Yes") or by a unique "starts with" (never fuzzy: "US" is never Australia).
   A panel lists what is left for you: questions without an answer, consents, options that did
   not match.
-- **Emailed code**: when the code field appears after Submit, it reads the newest code email in
-  the mailbox typed on the form (read-only Gmail, token kept in the browser only) and fills it.
-  You press Submit again. Off until a Google client id is saved (setup below).
+- **Emailed code**: when the code field appears after Submit, two readers run at once and the
+  first code wins: (1) the extension reads the newest code email in the mailbox typed on the form
+  (read-only Gmail, token kept in the browser only; off until a Google client id is saved, setup
+  below), and (2) it asks the app, Muse reads the same mail and posts the code (`post_email_code`).
+  You press Submit again.
 - Answer keys it understands (rows in `answer_bank`, `use_in` form/both; `a|b` lists acceptable
   options in order, e.g. race `South Asian|Asian`): `contact.name|email|phone|linkedin|website|country`,
   `work.current_company|current_title`, `work_auth.<region>.authorized|sponsorship|relocate|location`,
@@ -138,7 +143,8 @@ cannot reach the review screen's approve, skip or submitted buttons.
 | `add_role` | Needs the job text. Stores a role as added by Muse (`status new`); the daily run scores and queues it. Same job URL returns the stored role. |
 | `approve_resume` | Approves the newest draft resume of a role still in the review queue (`queued`/`carried_over`), bound to the `pdf_sha256` Muse read, via `muse_approve_resume`. Recorded as `muse`. |
 | `list_ready_to_apply` | Approved, unsubmitted applications with fill data (same as `GET /api/apply`). |
-| `mark_submitted` | After Muse itself pressed Submit on the employer site: moves a `ready_for_user` application to `submitted` via `muse_mark_submitted`, `submitted_by = muse`. If a CAPTCHA or code stops Muse, it does not call this and the application stays in the user's Submit sitting. |
+| `post_email_code` | A code Muse read from the user's mail for an application whose form asked for one (`codeRequested`). The extension fills it; kept 15 minutes, cleared on submit. |
+| `mark_submitted` | Only for applications the user handed off (**Hand off to Muse**). After Muse itself pressed Submit on the employer site: moves the `ready_for_user` application to `submitted` via `muse_mark_submitted`, `submitted_by = muse`. If a CAPTCHA or code stops Muse, it does not call this and the application stays in the user's Submit sitting. |
 | `update_tracking` | Only after submit: `confirmed`, `interview`, `offer` or `rejected`, and/or a note, via the `muse_update_tracking` SQL function, recorded as `muse`. |
 | `weekly_report` | Weekly funnel for the last 8 weeks and submissions with no receipt email after 48 hours (same as `/report`). |
 

@@ -304,7 +304,18 @@ select pg_temp.expect_error($$select muse_approve_resume('00000000-0000-0000-000
 select muse_approve_resume('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-0000000000d5', 'sha-d5');
 select pg_temp.expect_error($$select muse_approve_resume('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-0000000000d5', 'sha-d5')$$,
   'Muse approving the same role twice');
+select pg_temp.expect_error($$select muse_mark_submitted(id, null) from applications where role_id = '00000000-0000-0000-0000-000000000005'$$,
+  'Muse submitting before the user hands off');
+select pg_temp.expect_error($$select muse_post_code(id, 'bad code!') from applications where role_id = '00000000-0000-0000-0000-000000000005'$$,
+  'a malformed email code');
+select app_request_code(id) from applications where role_id = '00000000-0000-0000-0000-000000000005';
+select muse_post_code(id, '482913') from applications where role_id = '00000000-0000-0000-0000-000000000005';
+select user_handoff_to_muse(id) from applications where role_id = '00000000-0000-0000-0000-000000000005';
+select pg_temp.expect_error($$select user_handoff_to_muse(id) from applications where role_id = '00000000-0000-0000-0000-000000000005'$$,
+  'handing off twice');
 select muse_mark_submitted(id, null) from applications where role_id = '00000000-0000-0000-0000-000000000005';
+select pg_temp.expect_error($$select muse_post_code(id, '123456') from applications where role_id = '00000000-0000-0000-0000-000000000005'$$,
+  'Muse posting a code after submit');
 select pg_temp.expect_error($$select muse_mark_submitted(id, null) from applications where role_id = '00000000-0000-0000-0000-000000000005'$$,
   'Muse submitting an application twice');
 select pg_temp.expect_error($$select muse_mark_submitted(id, null) from applications where role_id = '00000000-0000-0000-0000-000000000004'$$,
@@ -312,11 +323,11 @@ select pg_temp.expect_error($$select muse_mark_submitted(id, null) from applicat
 do $$
 begin
   assert (select approved_by = 'muse' from tailored_resumes where id = '00000000-0000-0000-0000-0000000000d5');
-  assert (select submitted_by = 'muse' and submitted_at is not null and status = 'submitted' from applications where role_id = '00000000-0000-0000-0000-000000000005');
-  assert (select array_agg(actor || ':' || to_status order by e.id) = array['muse:ready_for_user', 'muse:submitted']
+  assert (select submitted_by = 'muse' and submitted_at is not null and status = 'submitted' and email_code is null and code_requested_at is not null from applications where role_id = '00000000-0000-0000-0000-000000000005');
+  assert (select array_agg(actor || ':' || to_status order by e.id) = array['muse:ready_for_user', 'user:ready_for_user', 'muse:submitted']
           from application_events e join applications a on a.id = e.application_id where a.role_id = '00000000-0000-0000-0000-000000000005');
   assert (select submitted_by = 'user' from applications where role_id = '00000000-0000-0000-0000-000000000004');
-  raise notice 'ok   - Muse approves a queued role and submits it, recorded as Muse; the user''s submissions stay the user''s';
+  raise notice 'ok   - Muse approves a queued role and submits it, after the user''s hand-off, recorded as Muse; the user''s submissions stay the user''s';
 end $$;
 
 do $$ begin raise notice 'ALL SCHEMA CHECKS PASSED'; end $$;

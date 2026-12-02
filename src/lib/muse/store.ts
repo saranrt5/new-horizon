@@ -24,8 +24,10 @@ export interface MuseStore {
   addRole(role: NewRole): Promise<{ roleId: string; existing: boolean }>;
   /** Approves the newest draft resume of a role still in the review queue (bound to the PDF hash Muse saw). Returns the application id. */
   approveResume(roleId: string, resumeId: string, pdfSha256: string): Promise<string>;
-  /** Records that Muse pressed Submit on the employer site for an application in ready_for_user. */
+  /** Records that Muse pressed Submit on the employer site, for an application the user handed off. */
   markSubmittedByMuse(applicationId: string, note: string | null): Promise<void>;
+  /** A code Muse read from the user's mail for an application waiting to be submitted (the extension fills it). */
+  postEmailCode(applicationId: string, code: string): Promise<void>;
   /** After the application was submitted: move to confirmed/interview/offer/rejected and/or add a note. Returns the status. */
   updateTracking(applicationId: string, status: TrackingStatus | null, note: string | null, confirmationRef: string | null): Promise<string>;
 }

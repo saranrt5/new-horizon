@@ -64,13 +64,18 @@ export const TOOLS = [
   },
   {
     name: "list_ready_to_apply",
-    description: "Approved applications not submitted yet, with everything needed to fill the form: apply link, resume files, form answers, open questions, Why-company text.",
+    description: "Approved applications not submitted yet, with everything needed to fill the form: apply link, resume files, form answers, open questions, Why-company text. handedToMuse = the user handed it to you to submit. codeRequested = the form is waiting for an emailed code: read it from the user's mail and call post_email_code.",
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "mark_submitted",
-    description: "Record that you pressed Submit on the employer's site and saw it accepted, for an application in list_ready_to_apply. Call it only after a real submit. If a CAPTCHA, an email or SMS code, an open question or anything else stops you, do not call it: the application stays in the user's daily Submit sitting.",
+    description: "Record that you pressed Submit on the employer's site and saw it accepted. Only for applications the user handed off to you (handedToMuse in list_ready_to_apply). Call it only after a real submit. If a CAPTCHA, an email or SMS code, an open question or anything else stops you, do not call it: the application stays in the user's daily Submit sitting.",
     inputSchema: { type: "object", properties: { application_id: str, note: { type: "string", description: "e.g. what the confirmation page said" } }, required: ["application_id"] },
+  },
+  {
+    name: "post_email_code",
+    description: "Post a verification code you read from the user's mail for an application waiting to be submitted (see codeRequested in list_ready_to_apply). The user's autofill extension fills it into the form. Backup to the extension's own Gmail read; whichever arrives first is used.",
+    inputSchema: { type: "object", properties: { application_id: str, code: { type: "string", pattern: "^[A-Za-z0-9-]{4,12}$" } }, required: ["application_id", "code"] },
   },
   {
     name: "update_tracking",
@@ -158,6 +163,12 @@ async function callTool(name: string, args: Args, deps: McpDeps): Promise<unknow
       await deps.muse.markSubmittedByMuse(id, text(args, "note", { max: 2000 }) ?? null);
       return { applicationId: id, status: "submitted" };
     }
+    case "post_email_code": {
+      const code = text(args, "code", { required: true, max: 12 })!;
+      if (!/^[A-Za-z0-9-]{4,12}$/.test(code)) throw new InputError("code must be 4-12 letters, digits or dashes");
+      await deps.muse.postEmailCode(text(args, "application_id", { required: true })!, code);
+      return { ok: true };
+    }
     case "list_ready_to_apply":
       return { applications: await deps.readyToApply() };
     case "update_tracking": {
@@ -193,7 +204,7 @@ export async function handleMcp(msg: RpcRequest, deps: McpDeps): Promise<object 
         protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: {} },
         serverInfo: { name: "new-horizon", version: "0.1.0" },
-        instructions: "New Horizon job pipeline. You can read roles and resume packages, add roles, approve a queued role's resume, fill forms, record a submit you made, and track applications. Never fake a submit: if a CAPTCHA or code stops you, leave the application for the user's Submit sitting.",
+        instructions: "New Horizon job pipeline. You can read roles and resume packages, add roles, approve a queued role's resume, fill forms, post emailed codes the form asks for, submit applications the user handed off to you, and track applications. Never fake a submit: if a CAPTCHA or code stops you, leave the application for the user's Submit sitting.",
       });
     }
     case "ping":

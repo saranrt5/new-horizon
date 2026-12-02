@@ -21,7 +21,7 @@ interface Resume {
 export class MemoryMuseStore implements MuseStore {
   roles: (NewRole & { id: string; status: string; addedBy: string })[] = [];
   resumes: Resume[] = [];
-  apps: (App & { submittedBy?: string })[] = [];
+  apps: (App & { submittedBy?: string; handedOff?: boolean; code?: string })[] = [];
 
   async listRoles(status: string | undefined, limit: number) {
     return this.roles
@@ -57,11 +57,17 @@ export class MemoryMuseStore implements MuseStore {
     return app.id;
   }
   async markSubmittedByMuse(applicationId: string, note: string | null) {
-    const a = this.apps.find((x) => x.id === applicationId && x.status === "ready_for_user");
-    if (!a) throw new Error(`application ${applicationId} is not waiting to be submitted`);
+    const a = this.apps.find((x) => x.id === applicationId && x.status === "ready_for_user" && x.handedOff);
+    if (!a) throw new Error(`application ${applicationId} is not handed off to Muse and waiting to be submitted`);
     a.status = "submitted";
+    a.code = undefined;
     a.submittedBy = "muse";
     a.events.push({ actor: "muse", from: "ready_for_user", to: "submitted", note: note ?? "Muse pressed Submit on the employer site" });
+  }
+  async postEmailCode(applicationId: string, code: string) {
+    const a = this.apps.find((x) => x.id === applicationId && x.status === "ready_for_user");
+    if (!a) throw new Error(`application ${applicationId} is not waiting to be submitted`);
+    a.code = code;
   }
   async updateTracking(applicationId: string, status: TrackingStatus | null, note: string | null) {
     const a = this.apps.find((x) => x.id === applicationId);

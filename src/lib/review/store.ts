@@ -76,8 +76,14 @@ export interface Item {
   resume: ResumeView | null;
   answers: FormAnswer[];
   openQuestions: string[];
-  /** Set once the user approved the resume (application ready_for_user). */
+  /** Set once the resume is approved (application ready_for_user). */
   applicationId: string | null;
+  /** The user pressed "Hand off to Muse": Muse may submit this one. */
+  handedToMuse: boolean;
+  /** The form asked for an emailed code and no code has been posted yet: Muse reads the mail and posts it. */
+  codeRequested: boolean;
+  /** Code Muse read from the mail (15 minutes), the extension's backup to its own Gmail read. */
+  emailCode: string | null;
 }
 
 /** Everything the review and apply screens read or write. Supabase in production, memory in tests and sample mode. */
@@ -91,6 +97,10 @@ export interface ReviewStore {
   readyToApply(): Promise<Item[]>;
   /** The user pressed Submit on the employer site. */
   markSubmitted(applicationId: string): Promise<void>;
+  /** The user lets Muse submit this application. */
+  handOffToMuse(applicationId: string): Promise<void>;
+  /** The form shows a code field: ask Muse to read the code from the mail (clears an older code). */
+  requestCode(applicationId: string): Promise<void>;
 }
 
 export function payText(min: number | null, max: number | null, currency: string | null, period: string | null): string | null {

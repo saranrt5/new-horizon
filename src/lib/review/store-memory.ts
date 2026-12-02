@@ -33,6 +33,17 @@ export class MemoryReviewStore implements ReviewStore {
   async readyToApply() {
     return this.items.filter((i) => i.applicationId && !this.submitted.has(i.applicationId));
   }
+  async handOffToMuse(applicationId: string) {
+    const i = (await this.readyToApply()).find((x) => x.applicationId === applicationId);
+    if (!i || i.handedToMuse) throw new Error(`application ${applicationId} is not waiting for the user, or is already handed off`);
+    i.handedToMuse = true;
+  }
+  async requestCode(applicationId: string) {
+    const i = (await this.readyToApply()).find((x) => x.applicationId === applicationId);
+    if (!i) throw new Error(`application ${applicationId} is not waiting to be submitted`);
+    i.codeRequested = true;
+    i.emailCode = null;
+  }
   async markSubmitted(applicationId: string) {
     if (!(await this.readyToApply()).some((i) => i.applicationId === applicationId)) {
       throw new Error(`application ${applicationId} is not ready for the user`);
@@ -57,7 +68,7 @@ export const SAMPLE_BANK: BankRow[] = [
 
 /** Three made-up roles: two with a draft resume, one still being tailored. */
 export function sampleItems(): Item[] {
-  const base = { carriedOver: false, applicationId: null, queueDate: "2026-12-02", fitScoreAfter: null };
+  const base = { carriedOver: false, applicationId: null, handedToMuse: false, codeRequested: false, emailCode: null, queueDate: "2026-12-02", fitScoreAfter: null };
   const resume = (id: string, why: string, gaps: string[], flags: Flag[]) => ({
     id,
     status: "draft" as const,

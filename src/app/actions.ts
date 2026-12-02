@@ -29,3 +29,8 @@ export async function submittedAction(fd: FormData) {
   await store().markSubmitted(field(fd, "applicationId"));
   revalidatePath("/apply");
 }
+
+export async function handOffAction(fd: FormData) {
+  await store().handOffToMuse(field(fd, "applicationId"));
+  revalidatePath("/apply");
+}
