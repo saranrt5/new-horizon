@@ -1,8 +1,7 @@
 name: Live app check
 
 # After each production deploy (Vercel reports it to GitHub), or by hand from the Actions tab.
-# Read-only: see scripts/smoke.mjs. Secrets APP_PASSWORD and MUSE_TOKEN are optional;
-# without them those checks are skipped.
+# Read-only and needs no secrets: see scripts/smoke.mjs.
 on:
   deployment_status:
   workflow_dispatch:
@@ -22,5 +21,3 @@ jobs:
       - run: node scripts/smoke.mjs
         env:
           SMOKE_URL: ${{ vars.SMOKE_URL }}
-          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
-          MUSE_TOKEN: ${{ secrets.MUSE_TOKEN }}
