@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Geography } from "../domain";
 import { monthSpendUsd } from "../spend";
-import { geographyRank } from "./classify";
+import { scoringOrder } from "./classify";
 import { dedupeKey } from "./filters";
 import type { CollectResult } from "./scorer";
 import type { QueueInput, QueueOutput } from "./select";
@@ -112,13 +112,13 @@ export class SupabaseStore implements DiscoveryStore {
     const pending = (await this.pendingRuns()).flatMap((r) => r.roleIds);
     let q = this.db
       .from("unscored_new_roles")
-      .select("id, company, title, jd_text, geography, discovered_at")
+      .select("id, company, title, jd_text, geography, discovered_at, added_by")
       .order("discovered_at", { ascending: true })
       .limit(2000);
     if (pending.length) q = q.not("id", "in", `(${pending.join(",")})`);
-    const rows = check(await q, "read new roles") as { id: string; company: string; title: string; jd_text: string | null; geography: Geography; discovered_at: string }[];
+    const rows = check(await q, "read new roles") as { id: string; company: string; title: string; jd_text: string | null; geography: Geography; discovered_at: string; added_by: string }[];
     return rows
-      .sort((a, b) => geographyRank(a.geography) - geographyRank(b.geography) || a.discovered_at.localeCompare(b.discovered_at))
+      .sort(scoringOrder)
       .slice(0, limit)
       .map((r) => ({ roleId: r.id, company: r.company, title: r.title, jdText: r.jd_text ?? "", geography: r.geography }));
   }

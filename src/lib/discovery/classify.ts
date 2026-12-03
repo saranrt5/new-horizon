@@ -93,6 +93,18 @@ export function geographyRank(geo: Geography): number {
   return GEO_ORDER.get(geo) ?? GEOGRAPHIES.length;
 }
 
+/** Scoring order: roles added by hand (Muse or the user) first, then geography order, then oldest first. */
+export function scoringOrder(
+  a: { geography: Geography; discovered_at: string; added_by: string },
+  b: { geography: Geography; discovered_at: string; added_by: string },
+): number {
+  return (
+    Number(a.added_by === "app") - Number(b.added_by === "app") ||
+    geographyRank(a.geography) - geographyRank(b.geography) ||
+    a.discovered_at.localeCompare(b.discovered_at)
+  );
+}
+
 /** Best geography across all of a posting's locations (approved geography order). */
 export function bestGeography(
   locations: string[],
