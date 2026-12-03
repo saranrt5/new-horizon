@@ -123,9 +123,12 @@ export async function notify(db: SupabaseClient | null, alerts: Alert[], now = n
     const token = process.env.TELEGRAM_BOT_TOKEN;
     if (!token || !s.telegram_chat_id) return;
     const since = new Date(now.getTime() - DAY_MS).toISOString();
-    const { data: waiting } = await db.from("notifications").select("key, event, text, path").is("sent_at", null).gte("created_at", since).order("created_at").limit(20);
+    // Filter before the limit, so held or switched-off alerts can't crowd out a code that must go now.
+    let q = db.from("notifications").select("key, event, text, path").is("sent_at", null).gte("created_at", since);
+    if (isQuiet(now, "")) q = q.eq("event", "code_needed");
+    if (off.size) q = q.not("event", "in", `(${[...off].join(",")})`);
+    const { data: waiting } = await q.order("created_at").limit(20);
     for (const n of waiting ?? []) {
-      if (isQuiet(now, n.event)) continue;
       // Claim first, so two runs at once don't both send it.
       const { data: claimed } = await db.from("notifications").update({ sent_at: now.toISOString() }).eq("key", n.key).is("sent_at", null).select("key");
       if (!claimed?.length) continue;
