@@ -23,7 +23,7 @@ export interface MemRole {
 /** In-memory store with the same rules as the Supabase store. For tests and dry runs. */
 export class MemoryStore implements DiscoveryStore {
   roles: MemRole[] = [];
-  runs: { id: string; status: string; batchId: string | null; roleIds: string[]; estimatedCostUsd?: number; stats?: unknown; error?: string | null }[] = [];
+  runs: { id: string; status: string; startedAt?: Date; batchId: string | null; roleIds: string[]; estimatedCostUsd?: number; stats?: unknown; error?: string | null }[] = [];
   usage: { roleId: string; model: string; costUsd: number; at: Date }[] = [];
   settings: DiscoverySettings = { ...DEFAULT_QUEUE_SETTINGS, monthlySpendCapUsd: 90, dailyScoringLimit: 60 };
   mastersText = "";
@@ -80,10 +80,15 @@ export class MemoryStore implements DiscoveryStore {
     return this.spentBeforeUsd + pending + this.usage.reduce((s, u) => s + u.costUsd, 0);
   }
   async startRun(now: Date) {
+    // Same rule as the unique index discovery_runs_one_running.
+    if (this.runs.some((r) => r.status === "running")) throw new Error('duplicate key value violates unique constraint "discovery_runs_one_running"');
     this.clock = now;
     const id = `run-${this.runs.length + 1}`;
-    this.runs.push({ id, status: "running", batchId: null, roleIds: [] });
+    this.runs.push({ id, status: "running", startedAt: now, batchId: null, roleIds: [] });
     return id;
+  }
+  async failStaleRuns(before: Date) {
+    for (const r of this.runs) if (r.status === "running" && r.startedAt! < before) Object.assign(r, { status: "failed", error: "stopped before it finished" });
   }
   async finishRun(id: string, patch: RunPatch) {
     const run = this.runs.find((r) => r.id === id);

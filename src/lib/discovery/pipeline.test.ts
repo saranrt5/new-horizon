@@ -188,3 +188,33 @@ describe("discover -> score -> rank, end to end", () => {
     expect(scorer!.submitted[0].map((t) => (t as { geography?: string }).geography)).toEqual(["bay_area", "usa", "canada"]);
   });
 });
+
+describe("overlapping discover runs (a cron retry while a run is still going)", () => {
+  it("sends one scoring batch; the second run is skipped before it reads the feeds", async () => {
+    const { store, deps, scorer } = setup();
+    const [a, b] = await Promise.all([runDiscover(deps), runDiscover(deps)]);
+    expect([a.inserted, b.inserted].sort()).toEqual([0, 11]);
+    expect([a, b].find((r) => r.inserted === 0)!.scoring.note).toMatch(/another discover run/);
+    expect(scorer!.submitted).toHaveLength(1);
+    expect(store.runs).toHaveLength(1);
+  });
+
+  it("does not let a run that died block the next one, after 10 minutes", async () => {
+    const { store, deps, setNow, scorer } = setup();
+    await store.startRun(new Date("2026-12-01T09:55:00Z")); // died without finishing
+    setNow("2026-12-01T10:00:00Z");
+    expect((await runDiscover(deps)).scoring.note).toMatch(/another discover run/);
+    setNow("2026-12-01T10:06:00Z");
+    expect((await runDiscover(deps)).inserted).toBe(11);
+    expect(store.runs.map((r) => r.status)).toEqual(["failed", "scoring"]);
+    expect(scorer!.submitted).toHaveLength(1);
+  });
+
+  it("reports a storage failure when starting as an error, not a skip", async () => {
+    const { store, deps } = setup();
+    store.startRun = async () => {
+      throw new Error("start run: connection refused");
+    };
+    await expect(runDiscover(deps)).rejects.toThrow(/connection refused/);
+  });
+});
