@@ -69,7 +69,9 @@ export async function runTailorSubmit(deps: TailorDeps): Promise<SubmitSummary> 
   try {
     await deps.store.startJobs(reservation, picked.map((p) => ({ roleId: p.roleId, model: p.model, attempt: p.attempt, estimatedCostUsd: p.est })), now);
   } catch (e) {
-    return { status: "skipped", reason: `could not reserve the roles; another tailor run may be sending them (${(e as Error).message})` };
+    // Only the role + attempt conflict means another run has them; any other error is a real failure.
+    if (!/tailoring_jobs_role_attempt_unique/.test((e as Error).message)) throw e;
+    return { status: "skipped", reason: "another tailor run is already sending these roles" };
   }
   let batchId: string;
   try {

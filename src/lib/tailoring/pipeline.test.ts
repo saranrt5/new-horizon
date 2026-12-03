@@ -199,6 +199,15 @@ describe("overlapping tailor runs (a cron retry while a run is still sending)", 
     expect((await runTailorCollect(deps)).saved).toBe(2);
   });
 
+  it("reports a storage failure while reserving as an error, not a skip", async () => {
+    const { store, tailorer, deps } = setup([role("us1", "usa", 1)]);
+    store.startJobs = async () => {
+      throw new Error("start tailoring jobs: connection refused");
+    };
+    await expect(runTailorSubmit(deps)).rejects.toThrow(/connection refused/);
+    expect(tailorer.submitted).toHaveLength(0);
+  });
+
   it("frees the roles when sending the batch fails", async () => {
     const { store, tailorer, deps } = setup([role("us1", "usa", 1)]);
     tailorer.submit = async () => {
