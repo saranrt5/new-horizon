@@ -79,7 +79,9 @@ export class AnthropicBatchTailorer implements Tailorer {
     const results: TailorResult[] = [];
     for await (const item of await this.client.messages.batches.results(batchId)) {
       if (item.result.type !== "succeeded") {
-        results.push({ roleId: item.custom_id, model: "", output: null, error: `batch ${item.result.type}`, usage: zero, costUsd: 0 });
+        // Keep the API's own reason: "batch errored" alone hid why every request failed (12-03).
+        const why = item.result.type === "errored" ? `: ${item.result.error.error.type}: ${item.result.error.error.message}` : "";
+        results.push({ roleId: item.custom_id, model: "", output: null, error: `batch ${item.result.type}${why}`, usage: zero, costUsd: 0 });
         continue;
       }
       const msg = item.result.message;
