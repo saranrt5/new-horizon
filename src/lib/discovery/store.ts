@@ -37,7 +37,10 @@ export interface DiscoveryStore {
   /** Unfiltered 'new' roles with no pre-tailor score and not in a pending batch, best geography first, oldest first. */
   rolesToScore(limit: number): Promise<ScoreTask[]>;
   monthToDateSpendUsd(now: Date): Promise<number>;
+  /** Starts a run. Refuses (throws) while another run is still running: one discover run at a time. */
   startRun(now: Date): Promise<string>;
+  /** Marks runs still 'running' that started before this time as failed (they died without finishing). */
+  failStaleRuns(before: Date, now: Date): Promise<void>;
   finishRun(id: string, patch: RunPatch, now: Date): Promise<void>;
   pendingRuns(): Promise<PendingRun[]>;
   saveScores(done: Extract<CollectResult, { status: "done" }>, model: string, promptVersion: string): Promise<void>;

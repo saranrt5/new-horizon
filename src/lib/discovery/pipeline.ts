@@ -48,6 +48,9 @@ export interface RankReport {
 /** A role is scored again later rather than being shown without a score. Fresh roles stay eligible this long. */
 export const FRESH_DAYS = 14;
 
+/** A discover run that is still 'running' after this died (the route stops at 60 seconds). */
+const STALE_RUN_MS = 10 * 60 * 1000;
+
 async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
@@ -92,7 +95,25 @@ async function fetchAll(deps: PipelineDeps) {
 export async function runDiscover(deps: PipelineDeps): Promise<DiscoverReport> {
   const now = deps.now ?? (() => new Date());
   const { store } = deps;
-  const runId = await store.startRun(now());
+  await store.failStaleRuns(new Date(now().getTime() - STALE_RUN_MS), now());
+  let runId: string;
+  try {
+    runId = await store.startRun(now());
+  } catch (e) {
+    // Only the one-run-at-a-time rule means another run is going; any other error is a real failure.
+    if (!/discovery_runs_one_running/.test((e as Error).message)) throw e;
+    return {
+      runId: "",
+      fetched: 0,
+      sourceErrors: [],
+      skipped: { title_not_target: 0, geography_out_of_scope: 0 },
+      candidates: 0,
+      filtered: {},
+      duplicates: 0,
+      inserted: 0,
+      scoring: { batchId: null, roles: 0, estimatedCostUsd: 0, note: "another discover run is still running: skipped" },
+    };
+  }
   try {
     const { postings, errors } = await fetchAll(deps);
 

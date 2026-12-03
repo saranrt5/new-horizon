@@ -135,6 +135,17 @@ export class SupabaseStore implements DiscoveryStore {
     return row.id;
   }
 
+  async failStaleRuns(before: Date, now: Date) {
+    check(
+      await this.db
+        .from("discovery_runs")
+        .update({ status: "failed", finished_at: now.toISOString(), error: "stopped before it finished" })
+        .eq("status", "running")
+        .lt("started_at", before.toISOString()),
+      "fail stale runs",
+    );
+  }
+
   async finishRun(id: string, patch: RunPatch, now: Date) {
     const update: Record<string, unknown> = { status: patch.status };
     if (patch.status !== "scoring") update.finished_at = now.toISOString();

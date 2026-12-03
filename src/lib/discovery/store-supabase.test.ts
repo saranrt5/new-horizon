@@ -105,6 +105,27 @@ describe.skipIf(!hasLocalSupabase)("discovery store on a real Supabase", () => {
     expect(Object.values(await sbSnapshot()).some((r) => r.status === "dropped")).toBe(true);
   });
 
+  it("lets one discover run go at a time, so scoring is sent once", async () => {
+    await resetDb(db);
+    await db.from("resume_sources").insert({ kind: "master", slot: 1, label: "Product", content_text: MASTER, precedence: 1 });
+    const scorer = new MockScorer();
+    now = new Date("2026-12-01T10:00:00Z");
+    const runs = await Promise.all([runDiscover(deps(sb, scorer)), runDiscover(deps(sb, scorer))]);
+    expect(runs.map((r) => r.inserted).sort()).toEqual([0, 11]);
+    expect(scorer.submitted).toHaveLength(1);
+    const { data } = await db.from("discovery_runs").select("status");
+    expect(data).toEqual([{ status: "scoring" }]);
+  });
+
+  it("fails a run that died, so it can't block the next one", async () => {
+    const id = await sb.startRun(new Date("2026-12-01T09:00:00Z"));
+    await db.from("discovery_runs").update({ started_at: "2026-12-01T09:00:00Z" }).eq("id", id);
+    await expect(sb.startRun(now)).rejects.toThrow(/discovery_runs_one_running/);
+    await sb.failStaleRuns(new Date("2026-12-01T09:50:00Z"), now);
+    const { data } = await db.from("discovery_runs").select("status, error").eq("id", id).single();
+    expect(data).toEqual({ status: "failed", error: "stopped before it finished" });
+  });
+
   it("marks a run failed with its error", async () => {
     const id = await sb.startRun(now);
     await sb.finishRun(id, { status: "failed", error: "feed down" }, now);
