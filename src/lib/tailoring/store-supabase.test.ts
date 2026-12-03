@@ -110,12 +110,24 @@ describe.skipIf(!hasLocalSupabase)("tailoring store on a real Supabase", () => {
     expect(await sb.jdText(role)).toBe(JD);
   });
 
-  it("never records the same role and attempt twice, even from overlapping runs", async () => {
+  it("sends each role once when two tailor runs overlap (a cron retry)", async () => {
     const role = await seedQueuedRole(db, 4, "usa", JD);
-    const job = { roleId: role, model: "claude-sonnet-5-5", attempt: 1, estimatedCostUsd: 0.1 };
-    const results = await Promise.allSettled([sb.startJobs("x1", [job], now), sb.startJobs("x2", [job], now)]);
-    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
-    const { count } = await db.from("tailoring_jobs").select("id", { count: "exact", head: true }).eq("role_id", role);
-    expect(count).toBe(1);
+    const t = new MockTailorer();
+    const d = { store: sb, tailorer: t, now: () => now };
+    const runs = await Promise.all([runTailorSubmit(d), runTailorSubmit(d)]);
+    expect(runs.map((r) => r.status).sort()).toEqual(["skipped", "submitted"]);
+    expect(t.submitted).toHaveLength(1); // only one batch paid for
+    const { data } = await db.from("tailoring_jobs").select("batch_id, status").eq("role_id", role);
+    expect(data).toEqual([{ batch_id: "mock_tailor_1", status: "pending" }]);
+    expect(await sb.pendingBatchIds()).toEqual(["mock_tailor_1"]);
+  });
+
+  it("drops a reservation that was never sent", async () => {
+    const role = await seedQueuedRole(db, 5, "usa", JD);
+    await sb.startJobs("reserved:x", [{ roleId: role, model: "claude-sonnet-5-5", attempt: 1, estimatedCostUsd: 0.1 }], now);
+    await sb.renameBatch("reserved:x", "reserved:y");
+    expect(await sb.pendingRoleIds("reserved:y")).toEqual(new Set([role]));
+    await sb.dropBatch("reserved:y");
+    expect(await sb.pendingRoleIds("reserved:y")).toEqual(new Set());
   });
 });

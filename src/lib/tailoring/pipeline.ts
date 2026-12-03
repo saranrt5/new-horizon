@@ -16,6 +16,11 @@ import { validateOutput } from "./validate";
 
 export const MAX_ATTEMPTS = 2;
 
+/** Batch id of jobs recorded but not sent yet: `reserved:<ISO time>:<random>`. */
+const RESERVED = "reserved:";
+/** A run that died between reserving and sending: after this, its roles are freed for the next run. */
+const RESERVATION_MS = 15 * 60 * 1000;
+
 export interface TailorDeps {
   store: TailoringStore;
   tailorer: Tailorer | null;
@@ -58,8 +63,22 @@ export async function runTailorSubmit(deps: TailorDeps): Promise<SubmitSummary> 
   }
   if (picked.length === 0) return { status: "skipped", reason: "monthly AI spend cap reached", heldForBudget: held };
 
-  const batchId = await deps.tailorer.submit(picked, bank);
-  await deps.store.startJobs(batchId, picked.map((p) => ({ roleId: p.roleId, model: p.model, attempt: p.attempt, estimatedCostUsd: p.est })), now);
+  // Record the jobs before sending, under a reservation id: a second run that overlaps this one
+  // (a cron retry) is refused here, by the unique role + attempt, before it pays for a batch.
+  const reservation = `${RESERVED}${now.toISOString()}:${Math.random().toString(36).slice(2)}`;
+  try {
+    await deps.store.startJobs(reservation, picked.map((p) => ({ roleId: p.roleId, model: p.model, attempt: p.attempt, estimatedCostUsd: p.est })), now);
+  } catch (e) {
+    return { status: "skipped", reason: `could not reserve the roles; another tailor run may be sending them (${(e as Error).message})` };
+  }
+  let batchId: string;
+  try {
+    batchId = await deps.tailorer.submit(picked, bank);
+  } catch (e) {
+    await deps.store.dropBatch(reservation);
+    throw e;
+  }
+  await deps.store.renameBatch(reservation, batchId);
   const est = picked.reduce((s, p) => s + p.est, 0);
   return { status: "submitted", batchId, roles: picked.length, heldForBudget: held, estimatedCostUsd: Number(est.toFixed(4)) };
 }
@@ -142,6 +161,12 @@ export async function runTailorCollect(deps: TailorDeps): Promise<CollectSummary
   const bank = buildBank(sources.templateText, sources.masters);
 
   for (const batchId of batchIds) {
+    if (batchId.startsWith(RESERVED)) {
+      // Not sent (yet). Free the roles if the run that reserved them died before sending.
+      const at = Date.parse(batchId.slice(RESERVED.length, batchId.lastIndexOf(":")));
+      if (!(now.getTime() - at < RESERVATION_MS)) await deps.store.dropBatch(batchId);
+      continue;
+    }
     sum.batches++;
     const res = await deps.tailorer.collect(batchId);
     if (res.status === "pending") {
