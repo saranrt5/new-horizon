@@ -114,6 +114,14 @@ export class SupabaseTailoringStore implements TailoringStore {
     );
   }
 
+  async renameBatch(from: string, to: string) {
+    check(await this.db.from("tailoring_jobs").update({ batch_id: to }).eq("batch_id", from).eq("status", "pending"), "rename tailoring batch");
+  }
+
+  async dropBatch(batchId: string) {
+    check(await this.db.from("tailoring_jobs").delete().eq("batch_id", batchId).eq("status", "pending"), "drop tailoring reservation");
+  }
+
   async pendingBatchIds() {
     const rows = check(await this.db.from("tailoring_jobs").select("batch_id").eq("status", "pending"), "read pending jobs") as {
       batch_id: string;

@@ -187,3 +187,47 @@ describe("collect after a partial run", () => {
     expect(store.usage.map((u) => u.roleId)).toEqual(["us1", "us2"]); // each logged once
   });
 });
+
+describe("overlapping tailor runs (a cron retry while a run is still sending)", () => {
+  it("sends and pays for each role once; the second run is refused before it sends", async () => {
+    const { store, tailorer, deps } = setup([role("us1", "usa", 1), role("in1", "chennai", 2)]);
+    const [a, b] = await Promise.all([runTailorSubmit(deps), runTailorSubmit(deps)]);
+    expect([a.status, b.status].sort()).toEqual(["skipped", "submitted"]);
+    expect([a, b].find((x) => x.status === "skipped")!.reason).toMatch(/another tailor run/);
+    expect(tailorer.submitted).toHaveLength(1);
+    expect(store.jobs.map((j) => [j.roleId, j.batchId])).toEqual([["us1", "mock_tailor_1"], ["in1", "mock_tailor_1"]]);
+    expect((await runTailorCollect(deps)).saved).toBe(2);
+  });
+
+  it("reports a storage failure while reserving as an error, not a skip", async () => {
+    const { store, tailorer, deps } = setup([role("us1", "usa", 1)]);
+    store.startJobs = async () => {
+      throw new Error("start tailoring jobs: connection refused");
+    };
+    await expect(runTailorSubmit(deps)).rejects.toThrow(/connection refused/);
+    expect(tailorer.submitted).toHaveLength(0);
+  });
+
+  it("frees the roles when sending the batch fails", async () => {
+    const { store, tailorer, deps } = setup([role("us1", "usa", 1)]);
+    tailorer.submit = async () => {
+      throw new Error("Anthropic down");
+    };
+    await expect(runTailorSubmit(deps)).rejects.toThrow(/Anthropic down/);
+    expect(store.jobs).toEqual([]);
+    expect(await store.rolesToTailor(60, 2)).toHaveLength(1);
+  });
+
+  it("frees roles reserved by a run that died before sending, after 15 minutes", async () => {
+    const { store, tailorer, deps } = setup([role("us1", "usa", 1)]);
+    await store.startJobs("reserved:2026-12-02T14:50:00.000Z:abc", [{ roleId: "us1", model: "claude-sonnet-5-5", attempt: 1, estimatedCostUsd: 0.1 }]);
+    const early = { ...deps, now: () => new Date("2026-12-02T15:00:00Z") };
+    expect(await runTailorCollect(early)).toMatchObject({ batches: 0 });
+    expect(await runTailorSubmit(early)).toEqual({ status: "nothing_to_do" }); // still reserved
+    const late = { ...deps, now: () => new Date("2026-12-02T15:06:00Z") };
+    await runTailorCollect(late);
+    expect(store.jobs).toEqual([]);
+    expect(await runTailorSubmit(late)).toMatchObject({ status: "submitted", roles: 1 });
+    expect(tailorer.submitted).toHaveLength(1);
+  });
+});

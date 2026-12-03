@@ -69,7 +69,17 @@ export class MemoryTailoringStore implements TailoringStore {
     return this.spend + pending + this.usage.reduce((s, u) => s + u.costUsd, 0);
   }
   async startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number; estimatedCostUsd: number }[]) {
+    // Same rule as the database's unique (role_id, attempt): all or nothing.
+    if (jobs.some((j) => this.jobs.some((x) => x.roleId === j.roleId && x.attempt === j.attempt))) {
+      throw new Error("duplicate key value violates unique constraint \"tailoring_jobs_role_attempt_unique\"");
+    }
     for (const j of jobs) this.jobs.push({ batchId, ...j, status: "pending", errors: [] });
+  }
+  async renameBatch(from: string, to: string) {
+    for (const j of this.jobs) if (j.batchId === from && j.status === "pending") j.batchId = to;
+  }
+  async dropBatch(batchId: string) {
+    this.jobs = this.jobs.filter((j) => !(j.batchId === batchId && j.status === "pending"));
   }
   async pendingBatchIds() {
     return [...new Set(this.jobs.filter((j) => j.status === "pending").map((j) => j.batchId))];

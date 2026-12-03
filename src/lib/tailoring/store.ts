@@ -89,7 +89,12 @@ export interface TailoringStore {
   rolesToTailor(limit: number, maxAttempts: number): Promise<TailorTask[]>;
   jdText(roleId: string): Promise<string>;
   monthToDateSpendUsd(now: Date): Promise<number>;
+  /** Records jobs as pending. Refuses (throws) a role and attempt that is already recorded. */
   startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number; estimatedCostUsd: number }[], now: Date): Promise<void>;
+  /** Moves a reservation's pending jobs to the real batch id once the batch is sent. */
+  renameBatch(from: string, to: string): Promise<void>;
+  /** Deletes a reservation's pending jobs (the batch was never sent). */
+  dropBatch(batchId: string): Promise<void>;
   pendingBatchIds(): Promise<string[]>;
   /** Roles of this batch whose job is still pending (a rerun skips the ones already finished). */
   pendingRoleIds(batchId: string): Promise<Set<string>>;
