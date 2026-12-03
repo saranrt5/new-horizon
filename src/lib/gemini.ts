@@ -20,8 +20,13 @@ import { TAILOR_PROMPT_VERSION } from "./tailoring/prompt";
 export const GEMINI_HYDROGEN = "gemini-4-hydrogen";
 export const GEMINI_LITE = "gemini-3.5-flash-lite";
 export const GEMINI_MODELS = [GEMINI_HYDROGEN, GEMINI_LITE];
+/** Saran's paid "Luna" key (monthly Google AI plan credits), tried before the free tier. */
+export const GEMINI_NEON = "gemini-4-neon";
+/** Batches sent with the paid key carry this tag, so they are collected with the same key. */
+export const PAID_TAG = "paid:";
 
 export const isGeminiBatch = (id: string) => id.startsWith("batches/");
+export const isPaidBatch = (id: string) => id.startsWith(PAID_TAG);
 
 const DONE = new Set(["JOB_STATE_SUCCEEDED", "JOB_STATE_FAILED", "JOB_STATE_CANCELLED", "JOB_STATE_EXPIRED"]);
 
@@ -129,16 +134,17 @@ export class GeminiBatchScorer implements Scorer {
   constructor(
     private readonly ai: GoogleGenAI = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }),
     private readonly models: string[] = GEMINI_MODELS,
+    private readonly tag = "",
   ) {}
 
   submit(requests: ScoreRequest[], mastersText: string): Promise<string> {
     const system = `${RUBRIC}\n\nMaster resumes (the only evidence):\n\n${mastersText}`;
     const reqs = requests.map((r) => ({ key: r.roleId, user: `Company: ${r.company}\nTitle: ${r.title}\n\nJob description:\n${r.jdText}` }));
-    return submitBatch(this.ai, this.models, "new-horizon scoring", system, reqs, SCORE_SCHEMA, ThinkingLevel.LOW, 4096);
+    return submitBatch(this.ai, this.models, "new-horizon scoring", system, reqs, SCORE_SCHEMA, ThinkingLevel.LOW, 4096).then((n) => this.tag + n);
   }
 
   async collect(batchId: string): Promise<CollectResult> {
-    const done = await collectBatch(this.ai, batchId);
+    const done = await collectBatch(this.ai, batchId.slice(this.tag.length));
     if (!done) return { status: "pending" };
     const { items } = done;
     const model = done.model ?? this.models[0];
@@ -158,16 +164,17 @@ export class GeminiBatchTailorer implements Tailorer {
   constructor(
     private readonly ai: GoogleGenAI = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }),
     private readonly models: string[] = GEMINI_MODELS,
+    private readonly tag = "",
   ) {}
 
   submit(requests: TailorRequest[], bank: SourceBank): Promise<string> {
     const system = `${RULES}\n\nMaster resumes, numbered by line (the only evidence):\n\n${bankForPrompt(bank)}`;
     const reqs = requests.map((r) => ({ key: r.roleId, user: jobMessage(r) }));
-    return submitBatch(this.ai, this.models, "new-horizon tailoring", system, reqs, TAILOR_SCHEMA, ThinkingLevel.MEDIUM, MAX_OUTPUT_TOKENS);
+    return submitBatch(this.ai, this.models, "new-horizon tailoring", system, reqs, TAILOR_SCHEMA, ThinkingLevel.MEDIUM, MAX_OUTPUT_TOKENS).then((n) => this.tag + n);
   }
 
   async collect(batchId: string): Promise<TailorCollect> {
-    const done = await collectBatch(this.ai, batchId);
+    const done = await collectBatch(this.ai, batchId.slice(this.tag.length));
     if (!done) return { status: "pending" };
     const model = done.model ?? this.models[0];
     const results: TailorResult[] = done.items.map((it) => {
@@ -195,26 +202,50 @@ async function submitGeminiFirst<A extends unknown[]>(gemini: Batcher<A, unknown
 export class GeminiFirstScorer implements Scorer {
   readonly model: string;
   readonly promptVersion = SCORER_PROMPT_VERSION;
-  constructor(private readonly gemini: Scorer, private readonly claude: Scorer) {
+  /** `owns` picks the batches this wrapper's Gemini key sent; the rest go to the fallback. */
+  constructor(private readonly gemini: Scorer, private readonly claude: Scorer, private readonly owns = isGeminiBatch) {
     this.model = claude.model;
   }
   submit(requests: ScoreRequest[], mastersText: string) {
     return submitGeminiFirst(this.gemini, this.claude, [requests, mastersText]);
   }
   collect(batchId: string) {
-    return (isGeminiBatch(batchId) ? this.gemini : this.claude).collect(batchId);
+    return (this.owns(batchId) ? this.gemini : this.claude).collect(batchId);
   }
 }
 
 export class GeminiFirstTailorer implements Tailorer {
   readonly promptVersion = TAILOR_PROMPT_VERSION;
   /** sendToGemini false: new batches go to Claude, but Gemini batches already sent are still collected. */
-  constructor(private readonly gemini: Tailorer, private readonly claude: Tailorer, private readonly sendToGemini = true) {}
+  constructor(
+    private readonly gemini: Tailorer,
+    private readonly claude: Tailorer,
+    private readonly sendToGemini = true,
+    private readonly owns = isGeminiBatch,
+  ) {}
   submit(requests: TailorRequest[], bank: SourceBank) {
     if (!this.sendToGemini) return this.claude.submit(requests, bank);
     return submitGeminiFirst(this.gemini, this.claude, [requests, bank]);
   }
   collect(batchId: string) {
-    return (isGeminiBatch(batchId) ? this.gemini : this.claude).collect(batchId);
+    return (this.owns(batchId) ? this.gemini : this.claude).collect(batchId);
   }
+}
+
+const paidAi = () => new GoogleGenAI({ apiKey: process.env.GEMINI_PAID_API_KEY });
+
+/** Paid Neon (GEMINI_PAID_API_KEY), then the free tier (GEMINI_API_KEY), then Claude; each key optional. */
+export function geminiFirstScorer(claude: Scorer): Scorer {
+  let s = claude;
+  if (process.env.GEMINI_API_KEY) s = new GeminiFirstScorer(new GeminiBatchScorer(), s);
+  if (process.env.GEMINI_PAID_API_KEY) s = new GeminiFirstScorer(new GeminiBatchScorer(paidAi(), [GEMINI_NEON], PAID_TAG), s, isPaidBatch);
+  return s;
+}
+
+/** Same order for tailoring. sendToGemini false keeps new batches on Claude but still collects Gemini ones. */
+export function geminiFirstTailorer(claude: Tailorer, sendToGemini: boolean): Tailorer {
+  let t = claude;
+  if (process.env.GEMINI_API_KEY) t = new GeminiFirstTailorer(new GeminiBatchTailorer(), t, sendToGemini);
+  if (process.env.GEMINI_PAID_API_KEY) t = new GeminiFirstTailorer(new GeminiBatchTailorer(paidAi(), [GEMINI_NEON], PAID_TAG), t, sendToGemini, isPaidBatch);
+  return t;
 }

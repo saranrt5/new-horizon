@@ -1,7 +1,7 @@
 import type { GoogleGenAI } from "@google/genai";
 import { describe, expect, it } from "vitest";
 import { MockScorer } from "./discovery/scorer";
-import { GEMINI_LITE, GEMINI_HYDROGEN, GeminiBatchScorer, GeminiBatchTailorer, GeminiFirstScorer, GeminiFirstTailorer, geminiUsage } from "./gemini";
+import { GEMINI_LITE, GEMINI_HYDROGEN, GEMINI_NEON, PAID_TAG, isPaidBatch, GeminiBatchScorer, GeminiBatchTailorer, GeminiFirstScorer, GeminiFirstTailorer, geminiUsage } from "./gemini";
 import { bank, goodOutput } from "./tailoring/__fixtures__/fixture";
 import { MockTailorer } from "./tailoring/tailorer";
 
@@ -113,5 +113,26 @@ describe("Gemini first, Claude after", () => {
     const id = await t.submit([{ roleId: "r1", company: "A", title: "PM", jdText: "jd", model: "claude-sonnet-5-5" }], bank());
     expect(id).toBe("mock_tailor_1");
     expect((await t.collect(id)).status).toBe("done");
+  });
+
+  it("tries paid Neon first, then the free tier, then Claude, and collects each batch with the key that sent it", async () => {
+    const claude = new MockScorer();
+    const paidAi = fakeAi("JOB_STATE_SUCCEEDED", [reply("r1", score)], `models/${GEMINI_NEON}`);
+    const freeAi = fakeAi("JOB_STATE_SUCCEEDED", [reply("r1", score)]);
+    const paid = new GeminiBatchScorer(paidAi.ai, [GEMINI_NEON], PAID_TAG);
+    const free = new GeminiBatchScorer(freeAi.ai);
+    const s = new GeminiFirstScorer(paid, new GeminiFirstScorer(free, claude), isPaidBatch);
+    const req = [{ roleId: "r1", company: "A", title: "PM", jdText: "fraud" }];
+
+    expect(await s.submit(req, "fraud")).toBe("paid:batches/abc");
+    expect(paidAi.created[0].model).toBe(GEMINI_NEON);
+    expect(await s.collect("paid:batches/abc")).toMatchObject({ model: GEMINI_NEON, results: [{ roleId: "r1" }] });
+
+    // Spend cap or empty prepay balance: the paid key refuses, the free tier takes it.
+    paid.submit = async () => {
+      throw new Error("402 PaymentRequired");
+    };
+    expect(await s.submit(req, "fraud")).toBe("batches/abc");
+    expect(await s.collect("batches/abc")).toMatchObject({ model: GEMINI_HYDROGEN });
   });
 });
