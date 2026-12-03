@@ -198,7 +198,7 @@ export async function runRank(deps: PipelineDeps): Promise<RankReport> {
       batches.push({ batchId: run.batchId, status: "pending", scored: 0, failed: 0 });
       continue;
     }
-    await store.saveScores(res, scorer!.model, scorer!.promptVersion);
+    await store.saveScores(res, res.model, scorer!.promptVersion);
     await store.finishRun(run.id, { status: "done" }, now);
     batches.push({ batchId: run.batchId, status: "scored", scored: res.results.length, failed: res.failedRoleIds.length });
   }
