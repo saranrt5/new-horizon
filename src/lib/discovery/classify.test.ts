@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { Geography } from "../domain";
 import {
+  scoringOrder,
   bestGeography,
   geographyForLocation,
   htmlToText,
@@ -148,5 +150,19 @@ describe("classifyPosting", () => {
 describe("htmlToText", () => {
   it("decodes Greenhouse's escaped HTML", () => {
     expect(htmlToText("&lt;p&gt;A &amp;amp; B&lt;/p&gt;&lt;ul&gt;&lt;li&gt;one&lt;/li&gt;&lt;/ul&gt;")).toBe("A & B\n- one");
+  });
+});
+
+describe("scoringOrder", () => {
+  it("scores hand-added roles first, then by geography, then oldest first", () => {
+    const r = (id: string, geography: Geography, discovered_at: string, added_by = "app") => ({ id, geography, discovered_at, added_by });
+    const rows = [
+      r("sf-new", "bay_area", "2026-12-02"),
+      r("sf-old", "bay_area", "2026-12-01"),
+      r("ca", "canada", "2026-11-30"),
+      r("blr-muse", "bengaluru", "2026-12-03", "muse"),
+      r("hyd-user", "hyderabad", "2026-12-03", "user"),
+    ];
+    expect(rows.sort(scoringOrder).map((x) => x.id)).toEqual(["blr-muse", "hyd-user", "sf-old", "sf-new", "ca"]);
   });
 });

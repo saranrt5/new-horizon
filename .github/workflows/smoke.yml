@@ -1,0 +1,23 @@
+name: Live app check
+
+# After each production deploy (Vercel reports it to GitHub), or by hand from the Actions tab.
+# Read-only and needs no secrets: see scripts/smoke.mjs.
+on:
+  deployment_status:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.event_name == 'workflow_dispatch' || (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/smoke.mjs
+        env:
+          SMOKE_URL: ${{ vars.SMOKE_URL }}
