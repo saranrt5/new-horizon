@@ -10,7 +10,7 @@ export function tailoringDeps(): TailorDeps | null {
   const db = getSupabase();
   if (!db) return null;
   const claude = process.env.ANTHROPIC_API_KEY ? new AnthropicBatchTailorer() : null;
-  // Gemini credits first (Neon, then Flash), Claude once Gemini refuses.
+  // Gemini free tier first (Hydrogen, then Flash-Lite), Claude once Gemini refuses.
   // GEMINI_TAILORING=off sends new resumes to Claude; Gemini batches in flight are still collected.
   const sendToGemini = process.env.GEMINI_TAILORING !== "off";
   return {

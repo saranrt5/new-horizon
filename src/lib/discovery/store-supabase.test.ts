@@ -63,7 +63,7 @@ describe.skipIf(!hasLocalSupabase)("discovery store on a real Supabase", () => {
   it("counts only Claude usage against the cap: Gemini runs on its own credits", async () => {
     const row = (model: string, cost: number) => ({ purpose: "other", model, batch: true, cost_usd: cost });
     const before = await sb.monthToDateSpendUsd(new Date());
-    expect((await db.from("ai_usage").insert([row("claude-sonnet-5-5", 0.5), row("gemini-3.8-flash", 2)])).error).toBeNull();
+    expect((await db.from("ai_usage").insert([row("claude-sonnet-5-5", 0.5), row("gemini-3.5-flash-lite", 2)])).error).toBeNull();
     expect(await sb.monthToDateSpendUsd(new Date())).toBeCloseTo(before + 0.5, 4);
     expect((await db.from("ai_usage").delete().eq("purpose", "other")).error).toBeNull();
   });

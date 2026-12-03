@@ -1,8 +1,7 @@
 /**
- * Gemini first, Claude after: scoring and tailoring send each batch to Gemini (Saran's Google
- * credits) and fall back to the Claude batch when Gemini refuses it. Once the credits run out,
- * every Gemini submit fails with 429 "prepayment credits are depleted", so the work moves to
- * Claude on its own. Batch ids tell the providers apart when results are collected:
+ * Gemini first, Claude after: scoring and tailoring send each batch to Gemini's free tier and
+ * fall back to the Claude batch when Gemini refuses it (daily free limit reached, model not
+ * offered, outage), so the work moves to Claude on its own. Batch ids tell the providers apart when results are collected:
  * Gemini names start with "batches/", Claude ids with "msgbatch_".
  */
 import { GoogleGenAI, ThinkingLevel, type BatchJob, type GenerateContentResponse } from "@google/genai";
@@ -13,10 +12,14 @@ import { bankForPrompt, type SourceBank } from "./tailoring/sources";
 import { MAX_OUTPUT_TOKENS, type TailorCollect, type Tailorer, type TailorRequest, type TailorResult } from "./tailoring/tailorer";
 import { TAILOR_PROMPT_VERSION } from "./tailoring/prompt";
 
-/** Neon for scoring and tailoring (Saran's pick); Flash, the Batch API's documented model, if Neon refuses a batch. */
-export const GEMINI_NEON = "gemini-4-neon";
-export const GEMINI_FLASH = "gemini-3.8-flash";
-export const GEMINI_MODELS = [GEMINI_NEON, GEMINI_FLASH];
+/**
+ * Gemini's free tier (Saran's pick: the $300 Cloud trial can't pay for the Gemini API).
+ * Hydrogen first; Google does not document its Batch API support, so 3.5 Flash-Lite, whose
+ * free tier includes Batch, takes any batch Hydrogen refuses.
+ */
+export const GEMINI_HYDROGEN = "gemini-4-hydrogen";
+export const GEMINI_LITE = "gemini-3.5-flash-lite";
+export const GEMINI_MODELS = [GEMINI_HYDROGEN, GEMINI_LITE];
 
 export const isGeminiBatch = (id: string) => id.startsWith("batches/");
 
@@ -121,7 +124,7 @@ const parse = (t: string | null): unknown => {
 };
 
 export class GeminiBatchScorer implements Scorer {
-  readonly model = GEMINI_NEON;
+  readonly model = GEMINI_HYDROGEN;
   readonly promptVersion = SCORER_PROMPT_VERSION;
   constructor(
     private readonly ai: GoogleGenAI = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }),
