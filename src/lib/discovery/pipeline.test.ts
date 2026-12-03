@@ -1,32 +1,8 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { Board } from "./boards";
+import { BOARDS, fakeFetch, JOB_BANK_URL } from "./__fixtures__/feeds";
 import { runDiscover, runRank } from "./pipeline";
 import { MockScorer } from "./scorer";
 import { MemoryStore } from "./store-memory";
-import type { FetchLike } from "./types";
-
-const fixture = (name: string) => readFileSync(new URL(`./__fixtures__/${name}`, import.meta.url), "utf8");
-
-const ROUTES: Record<string, string> = {
-  "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true": "greenhouse-acme.json",
-  "https://api.lever.co/v0/postings/tala?mode=json": "lever-tala.json",
-  "https://api.ashbyhq.com/posting-api/job-board/ramp?includeCompensation=true": "ashby-ramp.json",
-  "https://open.canada.ca/jobbank.csv": "jobbank.csv",
-};
-
-const BOARDS: Board[] = [
-  { ats: "greenhouse", token: "acme", company: "Acme" },
-  { ats: "lever", token: "tala", company: "Tala" },
-  { ats: "ashby", token: "ramp", company: "Ramp" },
-  { ats: "greenhouse", token: "retired-board", company: "Gone" },
-];
-
-/** Serves fixtures; any other URL is a 404 (the tests never touch the network). */
-const fakeFetch: FetchLike = async (url) => {
-  const file = ROUTES[url];
-  return file ? new Response(fixture(file), { status: 200 }) : new Response("not found", { status: 404 });
-};
 
 const MASTERS = "Led fraud and risk products for payments at scale. Machine learning models, experimentation, lending.";
 
@@ -40,7 +16,7 @@ function setup(opts: { masters?: string; scorer?: MockScorer | null } = {}) {
     scorer,
     fetch: fakeFetch,
     boards: BOARDS,
-    jobBankCsvUrl: "https://open.canada.ca/jobbank.csv",
+    jobBankCsvUrl: JOB_BANK_URL,
     now: () => now,
   };
   return { store, scorer, deps, setNow: (iso: string) => (now = new Date(iso)) };
@@ -127,6 +103,27 @@ describe("discover -> score -> rank, end to end", () => {
     const day3 = await runRank(deps);
     expect(day3.dropped).toBe(shown.length - 1);
     expect(store.roles.filter((x) => x.status === "dropped")).toHaveLength(shown.length - 1);
+  });
+
+  it("carries Friday's unreviewed roles to Monday across the spring DST switch, then drops them", async () => {
+    const { store, deps, setNow } = setup();
+    setNow("2027-03-12T10:00:00Z"); // Fri 2 AM PST
+    await runDiscover(deps);
+    setNow("2027-03-12T14:00:00Z"); // Fri 6 AM PST
+    const fri = await runRank(deps);
+    expect(fri).toMatchObject({ date: "2027-03-12", weekday: true });
+    expect(fri.queued).toBeGreaterThan(0);
+
+    setNow("2027-03-14T14:00:00Z"); // Sunday, the switch day: no queue
+    expect(await runRank(deps)).toMatchObject({ weekday: false, queued: 0 });
+
+    setNow("2027-03-15T14:00:00Z"); // Mon 7 AM PDT
+    const mon = await runRank(deps);
+    expect(mon).toMatchObject({ date: "2027-03-15", carriedOver: fri.queued });
+    expect(store.roles.filter((r) => r.status === "carried_over").every((r) => r.queueDate === "2027-03-15")).toBe(true);
+
+    setNow("2027-03-16T14:00:00Z"); // Tue: carried once already, so dropped
+    expect((await runRank(deps)).dropped).toBe(fri.queued);
   });
 
   it("waits for a batch that is still running and does not rebuild today's queue twice", async () => {

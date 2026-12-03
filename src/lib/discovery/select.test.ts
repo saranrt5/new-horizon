@@ -68,4 +68,26 @@ describe("pacificDate", () => {
     expect(pacificDate(new Date("2026-12-05T07:00:00Z"))).toEqual({ date: "2026-12-04", weekday: true }); // Fri 11 PM PT
     expect(pacificDate(new Date("2026-12-05T14:00:00Z")).weekday).toBe(false); // Saturday
   });
+
+  // The crons are fixed in UTC (10:00, 14:00, 15:00, 18:00), so their Pacific time moves an hour with DST.
+  it("keeps every cron on the same Pacific day across both DST switches", () => {
+    for (const day of ["2027-03-14", "2027-03-15", "2027-11-07", "2027-11-08"]) {
+      for (const hour of ["10", "14", "15", "18"]) {
+        expect(pacificDate(new Date(`${day}T${hour}:00:00Z`)).date).toBe(day);
+      }
+    }
+    expect(pacificDate(new Date("2027-03-14T14:00:00Z")).weekday).toBe(false); // spring-forward Sunday
+    expect(pacificDate(new Date("2027-03-15T14:00:00Z")).weekday).toBe(true); // 7 AM PDT Monday
+    expect(pacificDate(new Date("2027-11-08T14:00:00Z")).weekday).toBe(true); // 6 AM PST Monday
+  });
+
+  it("puts midnight UTC on the previous Pacific day, in both PST and PDT", () => {
+    expect(pacificDate(new Date("2027-03-13T00:00:00Z"))).toEqual({ date: "2027-03-12", weekday: true }); // Fri 4 PM PST
+    expect(pacificDate(new Date("2027-03-16T00:00:00Z"))).toEqual({ date: "2027-03-15", weekday: true }); // Mon 5 PM PDT
+    expect(pacificDate(new Date("2027-03-14T07:59:00Z")).date).toBe("2027-03-13"); // Sat 11:59 PM PST
+    expect(pacificDate(new Date("2027-03-14T08:00:00Z")).date).toBe("2027-03-14"); // Sun 0:00 PST
+    // Fall back: 1:30 AM happens twice; both are Sunday.
+    expect(pacificDate(new Date("2027-11-07T08:30:00Z")).date).toBe("2027-11-07");
+    expect(pacificDate(new Date("2027-11-07T09:30:00Z")).date).toBe("2027-11-07");
+  });
 });
