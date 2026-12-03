@@ -27,7 +27,11 @@ export class MemoryMuseStore implements MuseStore {
     return this.roles
       .filter((r) => !status || r.status === status)
       .slice(0, limit)
-      .map((r) => ({ ...r, applications: this.apps.filter((a) => a.roleId === r.id).map(({ id, status }) => ({ id, status })) }));
+      .map((r) => {
+        // One application per role, so PostgREST embeds an object (or null), not a list.
+        const a = this.apps.find((x) => x.roleId === r.id);
+        return { ...r, applications: a ? { id: a.id, status: a.status } : null };
+      });
   }
   async getRole(roleId: string) {
     const role = this.roles.find((r) => r.id === roleId);

@@ -36,6 +36,19 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:extension
 
+  stores:
+    name: Supabase stores (local Supabase, same migrations)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run db:local
+      - run: npm run test:stores
+
   schema:
     name: Data model (migrations + rule checks)
     runs-on: ubuntu-latest

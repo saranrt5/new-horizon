@@ -14,6 +14,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:test": "bash supabase/tests/run.sh",
+    "db:local": "npx --yes supabase@3.5.0 start -x gotrue,realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor",
+    "test:stores": "LOCAL_SUPABASE_URL=${LOCAL_SUPABASE_URL:-http://127.0.0.1:54321} vitest run --no-file-parallelism store-supabase",
     "tailor:local": "tsx scripts/tailor-local.ts",
     "sources:load": "tsx scripts/load-sources.ts",
     "test:extension": "node --test extension/test/*.test.mjs",

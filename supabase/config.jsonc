@@ -1,0 +1,6 @@
+// Local Supabase for the store contract tests (`npm run test:stores`). Only the database,
+// PostgREST and Storage are started; everything else keeps the CLI defaults.
+{
+  "project_id": "new-horizon",
+  "db": { "seed": { "enabled": false } }
+}
