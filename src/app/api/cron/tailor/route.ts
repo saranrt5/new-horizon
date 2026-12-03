@@ -1,6 +1,9 @@
 import { guardCron } from "@/lib/discovery/cron";
+import { monthSpendUsd } from "@/lib/spend";
+import { getSupabase } from "@/lib/supabase";
 import { tailoringDeps } from "@/lib/tailoring/cron";
 import { runTailorCollect, runTailorSubmit } from "@/lib/tailoring/pipeline";
+import { cronFailed, notify, spendAlert, tailorAlerts } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -15,7 +18,20 @@ export async function GET(req: Request) {
   if (stop) return stop;
   const deps = tailoringDeps();
   if (!deps) return Response.json({ error: "Supabase is not configured" }, { status: 503 });
-  const collected = await runTailorCollect(deps);
-  const submitted = await runTailorSubmit(deps);
-  return Response.json({ collected, submitted });
+  const db = getSupabase()!;
+  const now = new Date();
+  try {
+    const collected = await runTailorCollect(deps);
+    const submitted = await runTailorSubmit(deps);
+    const [spend, cap] = await Promise.all([
+      monthSpendUsd(db, now),
+      db.from("app_settings").select("monthly_spend_cap_usd").single().then((r) => Number(r.data?.monthly_spend_cap_usd ?? 90)),
+    ]);
+    const spent = spendAlert(spend, cap, now);
+    await notify(db, [...tailorAlerts(collected, now.toISOString().slice(0, 13)), ...(spent ? [spent] : [])], now);
+    return Response.json({ collected, submitted });
+  } catch (e) {
+    await notify(db, [cronFailed("tailoring", e, now)], now);
+    throw e;
+  }
 }

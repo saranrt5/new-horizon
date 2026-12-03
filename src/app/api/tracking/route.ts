@@ -1,6 +1,7 @@
 import { matchConfirmations, type Mail } from "@/lib/tracking/match";
 import { pendingConfirmations, recordConfirmation, trackingReport, usedReceipts } from "@/lib/tracking/supabase";
 import { getSupabase } from "@/lib/supabase";
+import { applicationName, notify } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
 
@@ -34,5 +35,9 @@ export async function POST(req: Request) {
   const used = await usedReceipts(db, mails.map((m) => m.id).filter(Boolean));
   const matches = matchConfirmations(await pendingConfirmations(db), mails.filter((m) => m.id && m.date && !used.has(m.id)));
   for (const m of matches) await recordConfirmation(db, m);
+  if (matches.length) {
+    const names = await Promise.all(matches.map((m) => applicationName(db, m.applicationId)));
+    await notify(db, matches.map((m, i) => ({ event: "submission" as const, key: `receipt:${m.applicationId}`, text: `Receipt matched: ${names[i]}.`, path: "/report" })));
+  }
   return Response.json({ confirmed: matches, overdue: (await trackingReport(db, 0)).overdue });
 }

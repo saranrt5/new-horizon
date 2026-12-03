@@ -130,7 +130,7 @@ describe("app password (middleware)", () => {
   const guarded = (path: string) => new RegExp(`^${config.matcher[0]}$`).test(path);
 
   it("covers the pages and extension routes; skips only cron and Muse", () => {
-    for (const p of ["/", "/review", "/apply", "/resumes", "/report", "/api/apply", "/api/apply/code", "/api/tracking"]) expect(guarded(p), p).toBe(true);
+    for (const p of ["/", "/review", "/apply", "/resumes", "/report", "/api/apply", "/api/apply/code", "/api/tracking", "/api/telegram"]) expect(guarded(p), p).toBe(true);
     for (const p of ["/api/cron/discover", "/api/cron/tailor", "/api/mcp", "/_next/static/x.js"]) expect(guarded(p), p).toBe(false);
   });
 
