@@ -1,6 +1,7 @@
 import "server-only";
 import { getSupabase } from "../supabase";
 import type { PipelineDeps } from "./pipeline";
+import { GeminiBatchScorer, GeminiFirstScorer } from "../gemini";
 import { AnthropicBatchScorer } from "./scorer";
 import { SupabaseStore } from "./store-supabase";
 
@@ -21,9 +22,11 @@ export function guardCron(req: Request): Response | null {
 export function productionDeps(): PipelineDeps | null {
   const db = getSupabase();
   if (!db) return null;
+  const claude = process.env.ANTHROPIC_API_KEY ? new AnthropicBatchScorer() : null;
   return {
     store: new SupabaseStore(db),
-    scorer: process.env.ANTHROPIC_API_KEY ? new AnthropicBatchScorer() : null,
+    // Gemini credits first, Claude once Gemini refuses (both keys needed to switch).
+    scorer: claude && process.env.GEMINI_API_KEY ? new GeminiFirstScorer(new GeminiBatchScorer(), claude) : claude,
     fetch: (url, init) => fetch(url, { ...init, cache: "no-store" }),
     jobBankCsvUrl: process.env.JOB_BANK_CSV_URL || null,
   };

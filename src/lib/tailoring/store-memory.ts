@@ -66,7 +66,7 @@ export class MemoryTailoringStore implements TailoringStore {
   }
   async monthToDateSpendUsd() {
     const pending = this.jobs.filter((j) => j.status === "pending").reduce((s, j) => s + j.estimatedCostUsd, 0);
-    return this.spend + pending + this.usage.reduce((s, u) => s + u.costUsd, 0);
+    return this.spend + pending + this.usage.filter((u) => !u.model.startsWith("gemini-")).reduce((s, u) => s + u.costUsd, 0);
   }
   async startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number; estimatedCostUsd: number }[]) {
     // Same rule as the database's unique (role_id, attempt): all or nothing.

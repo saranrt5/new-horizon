@@ -77,7 +77,7 @@ export class MemoryStore implements DiscoveryStore {
   }
   async monthToDateSpendUsd() {
     const pending = this.runs.filter((r) => r.status === "scoring").reduce((s, r) => s + (r.estimatedCostUsd ?? 0), 0);
-    return this.spentBeforeUsd + pending + this.usage.reduce((s, u) => s + u.costUsd, 0);
+    return this.spentBeforeUsd + pending + this.usage.filter((u) => !u.model.startsWith("gemini-")).reduce((s, u) => s + u.costUsd, 0);
   }
   async startRun(now: Date) {
     // Same rule as the unique index discovery_runs_one_running.

@@ -231,3 +231,14 @@ describe("overlapping tailor runs (a cron retry while a run is still sending)", 
     expect(tailorer.submitted).toHaveLength(1);
   });
 });
+
+describe("a batch that failed as a whole", () => {
+  it("fails the roles it returned nothing for, so they retry instead of waiting forever", async () => {
+    const { store, tailorer, deps } = setup([role("us1", "usa", 1), role("us2", "usa", 2)]);
+    await runTailorSubmit(deps);
+    tailorer.collect = async () => ({ status: "done", results: [] });
+    expect(await runTailorCollect(deps)).toMatchObject({ failed: 2 });
+    expect(await store.pendingBatchIds()).toEqual([]);
+    expect(await store.rolesToTailor(60, 2)).toHaveLength(2);
+  });
+});

@@ -54,7 +54,7 @@ export interface ScoreResult {
 
 export type CollectResult =
   | { status: "pending" }
-  | { status: "done"; results: ScoreResult[]; failedRoleIds: string[] };
+  | { status: "done"; model: string; results: ScoreResult[]; failedRoleIds: string[] };
 
 export interface Scorer {
   readonly model: string;
@@ -72,6 +72,8 @@ const PRICES: Record<string, { input: number; output: number; cacheRead: number 
   "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01 },
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
+  // shortcut: Google's intro price, doubles to 1.5 / 7.5 / 0.15 on 2027-01-01; update then.
+  "gemini-3.8-flash": { input: 0.75, output: 3.75, cacheRead: 0.075 },
 };
 /** 1-hour cache writes cost 2x input. */
 const CACHE_WRITE_MULTIPLIER = 2;
@@ -203,7 +205,7 @@ export class AnthropicBatchScorer implements Scorer {
       };
       results.push({ roleId: item.custom_id, ...toScore(parsed), usage, costUsd: costUsd(this.model, usage, true) });
     }
-    return { status: "done", results, failedRoleIds };
+    return { status: "done", model: this.model, results, failedRoleIds };
   }
 }
 
@@ -252,6 +254,6 @@ export class MockScorer implements Scorer {
     if (this.pending) return { status: "pending" };
     const results = this.batches.get(batchId);
     if (!results) throw new Error(`unknown batch ${batchId}`);
-    return { status: "done", results, failedRoleIds: [] };
+    return { status: "done", model: this.model, results, failedRoleIds: [] };
   }
 }

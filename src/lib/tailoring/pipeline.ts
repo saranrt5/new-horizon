@@ -15,6 +15,7 @@ import { renderDocx, renderMarkdown, renderPdf, whyCompanyText } from "./render"
 import { validateOutput } from "./validate";
 
 export const MAX_ATTEMPTS = 2;
+const NO_USAGE = { inputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
 
 /** Batch id of jobs recorded but not sent yet: `reserved:<ISO time>:<random>`. */
 const RESERVED = "reserved:";
@@ -177,7 +178,10 @@ export async function runTailorCollect(deps: TailorDeps): Promise<CollectSummary
     }
     // Only results still pending: a rerun after a crash or timeout never logs cost or saves a resume twice.
     const pending = await deps.store.pendingRoleIds(batchId);
-    for (const r of res.results.filter((x) => pending.has(x.roleId))) {
+    // A batch that failed as a whole (Gemini can) returns no result for some roles: fail those, so they retry.
+    const missing = [...pending].filter((id) => !res.results.some((x) => x.roleId === id));
+    const results = [...res.results, ...missing.map((roleId) => ({ roleId, model: "", output: null, error: "no result in the batch", usage: NO_USAGE, costUsd: 0 }))];
+    for (const r of results.filter((x) => pending.has(x.roleId))) {
       try {
         const patch = await processResult(deps, bank, r);
         // Cost is logged in the same step that closes the job, so it is counted once.
