@@ -14,7 +14,7 @@ const reply = (key: string, text: string, finishReason = "STOP") => ({
   },
 });
 
-function fakeAi(state: string, inlinedResponses: unknown[] = []) {
+function fakeAi(state: string, inlinedResponses: unknown[] = [], model?: string) {
   const created: { model: string; src: { metadata: { key: string }; config: Record<string, unknown> }[] }[] = [];
   const ai = {
     batches: {
@@ -22,7 +22,7 @@ function fakeAi(state: string, inlinedResponses: unknown[] = []) {
         created.push(body);
         return { name: "batches/abc" };
       },
-      get: async () => ({ state, dest: { inlinedResponses } }),
+      get: async () => ({ state, model, dest: { inlinedResponses } }),
     },
   };
   return { ai: ai as unknown as GoogleGenAI, created };
@@ -81,6 +81,26 @@ describe("Gemini first, Claude after", () => {
     expect(id).toBe("mock_batch_1");
     expect(claude.submitted).toHaveLength(1);
     expect(await s.collect(id)).toMatchObject({ model: "mock-keyword-overlap" });
+  });
+
+  it("tailors with Neon, then Flash if Neon refuses, and labels results with the model that ran", async () => {
+    const { ai, created } = fakeAi("JOB_STATE_SUCCEEDED", [reply("r1", JSON.stringify(goodOutput()))], `models/${GEMINI_MODEL}`);
+    const create = ai.batches.create.bind(ai.batches);
+    ai.batches.create = (async (body: { model: string }) => {
+      if (body.model === GEMINI_TAILOR_MODEL) throw new Error("400 model not supported for batch");
+      return create(body as never);
+    }) as never;
+    const t = new GeminiBatchTailorer(ai);
+    expect(await t.submit([{ roleId: "r1", company: "A", title: "PM", jdText: "jd", model: "claude-sonnet-5-5" }], bank())).toBe("batches/abc");
+    expect(created.map((c) => c.model)).toEqual([GEMINI_MODEL]);
+    expect(await t.collect("batches/abc")).toMatchObject({ results: [{ model: GEMINI_MODEL }] });
+  });
+
+  it("with Gemini tailoring off, sends new batches to Claude but still collects Gemini ones", async () => {
+    const claude = new MockTailorer();
+    const t = new GeminiFirstTailorer(new GeminiBatchTailorer(fakeAi("JOB_STATE_SUCCEEDED", [reply("r1", JSON.stringify(goodOutput()))]).ai), claude, false);
+    expect(await t.submit([{ roleId: "r1", company: "A", title: "PM", jdText: "jd", model: "claude-sonnet-5-5" }], bank())).toBe("mock_tailor_1");
+    expect(await t.collect("batches/abc")).toMatchObject({ results: [{ roleId: "r1", model: GEMINI_TAILOR_MODEL }] });
   });
 
   it("does the same for tailoring", async () => {

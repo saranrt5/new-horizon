@@ -74,10 +74,11 @@ async function submitBatch(
 }
 
 /** Null while the batch runs. A batch that failed as a whole returns no items; callers handle missing keys. */
-async function collectBatch(ai: GoogleGenAI, name: string): Promise<Item[] | null> {
+async function collectBatch(ai: GoogleGenAI, name: string): Promise<{ model?: string; items: Item[] } | null> {
   const job: BatchJob = await ai.batches.get({ name });
   if (!DONE.has(String(job.state))) return null;
-  return (job.dest?.inlinedResponses ?? []).map((r) => {
+  const model = job.model?.replace(/^models\//, "");
+  const items = (job.dest?.inlinedResponses ?? []).map((r) => {
     const cand = r.response?.candidates?.[0];
     const finish = String(cand?.finishReason ?? "");
     const text = r.response?.text ?? null;
@@ -86,6 +87,7 @@ async function collectBatch(ai: GoogleGenAI, name: string): Promise<Item[] | nul
     else if (!error && !text) error = `no reply (${finish || "empty"})`;
     return { key: r.metadata?.key ?? "", text: error ? null : text, error, usage: geminiUsage(r.response) };
   });
+  return { model, items };
 }
 
 const parse = (t: string | null): unknown => {
@@ -108,8 +110,9 @@ export class GeminiBatchScorer implements Scorer {
   }
 
   async collect(batchId: string): Promise<CollectResult> {
-    const items = await collectBatch(this.ai, batchId);
-    if (!items) return { status: "pending" };
+    const done = await collectBatch(this.ai, batchId);
+    if (!done) return { status: "pending" };
+    const items = done.items;
     const results: ScoreResult[] = [];
     const failedRoleIds: string[] = [];
     for (const it of items) {
@@ -123,25 +126,35 @@ export class GeminiBatchScorer implements Scorer {
 
 export class GeminiBatchTailorer implements Tailorer {
   readonly promptVersion = TAILOR_PROMPT_VERSION;
+  /** Models tried in order: Flash takes over if Neon refuses the batch (Google does not document Neon on the Batch API yet). */
   constructor(
     private readonly ai: GoogleGenAI = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }),
-    private readonly model: string = GEMINI_TAILOR_MODEL,
+    private readonly models: string[] = [GEMINI_TAILOR_MODEL, GEMINI_MODEL],
   ) {}
 
-  submit(requests: TailorRequest[], bank: SourceBank): Promise<string> {
+  async submit(requests: TailorRequest[], bank: SourceBank): Promise<string> {
     const system = `${RULES}\n\nMaster resumes, numbered by line (the only evidence):\n\n${bankForPrompt(bank)}`;
     const reqs = requests.map((r) => ({ key: r.roleId, user: jobMessage(r) }));
-    return submitBatch(this.ai, this.model, "new-horizon tailoring", system, reqs, TAILOR_SCHEMA, ThinkingLevel.MEDIUM, MAX_OUTPUT_TOKENS);
+    let last: unknown;
+    for (const model of this.models) {
+      try {
+        return await submitBatch(this.ai, model, "new-horizon tailoring", system, reqs, TAILOR_SCHEMA, ThinkingLevel.MEDIUM, MAX_OUTPUT_TOKENS);
+      } catch (e) {
+        last = e;
+      }
+    }
+    throw last;
   }
 
   async collect(batchId: string): Promise<TailorCollect> {
-    const items = await collectBatch(this.ai, batchId);
-    if (!items) return { status: "pending" };
-    const results: TailorResult[] = items.map((it) => {
+    const done = await collectBatch(this.ai, batchId);
+    if (!done) return { status: "pending" };
+    const model = done.model ?? this.models[0];
+    const results: TailorResult[] = done.items.map((it) => {
       const parsed = parse(it.text);
       const output = isTailoredOutput(parsed) ? parsed : null;
       const error = output ? undefined : (it.error ?? (parsed ? "reply did not match the schema" : "reply was not valid JSON"));
-      return { roleId: it.key, model: this.model, output, error, usage: it.usage, costUsd: costUsd(this.model, it.usage, true) };
+      return { roleId: it.key, model, output, error, usage: it.usage, costUsd: costUsd(model, it.usage, true) };
     });
     return { status: "done", results };
   }
@@ -175,8 +188,10 @@ export class GeminiFirstScorer implements Scorer {
 
 export class GeminiFirstTailorer implements Tailorer {
   readonly promptVersion = TAILOR_PROMPT_VERSION;
-  constructor(private readonly gemini: Tailorer, private readonly claude: Tailorer) {}
+  /** sendToGemini false: new batches go to Claude, but Gemini batches already sent are still collected. */
+  constructor(private readonly gemini: Tailorer, private readonly claude: Tailorer, private readonly sendToGemini = true) {}
   submit(requests: TailorRequest[], bank: SourceBank) {
+    if (!this.sendToGemini) return this.claude.submit(requests, bank);
     return submitGeminiFirst(this.gemini, this.claude, [requests, bank]);
   }
   collect(batchId: string) {
