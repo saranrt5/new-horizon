@@ -13,8 +13,10 @@ import { bankForPrompt, type SourceBank } from "./tailoring/sources";
 import { MAX_OUTPUT_TOKENS, type TailorCollect, type Tailorer, type TailorRequest, type TailorResult } from "./tailoring/tailorer";
 import { TAILOR_PROMPT_VERSION } from "./tailoring/prompt";
 
-/** One model for scoring and tailoring, every geography (the Batch API's documented model). */
+/** Scoring, every geography (the Batch API's documented model). */
 export const GEMINI_MODEL = "gemini-3.8-flash";
+/** Tailoring, every geography: the stronger model, since resume quality earns the interviews. */
+export const GEMINI_TAILOR_MODEL = "gemini-4-neon";
 
 export const isGeminiBatch = (id: string) => id.startsWith("batches/");
 
@@ -44,6 +46,7 @@ export function geminiUsage(r: GenerateContentResponse | undefined): Usage {
 
 async function submitBatch(
   ai: GoogleGenAI,
+  model: string,
   name: string,
   system: string,
   reqs: { key: string; user: string }[],
@@ -52,7 +55,7 @@ async function submitBatch(
   maxOutputTokens: number,
 ): Promise<string> {
   const job = await ai.batches.create({
-    model: GEMINI_MODEL,
+    model,
     src: reqs.map((r) => ({
       metadata: { key: r.key },
       contents: [{ role: "user", parts: [{ text: r.user }] }],
@@ -101,7 +104,7 @@ export class GeminiBatchScorer implements Scorer {
   submit(requests: ScoreRequest[], mastersText: string): Promise<string> {
     const system = `${RUBRIC}\n\nMaster resumes (the only evidence):\n\n${mastersText}`;
     const reqs = requests.map((r) => ({ key: r.roleId, user: `Company: ${r.company}\nTitle: ${r.title}\n\nJob description:\n${r.jdText}` }));
-    return submitBatch(this.ai, "new-horizon scoring", system, reqs, SCORE_SCHEMA, ThinkingLevel.LOW, 4096);
+    return submitBatch(this.ai, GEMINI_MODEL, "new-horizon scoring", system, reqs, SCORE_SCHEMA, ThinkingLevel.LOW, 4096);
   }
 
   async collect(batchId: string): Promise<CollectResult> {
@@ -120,12 +123,15 @@ export class GeminiBatchScorer implements Scorer {
 
 export class GeminiBatchTailorer implements Tailorer {
   readonly promptVersion = TAILOR_PROMPT_VERSION;
-  constructor(private readonly ai: GoogleGenAI = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })) {}
+  constructor(
+    private readonly ai: GoogleGenAI = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }),
+    private readonly model: string = GEMINI_TAILOR_MODEL,
+  ) {}
 
   submit(requests: TailorRequest[], bank: SourceBank): Promise<string> {
     const system = `${RULES}\n\nMaster resumes, numbered by line (the only evidence):\n\n${bankForPrompt(bank)}`;
     const reqs = requests.map((r) => ({ key: r.roleId, user: jobMessage(r) }));
-    return submitBatch(this.ai, "new-horizon tailoring", system, reqs, TAILOR_SCHEMA, ThinkingLevel.MEDIUM, MAX_OUTPUT_TOKENS);
+    return submitBatch(this.ai, this.model, "new-horizon tailoring", system, reqs, TAILOR_SCHEMA, ThinkingLevel.MEDIUM, MAX_OUTPUT_TOKENS);
   }
 
   async collect(batchId: string): Promise<TailorCollect> {
@@ -135,7 +141,7 @@ export class GeminiBatchTailorer implements Tailorer {
       const parsed = parse(it.text);
       const output = isTailoredOutput(parsed) ? parsed : null;
       const error = output ? undefined : (it.error ?? (parsed ? "reply did not match the schema" : "reply was not valid JSON"));
-      return { roleId: it.key, model: GEMINI_MODEL, output, error, usage: it.usage, costUsd: costUsd(GEMINI_MODEL, it.usage, true) };
+      return { roleId: it.key, model: this.model, output, error, usage: it.usage, costUsd: costUsd(this.model, it.usage, true) };
     });
     return { status: "done", results };
   }

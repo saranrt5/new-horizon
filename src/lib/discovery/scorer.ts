@@ -74,6 +74,7 @@ const PRICES: Record<string, { input: number; output: number; cacheRead: number 
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
   // shortcut: Google's intro price, doubles to 1.5 / 7.5 / 0.15 on 2027-01-01; update then.
   "gemini-3.8-flash": { input: 0.75, output: 3.75, cacheRead: 0.075 },
+  "gemini-4-neon": { input: 3, output: 15, cacheRead: 0.15 },
 };
 /** 1-hour cache writes cost 2x input. */
 const CACHE_WRITE_MULTIPLIER = 2;

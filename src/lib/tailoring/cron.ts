@@ -2,7 +2,7 @@ import "server-only";
 import { getSupabase } from "../supabase";
 import type { TailorDeps } from "./pipeline";
 import { SupabaseTailoringStore } from "./store-supabase";
-import { GeminiBatchTailorer, GeminiFirstTailorer } from "../gemini";
+import { GEMINI_MODEL, GeminiBatchTailorer, GeminiFirstTailorer } from "../gemini";
 import { AnthropicBatchTailorer } from "./tailorer";
 
 /** Production wiring. Null (and a 503) until Supabase exists. */
@@ -14,6 +14,7 @@ export function tailoringDeps(): TailorDeps | null {
   const gemini = process.env.GEMINI_API_KEY && process.env.GEMINI_TAILORING !== "off";
   return {
     store: new SupabaseTailoringStore(db),
-    tailorer: claude && gemini ? new GeminiFirstTailorer(new GeminiBatchTailorer(), claude) : claude,
+    // Neon, then Flash (if Neon refuses, e.g. no batch support), then Claude.
+    tailorer: claude && gemini ? new GeminiFirstTailorer(new GeminiBatchTailorer(), new GeminiFirstTailorer(new GeminiBatchTailorer(undefined, GEMINI_MODEL), claude)) : claude,
   };
 }

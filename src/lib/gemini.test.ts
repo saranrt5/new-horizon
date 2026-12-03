@@ -1,7 +1,7 @@
 import type { GoogleGenAI } from "@google/genai";
 import { describe, expect, it } from "vitest";
 import { MockScorer } from "./discovery/scorer";
-import { GEMINI_MODEL, GeminiBatchScorer, GeminiBatchTailorer, GeminiFirstScorer, GeminiFirstTailorer, geminiUsage } from "./gemini";
+import { GEMINI_MODEL, GEMINI_TAILOR_MODEL, GeminiBatchScorer, GeminiBatchTailorer, GeminiFirstScorer, GeminiFirstTailorer, geminiUsage } from "./gemini";
 import { bank, goodOutput } from "./tailoring/__fixtures__/fixture";
 import { MockTailorer } from "./tailoring/tailorer";
 
@@ -55,8 +55,8 @@ describe("Gemini tailorer", () => {
     const res = await new GeminiBatchTailorer(ai).collect("batches/abc");
     if (res.status !== "done") throw new Error("expected done");
     expect(res.results.map((r) => [r.roleId, r.model, !!r.output, r.error])).toEqual([
-      ["r1", GEMINI_MODEL, true, undefined],
-      ["r2", GEMINI_MODEL, false, "cut off at max_tokens"],
+      ["r1", GEMINI_TAILOR_MODEL, true, undefined],
+      ["r2", GEMINI_TAILOR_MODEL, false, "cut off at max_tokens"],
     ]);
     expect(res.results[0].costUsd).toBeGreaterThan(0);
   });
