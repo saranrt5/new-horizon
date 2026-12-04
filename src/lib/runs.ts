@@ -52,6 +52,8 @@ export type RunStatus = "done" | "warn" | "failed" | "running" | "upcoming" | "m
 
 export interface RunCard {
   at: Date;
+  /** Missing on cards that are not runs (the user's submit sitting). */
+  job?: Job;
   label: string;
   status: RunStatus;
   detail: string;
@@ -96,6 +98,7 @@ export function describe(job: Job, s: S | null): { detail: string; warn: boolean
   if (unsaved) parts.push(`${unsaved} could not be saved`);
   if (sub.status === "submitted") parts.push(`${num(sub.roles)} sent to tailor`);
   if (sub.status === "skipped" && sub.reason) parts.push(String(sub.reason));
+  if (num(s.retried)) parts.push(`${num(s.retried)} stuck ${num(s.retried) === 1 ? "role" : "roles"} retried`);
   if (!parts.length) parts.push("Nothing to do");
   return { detail: parts.join(", "), warn: bad > 0 || unsaved > 0 || sub.status === "skipped" };
 }
@@ -103,29 +106,45 @@ export function describe(job: Job, s: S | null): { detail: string; warn: boolean
 /** Crons stop at 60 seconds, so a run still unfinished after 5 minutes was cut off and never wrote its result. */
 export const isCutOff = (r: RunRow, now: Date) => r.ok === null && now.getTime() - Date.parse(r.started_at) > 5 * 60_000;
 
+/** A recorded run as a card. */
+function cardFor(row: RunRow, now: Date, at: Date, label: string): RunCard {
+  const base = { at, job: row.job, label };
+  if (isCutOff(row, now)) return { ...base, status: "failed", detail: "The run was cut off", error: "It stopped before it could record a result (likely the 60-second time limit)" };
+  if (row.ok === null) return { ...base, status: "running", detail: "Running now" };
+  if (!row.ok) return { ...base, status: "failed", detail: "The run stopped with an error", error: row.error ?? undefined };
+  const d = describe(row.job, row.summary);
+  return { ...base, status: d.warn ? "warn" : "done", detail: d.detail };
+}
+
+const NAME: Record<Job, string> = { discover: "Find new roles", rank: "Rank and queue", tailor: "Tailor resumes" };
+
 /**
- * Today's scheduled runs (the Pacific day: every cron falls on it, 2 to 10 AM) matched to what run_log recorded.
- * Vercel Hobby fires a cron within its hour, so a run counts for its slot if it started in that hour.
+ * Today's scheduled runs (the Pacific day: every cron falls on it, 2 to 10 AM) matched to what run_log recorded,
+ * plus every Run now press, in time order.
+ * Vercel Hobby fires a cron within its hour, so the latest run that started in that hour fills its slot.
  * loggingSince is the first run_log row ever; slots before it show as unrecorded, not missed.
  */
 export function todayRuns(rows: RunRow[], now: Date, loggingSince: Date | null = null): RunCard[] {
   const day = pacificDay(now);
-  return SCHEDULE.map(({ utcHour, job, label }) => {
-    const at = new Date(day + utcHour * 3_600_000);
+  const used = new Set<RunRow>();
+  const slots = SCHEDULE.map(({ utcHour, job, label }): RunCard => {
+    const at = new Date(day + utcHour * HOUR);
     const end = at.getTime() + HOUR;
-    const row = rows.find((r) => r.job === job && Date.parse(r.started_at) >= at.getTime() && Date.parse(r.started_at) < end);
+    const inSlot = rows.filter((r) => r.job === job && Date.parse(r.started_at) >= at.getTime() && Date.parse(r.started_at) < end);
+    const row = inSlot.sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))[0];
     if (!row) {
       // Before the run log existed (or before its migration ran), a missing row proves nothing.
-      if (now.getTime() >= end && (!loggingSince || loggingSince > at)) return { at, label, status: "unrecorded", detail: "Ran before the run log started" };
-      if (now.getTime() >= end) return { at, label, status: "missed", detail: "Did not run" };
-      return { at, label, status: "upcoming", detail: now < at ? "Scheduled" : "Starting this hour" };
+      if (now.getTime() >= end && (!loggingSince || loggingSince > at)) return { at, job, label, status: "unrecorded", detail: "Ran before the run log started" };
+      if (now.getTime() >= end) return { at, job, label, status: "missed", detail: "Did not run" };
+      return { at, job, label, status: "upcoming", detail: now < at ? "Scheduled" : "Starting this hour" };
     }
-    if (isCutOff(row, now)) return { at, label, status: "failed", detail: "The run was cut off", error: "It stopped before it could record a result (likely the 60-second time limit)" };
-    if (row.ok === null) return { at, label, status: "running", detail: "Running now" };
-    if (!row.ok) return { at, label, status: "failed", detail: "The run stopped with an error", error: row.error ?? undefined };
-    const d = describe(job, row.summary);
-    return { at, label, status: d.warn ? "warn" : "done", detail: d.detail };
+    inSlot.forEach((r) => used.add(r));
+    return cardFor(row, now, at, label);
   });
+  const presses = rows
+    .filter((r) => !used.has(r) && Date.parse(r.started_at) >= day)
+    .map((r) => cardFor(r, now, new Date(r.started_at), `${NAME[r.job]} (Run now)`));
+  return [...slots, ...presses].sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
 /** Adds a later collect to a tailor run's summary, so Run now's follow-up checks stay on its one run_log line. */

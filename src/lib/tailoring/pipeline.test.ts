@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bank, goodOutput, JD, MASTER_2, MASTERS } from "./__fixtures__/fixture";
 import { importPilotMarkdown } from "./import-md";
-import { runTailorCollect, runTailorSubmit } from "./pipeline";
+import { MAX_ATTEMPTS, resetStuckRoles, runTailorCollect, runTailorSubmit } from "./pipeline";
 import { docxName, renderDocx, renderMarkdown, renderPdf } from "./render";
 import { MemoryTailoringStore, type MemRole } from "./store-memory";
 import { estimateTailorCost, MockTailorer, mockOutput, modelFor } from "./tailorer";
@@ -115,6 +115,17 @@ describe("daily tailoring run", () => {
     await runTailorCollect(deps);
     expect(store.jobs.map((j) => j.status)).toEqual(["invalid", "invalid"]);
     expect(await runTailorSubmit(deps)).toMatchObject({ status: "nothing_to_do" });
+
+    // Retry now: the stuck role starts over at attempt 1 and gets a resume once the model gets it right.
+    expect((await store.stuckRoles(MAX_ATTEMPTS)).map((s) => s.roleId)).toEqual(["us1"]);
+    expect(await resetStuckRoles(deps)).toBe(1);
+    tailorer.breakRoles.delete("us1");
+    expect(await runTailorSubmit(deps)).toMatchObject({ status: "submitted", roles: 1 });
+    expect(store.jobs.map((j) => [j.attempt, j.status])).toEqual([[1, "pending"]]);
+    expect(await store.stuckRoles(MAX_ATTEMPTS)).toEqual([]); // a pending try is not stuck
+    await runTailorCollect(deps);
+    expect(store.resumes).toHaveLength(1);
+    expect(await resetStuckRoles(deps)).toBe(0);
   });
 
   it("holds non-US roles past the $75 throttle and everything at the $90 cap", async () => {

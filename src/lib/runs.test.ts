@@ -45,6 +45,26 @@ group("run log", () => {
     expect(describe("tailor", { collected: {}, submitted: { status: "skipped", reason: "over the budget" } })).toEqual({ detail: "over the budget", warn: true });
   });
 
+  it("fills a slot with its latest run and lists Run now presses in time order", () => {
+    const at = (hhmm: string) => `2026-12-03T${hhmm}:00Z`;
+    const r = (job: RunRow["job"], started: string, summary: RunRow["summary"]): RunRow => ({ job, started_at: at(started), finished_at: null, ok: true, summary, error: null });
+    const failed = { collected: { saved: 0, failed: 10 }, submitted: {} };
+    const fixed = { collected: { saved: 9, failed: 0 }, submitted: {} };
+    const cards = todayRuns(
+      [r("tailor", "15:02", failed), r("tailor", "15:40", fixed), r("tailor", "19:33", { collected: { saved: 4 }, retried: 4, submitted: {} })],
+      now,
+      new Date("2026-12-01T00:00:00Z"),
+    );
+    expect(cards.map((c) => [c.label, c.status])).toEqual([
+      ["Find new roles", "missed"],
+      ["Rank and queue", "missed"],
+      ["Tailor resumes", "done"],
+      ["Tailor the rest", "missed"],
+      ["Tailor resumes (Run now)", "done"],
+    ]);
+    expect(cards[4].detail).toBe("4 resumes ready, 4 stuck roles retried");
+  });
+
   it("adds Run now's follow-up collects to the one tailor line", () => {
     const first = { collected: { saved: 1, failed: 0, pending: 1, errors: [] }, submitted: { status: "submitted", roles: 9 } };
     const merged = addCollect(first, { batches: 1, saved: 8, failed: 1, pending: 0, errors: ["x"] });
