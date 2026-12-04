@@ -15,7 +15,8 @@ const TABS = [
   ["other", "Other"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
-const inTab = (i: Item, t: Tab) => t === "all" || (t === "us") === !!(i.geography && isUS(i.geography));
+const inTab = (i: Item, t: Tab) =>
+  t === "all" || (t === "us") === !!(i.geography && isUS(i.geography));
 
 /** How the job post maps onto the resume: score by part, what the masters miss, and facts to confirm. */
 function Trace({ item }: { item: Item }) {
@@ -25,7 +26,13 @@ function Trace({ item }: { item: Item }) {
     <section className="panel trace" aria-labelledby="trace">
       <div className="panel-head">
         <h2 id="trace">Job post → resume</h2>
-        <span className="teal">{item.fitScore == null ? "Not scored" : item.fitScoreAfter == null ? `Fit ${item.fitScore}` : `Fit ${item.fitScore} → ${item.fitScoreAfter}`}</span>
+        <span className="teal">
+          {item.fitScore == null
+            ? "Not scored"
+            : item.fitScoreAfter == null
+              ? `Fit ${item.fitScore}`
+              : `Fit ${item.fitScore} → ${item.fitScoreAfter}`}
+        </span>
       </div>
       {b ? (
         SCORE_PARTS.map(([k, label, max]) => (
@@ -52,7 +59,9 @@ function Trace({ item }: { item: Item }) {
       ) : null}
       <dl className="kv">
         <dt>Grounding check</dt>
-        <dd className={flags.length ? "amber" : "good-ink"}>{flags.length ? "Needs review" : "Every line from a master"}</dd>
+        <dd className={flags.length ? "amber" : "good-ink"}>
+          {flags.length ? "Needs review" : "Every line from a master"}
+        </dd>
         <dt>Master 1 only lines</dt>
         <dd>{flags.length}</dd>
       </dl>
@@ -63,51 +72,107 @@ function Trace({ item }: { item: Item }) {
 export const dynamic = "force-dynamic";
 
 /** One role at a time: approve or skip, and the next one loads. */
-export default async function ReviewPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function ReviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string; i?: string }>;
+}) {
   const store = reviewStore();
   if (!store)
     return (
       <div className="page">
-        <p className="notice">Database not connected yet, so there is nothing to review.</p>
+        <p className="notice">
+          Database not connected yet, so there is nothing to review.
+        </p>
       </div>
     );
-  const [all, ready, { tab: t }] = await Promise.all([store.queue(), store.readyToApply(), searchParams]);
+  const [all, ready, { tab: t, i: at }] = await Promise.all([
+    store.queue(),
+    store.readyToApply(),
+    searchParams,
+  ]);
   const tab: Tab = TABS.some(([k]) => k === t) ? (t as Tab) : "all";
   const queue = all.filter((i) => inTab(i, tab));
   // Roles still being tailored wait behind the ones you can decide now.
   // Only roles with a resume can be decided; the rest wait for the next tailoring run.
-  const item = queue.find((i) => i.resume);
+  const decidable = queue.filter((i) => i.resume);
+  // ?i= is a 1-based position; after Approve or Skip the same position shows the next role.
+  const pos = Math.min(
+    Math.max(Number(at) || 1, 1),
+    Math.max(decidable.length, 1),
+  );
+  const item = decidable[pos - 1];
+  const at_ = (n: number) =>
+    `/review?${tab === "all" ? "" : `tab=${tab}&`}i=${n}`;
   const waiting = queue.filter((i) => !i.resume);
   const r = item?.resume;
   return (
     <>
       <TopBar title="Review">
-        {queue.length ? (
-          <span>
-            <b>{queue.length}</b> left, about {queue.length * 5} min
+        {item ? (
+          <span className="pager">
+            <Link
+              className="button"
+              href={at_(pos - 1)}
+              aria-disabled={pos <= 1}
+              data-key="arrowleft"
+              aria-label="Previous role"
+            >
+              ‹
+            </Link>
+            <b>
+              {pos} of {decidable.length}
+            </b>
+            <Link
+              className="button"
+              href={at_(pos + 1)}
+              aria-disabled={pos >= decidable.length}
+              data-key="arrowright"
+              aria-label="Next role"
+            >
+              ›
+            </Link>
+            <span className="muted">about {decidable.length * 5} min</span>
           </span>
         ) : null}
-        {ready.length ? <Link href="/apply">{ready.length} approved, waiting in Submit</Link> : null}
+        {ready.length ? (
+          <Link href="/apply">{ready.length} approved, waiting in Submit</Link>
+        ) : null}
       </TopBar>
       <div className="page">
         <nav className="tabs" aria-label="Region">
           {TABS.map(([k, label]) => (
-            <Link key={k} href={k === "all" ? "/review" : `/review?tab=${k}`} aria-current={k === tab ? "page" : undefined}>
+            <Link
+              key={k}
+              href={k === "all" ? "/review" : `/review?tab=${k}`}
+              aria-current={k === tab ? "page" : undefined}
+            >
               {label} ({all.filter((i) => inTab(i, k)).length})
             </Link>
           ))}
         </nav>
         {queue.length ? (
-          <div className="segments" role="progressbar" aria-label="Roles left to review" aria-valuemin={0} aria-valuemax={queue.length} aria-valuenow={queue.length}>
+          <div
+            className="segments"
+            role="progressbar"
+            aria-label="Roles left to review"
+            aria-valuemin={0}
+            aria-valuemax={queue.length}
+            aria-valuenow={queue.length}
+          >
             {queue.map((i) => (
-              <i key={i.roleId} className={i === item ? "cur" : i.resume ? "ready" : undefined} />
+              <i
+                key={i.roleId}
+                className={i === item ? "cur" : i.resume ? "ready" : undefined}
+              />
             ))}
           </div>
         ) : null}
         {waiting.length ? (
           <p className="strip">
             <b>
-              {waiting.length} {waiting.length === 1 ? "role is" : "roles are"} waiting for {waiting.length === 1 ? "its resume" : "resumes"}
+              {waiting.length} {waiting.length === 1 ? "role is" : "roles are"}{" "}
+              waiting for {waiting.length === 1 ? "its resume" : "resumes"}
             </b>
             <span>Tailoring runs at 7 and 10 AM Pacific</span>
             <Link href="/#timeline">See today&apos;s runs</Link>
@@ -120,43 +185,69 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
                 <span className="muted">{r.fileName} · 2 pages</span>
                 <span className="actions">
                   {r.pdfUrl ? (
-                    <a className="button" href={r.pdfUrl} target="_blank" rel="noreferrer" data-key="p">
+                    <a
+                      className="button"
+                      href={r.pdfUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      data-key="p"
+                    >
                       Open PDF
                     </a>
                   ) : null}
                   {r.docxUrl ? (
-                    <a className="button" href={r.docxUrl} target="_blank" rel="noreferrer">
+                    <a
+                      className="button"
+                      href={r.docxUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
                       Word file
                     </a>
                   ) : null}
                 </span>
               </div>
               {r.pdfUrl ? (
-                <iframe src={`${r.pdfUrl}#view=FitH`} title={`Resume for ${item.company}`} />
+                <iframe
+                  src={`${r.pdfUrl}#view=FitH`}
+                  title={`Resume for ${item.company}`}
+                />
               ) : (
                 <p className="notice">No PDF preview in sample mode.</p>
               )}
             </section>
             <div className="sticky">
-              <RoleCard key={item.roleId} item={item} hideResume>
-                <ActionForm action={skipAction}>
-                  <input type="hidden" name="roleId" value={item.roleId} />
-                  <PendingButton label="Skip" busy="Skipping…" className="" data-key="s" />
-                </ActionForm>
-                {r.status === "draft" && r.pdfSha256 ? (
-                  <ActionForm action={approveAction}>
-                    <input type="hidden" name="roleId" value={item.roleId} />
-                    <input type="hidden" name="resumeId" value={r.id} />
-                    <input type="hidden" name="pdfSha256" value={r.pdfSha256} />
-                    <PendingButton label="Approve resume" busy="Approving…" className="primary" data-key="a" />
-                  </ActionForm>
-                ) : null}
-              </RoleCard>
+              <RoleCard key={item.roleId} item={item} hideResume />
               <Trace item={item} />
-              <p className="keys muted">
-                <kbd>A</kbd> approve · <kbd>S</kbd> skip · <kbd>P</kbd> open PDF
-              </p>
               <ReviewKeys />
+            </div>
+            <div className="decide action-bar">
+              <span className="keys muted">
+                <kbd>←</kbd> <kbd>→</kbd> move · <kbd>A</kbd> approve ·{" "}
+                <kbd>S</kbd> skip · <kbd>P</kbd> PDF
+              </span>
+              <ActionForm action={skipAction}>
+                <input type="hidden" name="roleId" value={item.roleId} />
+                <PendingButton
+                  label="Skip"
+                  busy="Skipping…"
+                  className=""
+                  data-key="s"
+                />
+              </ActionForm>
+              {r.status === "draft" && r.pdfSha256 ? (
+                <ActionForm action={approveAction}>
+                  <input type="hidden" name="roleId" value={item.roleId} />
+                  <input type="hidden" name="resumeId" value={r.id} />
+                  <input type="hidden" name="pdfSha256" value={r.pdfSha256} />
+                  <PendingButton
+                    label="Approve resume"
+                    busy="Approving…"
+                    className="primary"
+                    data-key="a"
+                  />
+                </ActionForm>
+              ) : null}
             </div>
           </div>
         ) : (
