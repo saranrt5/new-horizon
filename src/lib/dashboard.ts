@@ -116,10 +116,10 @@ export function hotTopics(queue: Item[], ready: Item[], overdue: Overdue[], spen
  * stuck roles instead (see stuckTopic), so a morning failure doesn't linger after a retry fixed it.
  */
 export function runTopics(cards: RunCard[]): HotTopic[] {
-  const finished = (c: RunCard) => c.status === "done" || (c.job === "tailor" && c.status === "warn");
+  const finished = (c: RunCard) => c.status === "done" || (c.status === "warn" && !!c.onlyRoleFailures);
   return cards.flatMap((c, i) => {
     if (c.status !== "failed" && c.status !== "missed" && c.status !== "warn") return [];
-    if (c.job === "tailor" && c.status === "warn") return [];
+    if (c.onlyRoleFailures) return [];
     if (cards.some((later) => later.job === c.job && later.at > c.at && finished(later))) return [];
     const what = c.status === "failed" ? "failed" : c.status === "missed" ? "did not run" : "needs a look";
     return [{

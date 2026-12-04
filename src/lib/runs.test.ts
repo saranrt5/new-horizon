@@ -63,6 +63,14 @@ group("run log", () => {
       ["Tailor resumes (Run now)", "done"],
     ]);
     expect(cards[4].detail).toBe("4 resumes ready, 4 stuck roles retried");
+    expect(cards[2].onlyRoleFailures).toBeUndefined();
+    expect(todayRuns([r("tailor", "15:02", failed)], now)[2].onlyRoleFailures).toBe(true);
+  });
+
+  it("leaves out Run now presses from the previous Pacific evening", () => {
+    // 02:00 UTC Dec 3 is 6 PM Pacific on Dec 2.
+    const late: RunRow = { job: "tailor", started_at: "2026-12-03T02:00:00Z", finished_at: null, ok: true, summary: {}, error: null };
+    expect(todayRuns([late], now).length).toBe(4);
   });
 
   it("adds Run now's follow-up collects to the one tailor line", () => {

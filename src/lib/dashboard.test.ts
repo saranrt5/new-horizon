@@ -43,10 +43,12 @@ describe("Today hot topics", () => {
     const items = runTopics([
       { at: t(10), job: "discover", label: "Find new roles", status: "warn", detail: "2 boards not reached" },
       { at: t(14), job: "rank", label: "Rank and queue", status: "failed", detail: "", error: "boom" },
-      { at: t(15), job: "tailor", label: "Tailor resumes", status: "warn", detail: "10 failed" },
+      { at: t(15), job: "tailor", label: "Tailor resumes", status: "warn", detail: "10 failed", onlyRoleFailures: true },
+      { at: t(17), job: "tailor", label: "Tailor resumes (Run now)", status: "warn", detail: "2 could not be saved" },
       { at: t(16), job: "rank", label: "Rank and queue (Run now)", status: "done", detail: "12 scored" },
     ]);
-    expect(items.map((x) => x.title)).toEqual(["Find new roles needs a look"]);
+    // Role failures show as stuck roles; a resume that could not be saved still needs a look.
+    expect(items.map((x) => x.title)).toEqual(["Find new roles needs a look", "Tailor resumes (Run now) needs a look"]);
   });
 
   it("names roles that used both tailoring tries, with Retry", () => {

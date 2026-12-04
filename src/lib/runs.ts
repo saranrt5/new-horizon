@@ -54,6 +54,8 @@ export interface RunCard {
   at: Date;
   /** Missing on cards that are not runs (the user's submit sitting). */
   job?: Job;
+  /** A tailor run whose only problem was roles failing the fact check (Needs you lists those roles instead). */
+  onlyRoleFailures?: boolean;
   label: string;
   status: RunStatus;
   detail: string;
@@ -71,7 +73,7 @@ const num = (v: unknown) => (typeof v === "number" ? v : 0);
 type S = Record<string, unknown>;
 
 /** One line of what a run did, from its summary. Also says whether part of it went wrong. */
-export function describe(job: Job, s: S | null): { detail: string; warn: boolean } {
+export function describe(job: Job, s: S | null): { detail: string; warn: boolean; onlyRoleFailures?: boolean } {
   if (!s) return { detail: "", warn: false };
   if (job === "discover") {
     const scoring = (s.scoring ?? {}) as S;
@@ -100,7 +102,8 @@ export function describe(job: Job, s: S | null): { detail: string; warn: boolean
   if (sub.status === "skipped" && sub.reason) parts.push(String(sub.reason));
   if (num(s.retried)) parts.push(`${num(s.retried)} stuck ${num(s.retried) === 1 ? "role" : "roles"} retried`);
   if (!parts.length) parts.push("Nothing to do");
-  return { detail: parts.join(", "), warn: bad > 0 || unsaved > 0 || sub.status === "skipped" };
+  const other = unsaved > 0 || sub.status === "skipped";
+  return { detail: parts.join(", "), warn: bad > 0 || other, ...(bad > 0 && !other ? { onlyRoleFailures: true } : {}) };
 }
 
 /** Crons stop at 60 seconds, so a run still unfinished after 5 minutes was cut off and never wrote its result. */
@@ -113,7 +116,7 @@ function cardFor(row: RunRow, now: Date, at: Date, label: string): RunCard {
   if (row.ok === null) return { ...base, status: "running", detail: "Running now" };
   if (!row.ok) return { ...base, status: "failed", detail: "The run stopped with an error", error: row.error ?? undefined };
   const d = describe(row.job, row.summary);
-  return { ...base, status: d.warn ? "warn" : "done", detail: d.detail };
+  return { ...base, status: d.warn ? "warn" : "done", detail: d.detail, ...(d.onlyRoleFailures ? { onlyRoleFailures: true } : {}) };
 }
 
 const NAME: Record<Job, string> = { discover: "Find new roles", rank: "Rank and queue", tailor: "Tailor resumes" };
@@ -142,7 +145,8 @@ export function todayRuns(rows: RunRow[], now: Date, loggingSince: Date | null =
     return cardFor(row, now, at, label);
   });
   const presses = rows
-    .filter((r) => !used.has(r) && Date.parse(r.started_at) >= day)
+    // Callers fetch from midnight UTC of the Pacific date, which includes the previous Pacific evening.
+    .filter((r) => !used.has(r) && pacificDay(new Date(r.started_at)) === day)
     .map((r) => cardFor(r, now, new Date(r.started_at), `${NAME[r.job]} (Run now)`));
   return [...slots, ...presses].sort((a, b) => a.at.getTime() - b.at.getTime());
 }
