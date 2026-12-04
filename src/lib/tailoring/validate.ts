@@ -155,13 +155,17 @@ export function supportRatio(text: string, support: string): number {
 /** Below this, a line says things its cited lines don't (rewording and the job's terms allowed above it). */
 export const MIN_SUPPORT = 0.6;
 
-/** Numbers, names and upgrade words in `text` must be present in `support`. */
-function checkClaims(path: string, text: string, support: string, errors: Issue[]) {
+/**
+ * Numbers and upgrade words in `text` must be present in `support`. Names (titles, employers,
+ * places, tools) may come from any master line, since the model often cites a neighbouring line
+ * (Saran, 2026-12-04: "Product Manager", "ASDA", "South Africa" failed only for that reason).
+ */
+function checkClaims(path: string, text: string, support: string, errors: Issue[], anywhere: string) {
   const supNums = new Set(numbersIn(support));
   for (const n of numbersIn(text)) {
     if (!supNums.has(n)) errors.push({ code: "number_not_in_source", path, message: `"${n}" does not appear in the cited lines` });
   }
-  const supLower = norm(support).toLowerCase();
+  const supLower = `${norm(support).toLowerCase()} \n ${anywhere}`;
   for (const name of new Set(namesIn(text))) {
     const n = name.toLowerCase();
     if (!supLower.includes(n) && !(n.endsWith("s") && supLower.includes(n.slice(0, -1)))) {
@@ -200,6 +204,8 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
   const warnings: Issue[] = [];
   const flags: Flag[] = [];
   let wordCount = 0;
+  const allText = bank.masters.map((m) => m.lines.join("\n")).join("\n");
+  const anywhere = norm(allText).toLowerCase();
 
   for (const { path, line } of resumeLines(o)) {
     wordCount += words(line.text);
@@ -214,7 +220,7 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
     const resolved = checkCites(bank, path, line.cites, errors);
     if (resolved.length !== line.cites.length) continue;
     const support = resolved.map((r) => r.text).join(" \n ");
-    checkClaims(path, line.text, support, errors);
+    checkClaims(path, line.text, support, errors, anywhere);
     const ratio = supportRatio(line.text, support);
     if (ratio < MIN_SUPPORT) {
       errors.push({
@@ -253,7 +259,7 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
   o.competencies.forEach((g, i) => {
     const support = g.cites.map((c) => resolveRef(bank, c.ref)?.text ?? "").join(" \n ");
     g.items.forEach((item, j) => {
-      if (!quoteIn(item, support)) {
+      if (!quoteIn(item, support) && !quoteIn(item, allText)) {
         errors.push({ code: "item_not_in_source", path: `competencies[${i}].items[${j}]`, message: `"${item}" is not in the cited lines` });
       }
     });
@@ -320,7 +326,7 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
       }
     });
     // The job post is support here: naming the employer and its products is the point of this answer.
-    checkClaims(path, s.text, [jdText, ...resolved.map((r) => r.text)].join(" \n "), errors);
+    checkClaims(path, s.text, [jdText, ...resolved.map((r) => r.text)].join(" \n "), errors, anywhere);
   });
 
   if (wordCount > 900) warnings.push({ code: "long", path: "", message: `${wordCount} words; 2 pages fit about 650-850` });

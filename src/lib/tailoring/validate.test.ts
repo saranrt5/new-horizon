@@ -165,6 +165,15 @@ describe("names and titles (resume-tailor claim check)", () => {
     const msgs = validateOutput(bank(), o, JD).errors.filter((e) => e.code === "name_not_in_source").map((e) => e.message);
     expect(msgs.join(" ")).toMatch(/Kubernetes.*Product Director|Product Director.*Kubernetes/);
   });
+
+  it("accepts a name the masters have on another line, but not a number", () => {
+    const o = goodOutput();
+    o.experience[1].subsections[0].bullets[0].text = "Automated purchase-order creation across SAP and CyberSource for $9M in annual savings";
+    o.experience[2].subsections[0].bullets[0].text += " across 40 markets";
+    const errs = validateOutput(bank(), o, JD).errors;
+    expect(errs.filter((e) => e.code === "name_not_in_source")).toEqual([]);
+    expect(errs.map((e) => e.message).join(" ")).toMatch(/"40"/);
+  });
 });
 
 
