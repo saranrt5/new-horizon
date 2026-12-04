@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { findChat, isQuiet, rankAlerts, sendTelegram, spendAlert, tailorAlerts } from "./telegram";
+import { todayRuns } from "./runs";
+import { findChat, isQuiet, rankAlerts, sendTelegram, silentFailureAlerts, spendAlert, tailorAlerts } from "./telegram";
 
 const at = (iso: string) => new Date(iso);
 
@@ -23,6 +24,23 @@ describe("telegram alerts", () => {
     expect(a.map((x) => x.event)).toEqual(["resumes_ready", "run_failed"]);
     expect(a[0].text).toBe("1 resume ready to review.");
     expect(a[1].text).toContain("Tailoring failed for 10 roles (9 errored, 1 failed the checks)");
+  });
+
+  it("flags runs that never fired or were cut off, once per slot", () => {
+    const at = (h: number) => `2026-12-03T${h}:02:00Z`;
+    const cards = todayRuns(
+      [
+        { job: "discover", started_at: at(10), finished_at: null, ok: null, summary: null, error: null },
+        { job: "tailor", started_at: at(15), finished_at: null, ok: false, summary: null, error: "boom" },
+      ],
+      new Date("2026-12-03T18:30:00Z"),
+      new Date("2026-12-01T00:00:00Z"),
+    );
+    const alerts = silentFailureAlerts(cards);
+    expect(alerts.map((a) => a.key)).toEqual(["silent:2026-12-03T10", "silent:2026-12-03T14"]);
+    expect(alerts[0].text).toBe('The 2 AM "Find new roles" run was cut off before it finished. Use Run now on Today, or it retries tomorrow.');
+    expect(alerts[1].text).toContain('"Rank and queue" run never started');
+    expect(silentFailureAlerts(todayRuns([], new Date("2026-12-03T18:30:00Z")))).toEqual([]);
   });
 
   it("sends only the highest spend level crossed, keyed by month", () => {

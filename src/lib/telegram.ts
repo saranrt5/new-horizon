@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { RankReport } from "./discovery/pipeline";
 import type { CollectSummary } from "./tailoring/pipeline";
+import type { RunCard } from "./runs";
 
 export const ALERT_EVENTS = ["queue_ready", "resumes_ready", "code_needed", "submission", "tracking", "run_failed", "spend"] as const;
 export type AlertEvent = (typeof ALERT_EVENTS)[number];
@@ -66,6 +67,20 @@ export function spendAlert(spendUsd: number, capUsd: number, now: Date): Alert |
 
 export function overdueAlerts(overdue: { application_id: string; company: string; title: string }[]): Alert[] {
   return overdue.map((o) => ({ event: "submission", key: `overdue:${o.application_id}`, text: `No receipt 48 hours after submitting: ${o.company}, ${o.title}.`, path: "/report#receipts" }));
+}
+
+/**
+ * Scheduled runs that never fired, or were cut off by the 60-second limit before they could report.
+ * A run that threw already alerted through cronFailed; these two fail silently, which is what breaks unattended days.
+ */
+export function silentFailureAlerts(cards: RunCard[]): Alert[] {
+  return cards
+    .filter((c) => c.status === "missed" || (c.status === "failed" && c.detail === "The run was cut off"))
+    .map((c) => {
+      const pt = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric" }).format(c.at);
+      const what = c.status === "missed" ? "never started" : "was cut off before it finished";
+      return { event: "run_failed", key: `silent:${c.at.toISOString().slice(0, 13)}`, text: `The ${pt} "${c.label}" run ${what}. Use Run now on Today, or it retries tomorrow.`, path: "/" };
+    });
 }
 
 export function cronFailed(name: string, e: unknown, now: Date): Alert {
