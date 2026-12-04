@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useContext, useEffect, useState, useTransition } from "react";
-import type { ActionResult } from "./actions";
+import { tailorNowAction, type ActionResult } from "./actions";
 
 type Toast = ActionResult & { id: number };
 const EVENT = "nh-toast";
@@ -13,7 +13,15 @@ const Pending = createContext(false);
  * The toast is raised here, before React swaps in the refreshed page, so it survives the form unmounting (Review moves to the next role).
  * It submits through onSubmit, not the action prop, so React doesn't reset the inputs: a failed Settings save keeps your edits.
  */
-export function ActionForm({ action, children, className }: { action: (fd: FormData) => Promise<ActionResult>; children: React.ReactNode; className?: string }) {
+export function ActionForm({
+  action,
+  children,
+  className,
+}: {
+  action: (fd: FormData) => Promise<ActionResult>;
+  children: React.ReactNode;
+  className?: string;
+}) {
   const [pending, start] = useTransition();
   return (
     <form
@@ -27,7 +35,10 @@ export function ActionForm({ action, children, className }: { action: (fd: FormD
             toast(await action(fd));
           } catch {
             // Network drop or the function's 60-second limit: the action never answered.
-            toast({ ok: false, message: "No answer from the server. It may have hit the 60-second limit: check Runs before pressing again." });
+            toast({
+              ok: false,
+              message: "No answer from the server. It may have hit the 60-second limit: check Runs before pressing again.",
+            });
           }
         });
       }}
@@ -38,13 +49,83 @@ export function ActionForm({ action, children, className }: { action: (fd: FormD
 }
 
 /** The submit button of an ActionForm: disabled with a spinner and a busy label while the action runs, so it can't fire twice. */
-export function PendingButton({ label, busy = "Running…", className = "button", ...rest }: { label: string; busy?: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+export function PendingButton({
+  label,
+  busy = "Running…",
+  className = "button",
+  ...rest
+}: {
+  label: string;
+  busy?: string;
+} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   const pending = useContext(Pending);
   return (
     <button {...rest} type="submit" className={className} disabled={pending} aria-busy={pending}>
       {pending ? <i className="spinner" aria-hidden="true" /> : null}
       {pending ? busy : label}
     </button>
+  );
+}
+
+const POLL_MS = 30_000;
+const MAX_POLLS = 60; // 30 minutes; after that the scheduled runs collect the rest.
+
+/**
+ * One press tailors end to end: sends what needs a resume, then checks every 30 seconds while this page stays open
+ * and collects the batch when it's done. All of it stays one line in Run history; one toast at the end.
+ */
+export function TailorNowButton({ label, className = "button", children }: { label: string; className?: string; children?: React.ReactNode }) {
+  const [wait, setWait] = useState<{
+    id: string;
+    pending: number;
+    polls: number;
+  } | null>(null);
+  useEffect(() => {
+    if (!wait) return;
+    const t = setTimeout(async () => {
+      const fd = new FormData();
+      fd.set("runId", wait.id);
+      const r = await tailorNowAction(fd).catch(() => null);
+      if (r?.ok && r.tailorRun && wait.polls < MAX_POLLS) return setWait({ ...r.tailorRun, polls: wait.polls + 1 });
+      setWait(null);
+      toast(
+        !r
+          ? {
+              ok: false,
+              message: "Lost touch with the server while waiting. The next scheduled run collects the resumes.",
+            }
+          : r.ok && r.tailorRun
+            ? {
+                ok: true,
+                message: `${r.message}. Stopped waiting after 30 minutes; the next scheduled run collects the rest.`,
+              }
+            : r,
+      );
+    }, POLL_MS);
+    return () => clearTimeout(t);
+  }, [wait]);
+  return (
+    <ActionForm
+      action={async () => {
+        const r = await tailorNowAction();
+        if (!r.ok || !r.tailorRun) return r;
+        setWait({ ...r.tailorRun, polls: 0 });
+        return {
+          ...r,
+          message: `${r.message}. Keep this page open: it collects the resumes when they're done.`,
+        };
+      }}
+    >
+      {wait ? (
+        <button type="button" className={className} disabled aria-busy="true">
+          <i className="spinner" aria-hidden="true" />
+          Tailoring {wait.pending === 1 ? "1 batch" : `${wait.pending} batches`}…
+        </button>
+      ) : (
+        <PendingButton label={label} busy="Tailoring…" className={className} />
+      )}
+      {children}
+    </ActionForm>
   );
 }
 

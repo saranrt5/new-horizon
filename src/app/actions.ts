@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { reviewStore } from "@/lib/review/server";
-import { describe, logRun } from "@/lib/runs";
+import { describe, extendTailorRun, logRun } from "@/lib/runs";
 import { LIMITS } from "@/lib/settings";
 import { AI_PROVIDERS, type AiProvider } from "@/lib/gemini";
 import { ALERT_EVENTS, linkAndTest } from "@/lib/telegram";
@@ -18,7 +18,7 @@ function store() {
   return s;
 }
 /** What a button press tells the user, shown as a toast by ActionForm. */
-export type ActionResult = { ok: boolean; message: string };
+export type ActionResult = { ok: boolean; message: string; tailorRun?: { id: string; pending: number } };
 // Errors come back as a result, not a throw: Next hides thrown messages in production and shows its error page instead.
 async function attempt(fn: () => Promise<string>): Promise<ActionResult> {
   try {
@@ -92,7 +92,7 @@ export async function handAllToMuseAction(): Promise<ActionResult> {
 /** Runs > Run now: the same job the cron runs, now. Rank also starts tailoring, as the 6 AM run does. */
 export async function runNowAction(fd: FormData): Promise<ActionResult> {
   const job = fd.get("job");
-  if (job === "tailor") return retryTailoringAction();
+  if (job === "tailor") return tailorNowAction();
   return attempt(async () => {
     const db = getSupabase();
     const deps = productionDeps();
@@ -115,17 +115,30 @@ export async function runNowAction(fd: FormData): Promise<ActionResult> {
   });
 }
 
-/** The Retry now button on Today: the tailoring run, now instead of at the next slot. Roles keep their 2-try limit. */
-export async function retryTailoringAction(): Promise<ActionResult> {
-  return attempt(async () => {
+/**
+ * Tailor now (Runs and Today's Retry now): collects finished resumes and sends roles that still need one, as one run_log line.
+ * The button then calls this again with that line's runId until the batches it waits on are collected; those checks
+ * add to the same line instead of logging new ones. Roles keep their 2-try limit; the pipeline itself is unchanged.
+ */
+export async function tailorNowAction(fd?: FormData): Promise<ActionResult> {
+  let tailorRun: { id: string; pending: number } | undefined;
+  const res = await attempt(async () => {
     const deps = tailoringDeps();
     const db = getSupabase();
     if (!deps || !db) throw new Error("Database is not configured");
-    const r = await logRun(db, "tailor", async () => ({ collected: await runTailorCollect(deps), submitted: await runTailorSubmit(deps) }));
+    const runId = fd?.get("runId");
+    let id = typeof runId === "string" ? runId : "";
+    const summary: Record<string, unknown> = id
+      ? await extendTailorRun(db, id, async () => ({ ...(await runTailorCollect(deps)) }))
+      : await logRun(db, "tailor", async () => ({ collected: await runTailorCollect(deps), submitted: await runTailorSubmit(deps) }), (x) => (id = x));
     revalidatePath("/");
     revalidatePath("/runs");
-    return `Tailor resumes: ${describe("tailor", r as unknown as Record<string, unknown>).detail}`;
+    // Wait on every batch still out: the one this press sent, plus older ones not finished yet.
+    const pending = Number((summary.collected as { pending?: number } | undefined)?.pending ?? 0) + (!runId && (summary.submitted as { status?: string })?.status === "submitted" ? 1 : 0);
+    if (id && pending > 0) tailorRun = { id, pending };
+    return `Tailor resumes: ${describe("tailor", summary).detail}`;
   });
+  return res.ok && tailorRun ? { ...res, tailorRun } : res;
 }
 
 const saved = (what: string) => `${what} saved. Used from the next run.`;
