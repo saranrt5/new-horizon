@@ -248,8 +248,11 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
     const support = resolved.map((r) => r.text).join(" \n ");
     const borrowed = checkClaims(path, line.text, support, errors, pool);
     // Competency lines are "group: items": items are checked verbatim below, and the group name may come from another master line.
-    const ratio = supportRatio(line.text, path.startsWith("competencies") ? `${support}\n${solidText}\n${soleText}` : support);
-    if (ratio < MIN_SUPPORT) {
+    const isGroup = path.startsWith("competencies");
+    const ratio = supportRatio(line.text, isGroup ? `${support}\n${solidText}` : support);
+    if (isGroup && ratio < MIN_SUPPORT && supportRatio(line.text, `${support}\n${solidText}\n${soleText}`) >= MIN_SUPPORT) {
+      borrowed.push("its group name"); // backed only once master 1 is counted
+    } else if (ratio < MIN_SUPPORT) {
       errors.push({
         code: "claim_not_supported",
         path,

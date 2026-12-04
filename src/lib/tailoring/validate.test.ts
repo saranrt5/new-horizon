@@ -199,6 +199,16 @@ describe("names and titles (resume-tailor claim check)", () => {
     expect(validateOutput(bank(), o, JD).errors.filter((e) => e.code === "claim_not_supported")).toEqual([]);
   });
 
+  it("flags a competency group named only from master 1", () => {
+    const o = goodOutput();
+    o.competencies[1].group = "Digital Wallet Integrations";
+    o.competencies[1].cites = [{ ref: "M2:11", quote: "Integration (Worldpay, CyberSource) | Settlement" }];
+    o.competencies[1].items = ["Settlement"];
+    const rep = validateOutput(bank(), o, JD);
+    expect(rep.errors.filter((e) => e.code === "claim_not_supported")).toEqual([]);
+    expect(rep.flags.map((f) => f.path)).toContain("competencies[1]");
+  });
+
   it("never takes a name from a master's do-not-name note", () => {
     const o = goodOutput();
     o.experience[0].subsections[0].bullets.push({
