@@ -134,7 +134,7 @@ export default async function Today() {
                       </Link>
                       {t.retry ? (
                         <form action={retryTailoringAction}>
-                          <PendingButton label="Retry now" busy="Retrying…" />
+                          <PendingButton label="Retry now" busy="Retrying…" className="button danger" />
                         </form>
                       ) : null}
                     </div>
