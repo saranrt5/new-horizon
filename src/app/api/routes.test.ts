@@ -21,6 +21,7 @@ const crons = {
   discover: (await import("./cron/discover/route")).GET,
   rank: (await import("./cron/rank/route")).GET,
   tailor: (await import("./cron/tailor/route")).GET,
+  collect: (await import("./cron/collect/route")).GET,
 };
 const apply = await import("./apply/route");
 const code = await import("./apply/code/route");
