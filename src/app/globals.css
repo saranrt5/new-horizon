@@ -969,10 +969,12 @@ table.data tr.current td.key {
   padding: 24px 16px 16px;
   display: flex;
   gap: 8px;
+  /* Cards keep a readable width; a busy day scrolls sideways instead of squeezing labels together. */
+  overflow-x: auto;
 }
 .run {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 1 0 148px;
+  min-width: 148px;
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 8px 10px;
@@ -982,9 +984,9 @@ table.data tr.current td.key {
 }
 .run p {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
   font-size: 12px;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
@@ -1027,6 +1029,15 @@ table.data tr.current td.key {
   .runs {
     flex-direction: column;
     padding-top: 16px;
+  }
+  .run {
+    flex: none;
+    min-width: 0;
+  }
+  .run p {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
   }
   .now-mark {
     flex-basis: 2px;
@@ -1826,5 +1837,27 @@ a[aria-disabled="true"] {
 }
 .busy-banner a {
   margin-left: auto;
+  color: var(--teal);
+}
+
+/* Today's Happening now widget: what is running at this moment. */
+.happening {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.happening li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.happening .spinner {
+  flex: none;
+  margin: 0;
   color: var(--teal);
 }

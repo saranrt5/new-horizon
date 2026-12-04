@@ -60,6 +60,9 @@ export interface RunCard {
   status: RunStatus;
   detail: string;
   error?: string;
+  /** Set when several Run now presses in a row are shown as one card: how many, and when the last one started. */
+  presses?: number;
+  until?: Date;
 }
 
 const HOUR = 3_600_000;
@@ -149,6 +152,25 @@ export function todayRuns(rows: RunRow[], now: Date, loggingSince: Date | null =
     .filter((r) => !used.has(r) && pacificDay(new Date(r.started_at)) === day)
     .map((r) => cardFor(r, now, new Date(r.started_at), `${NAME[r.job]} (Run now)`));
   return [...slots, ...presses].sort((a, b) => a.at.getTime() - b.at.getTime());
+}
+
+/** For the timeline: back-to-back Run now presses of one job become one card that shows the latest result. */
+export function collapsePresses(cards: RunCard[]): RunCard[] {
+  const out: RunCard[] = [];
+  for (const c of cards) {
+    const prev = out[out.length - 1];
+    if (prev && c.label === prev.label && c.label.endsWith("(Run now)")) {
+      out[out.length - 1] = { ...c, at: prev.at, until: c.at, presses: (prev.presses ?? 1) + 1 };
+    } else out.push(c);
+  }
+  return out;
+}
+
+/** Resumes sent for tailoring and not collected yet. Null when there are none. */
+export async function pendingTailoring(db: SupabaseClient): Promise<{ count: number; since: Date } | null> {
+  const { data, error } = await db.from("tailoring_jobs").select("created_at").eq("status", "pending").order("created_at");
+  if (error || !data?.length) return null;
+  return { count: data.length, since: new Date(data[0].created_at) };
 }
 
 /** Adds a later collect to a tailor run's summary, so Run now's follow-up checks stay on its one run_log line. */

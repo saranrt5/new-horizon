@@ -2,8 +2,10 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { reviewStore } from "@/lib/review/server";
 import { monthSpendUsd } from "@/lib/spend";
+import { pendingTailoring } from "@/lib/runs";
 import { getSupabase } from "@/lib/supabase";
 import { Nav } from "./nav";
+import { NotOnToday } from "./not-on-today";
 import { RefreshEvery } from "./refresh-every";
 import { Toaster } from "./action-form";
 import "./globals.css";
@@ -41,17 +43,9 @@ async function spend(): Promise<{ used: number; cap: number } | null> {
   }
 }
 
-/** Resumes sent for tailoring and not collected yet, for a banner on every page. A failed read hides it. */
-async function tailoring(): Promise<{ count: number; since: Date } | null> {
-  const db = getSupabase();
-  if (!db) return null;
-  const { data, error } = await db.from("tailoring_jobs").select("created_at").eq("status", "pending").order("created_at");
-  if (error || !data?.length) return null;
-  return { count: data.length, since: new Date(data[0].created_at) };
-}
-
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [navCounts, ai, busy] = await Promise.all([counts(), spend(), tailoring().catch(() => null)]);
+  const db = getSupabase();
+  const [navCounts, ai, busy] = await Promise.all([counts(), spend(), db ? pendingTailoring(db).catch(() => null) : null]);
   return (
     <html lang="en">
       <head>
@@ -90,15 +84,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </aside>
           <main className="content">
             {busy ? (
-              <p className="busy-banner" role="status">
-                <i className="spinner" aria-hidden="true" />
-                Tailoring {busy.count === 1 ? "1 resume" : `${busy.count} resumes`} · sent{" "}
-                {busy.since.toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" })} · collected by the
-                next tailoring run
-                <Link href="/runs">View</Link>
-                {/* shortcut: only refreshes while the banner shows; a batch a cron sends appears on the next full load. */}
-                <RefreshEvery ms={60_000} />
-              </p>
+              <NotOnToday>
+                <p className="busy-banner" role="status">
+                  <i className="spinner" aria-hidden="true" />
+                  Tailoring {busy.count === 1 ? "1 resume" : `${busy.count} resumes`} · sent{" "}
+                  {busy.since.toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" })} · collected by the
+                  next tailoring run
+                  <Link href="/runs">View</Link>
+                  {/* shortcut: only refreshes while the banner shows; a batch a cron sends appears on the next full load. */}
+                  <RefreshEvery ms={60_000} />
+                </p>
+              </NotOnToday>
             ) : null}
             {children}
           </main>

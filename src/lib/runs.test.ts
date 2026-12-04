@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from "vitest";
-import { addCollect, describe, todayRuns, type RunRow } from "./runs";
+import { addCollect, collapsePresses, describe, todayRuns, type RunRow } from "./runs";
 
 const now = new Date("2026-12-03T21:40:00Z"); // 1:40 PM Pacific
 const row = (job: RunRow["job"], hour: number, ok: boolean | null, summary: RunRow["summary"] = null, error: string | null = null): RunRow => ({
@@ -79,5 +79,19 @@ group("run log", () => {
     expect(merged.submitted).toEqual(first.submitted);
     expect(describe("tailor", first).detail).toBe("1 resumes ready, 1 batch still tailoring, 9 sent to tailor");
     expect(describe("tailor", merged)).toEqual({ detail: "9 resumes ready, 1 failed, 1 could not be saved, 9 sent to tailor", warn: true });
+  });
+
+  it("shows back-to-back Run now presses as one card with the latest result", () => {
+    const at = (h: number) => new Date(`2026-12-03T${h}:00:00Z`);
+    const press = (h: number, detail: string) => ({ at: at(h), job: "tailor" as const, label: "Tailor resumes (Run now)", status: "done" as const, detail });
+    const slot = { at: at(18), job: "tailor" as const, label: "Tailor the rest", status: "done" as const, detail: "x" };
+    const out = collapsePresses([press(16, "a"), press(17, "b"), slot, press(19, "c")]);
+    expect(out.map((c) => [c.label, c.detail, c.presses])).toEqual([
+      ["Tailor resumes (Run now)", "b", 2],
+      ["Tailor the rest", "x", undefined],
+      ["Tailor resumes (Run now)", "c", undefined],
+    ]);
+    expect(out[0].at).toEqual(at(16));
+    expect(out[0].until).toEqual(at(17));
   });
 });
