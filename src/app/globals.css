@@ -1844,6 +1844,9 @@ a[aria-disabled="true"] {
   align-items: center;
   gap: 8px;
 }
+.happening li > form {
+  margin-left: auto;
+}
 .happening .spinner {
   flex: none;
   margin: 0;

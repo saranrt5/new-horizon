@@ -519,6 +519,7 @@ export default async function Today() {
                       · sent {time(busy.since)} · collected by the next
                       tailoring run
                     </span>
+                    <TailorNowButton label="Collect now" />
                   </li>
                 ) : null}
                 {running.map((c) => (
