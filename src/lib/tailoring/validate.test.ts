@@ -174,6 +174,16 @@ describe("names and titles (resume-tailor claim check)", () => {
     expect(errs.filter((e) => e.code === "name_not_in_source")).toEqual([]);
     expect(errs.map((e) => e.message).join(" ")).toMatch(/"40"/);
   });
+
+  it("never takes a name from a master's do-not-name note", () => {
+    const o = goodOutput();
+    o.experience[0].subsections[0].bullets.push({
+      text: "Worked on LLM / GenAI applications at work using RAG",
+      cites: [{ ref: "M3:3.3", quote: "Worked on LLM / GenAI applications at work" }],
+    });
+    const msgs = validateOutput(bank(), o, JD).errors.map((e) => e.message).join(" ");
+    expect(msgs).toMatch(/"RAG"/);
+  });
 });
 
 

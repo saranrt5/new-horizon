@@ -13,7 +13,7 @@
  *  - every role in master 2 appears, with title, employer and dates as written.
  */
 import { resumeLines, type Assessment, type Cite, type TailoredOutput } from "./schema";
-import { norm, parseRef, quoteIn, refInRole, resolveRef, roleSections, type Master, type SourceBank } from "./sources";
+import { norm, parseRef, stripNotes, quoteIn, refInRole, resolveRef, roleSections, type Master, type SourceBank } from "./sources";
 
 export interface Issue {
   code: string;
@@ -204,7 +204,8 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
   const warnings: Issue[] = [];
   const flags: Flag[] = [];
   let wordCount = 0;
-  const allText = bank.masters.map((m) => m.lines.join("\n")).join("\n");
+  // Notes like "(Q13; do not name chatbot, agent or RAG)" are stripped so they never vouch for a name.
+  const allText = bank.masters.map((m) => m.lines.map(stripNotes).join("\n")).join("\n");
   const anywhere = norm(allText).toLowerCase();
 
   for (const { path, line } of resumeLines(o)) {
