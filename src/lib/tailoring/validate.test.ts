@@ -175,3 +175,14 @@ describe("parseJsonReply", () => {
     expect(() => parseJsonReply("not json")).toThrow();
   });
 });
+
+describe("isTailoredOutput", () => {
+  it("rejects a reply missing a nested field", async () => {
+    const { isTailoredOutput } = await import("./schema");
+    const good = goodOutput();
+    expect(isTailoredOutput(good)).toBe(true);
+    const bad = structuredClone(good) as unknown as { experience: Record<string, unknown>[] };
+    delete bad.experience[0].scope;
+    expect(isTailoredOutput(bad)).toBe(false);
+  });
+});
