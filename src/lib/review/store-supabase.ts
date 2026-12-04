@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Geography } from "../domain";
 import type { Breakdown } from "../discovery/scorer";
 import type { Flag } from "../tailoring/validate";
+import type { Assessment } from "../tailoring/schema";
 import { formAnswers, payText, type BankRow, type Item, type ReviewStore } from "./store";
 
 function check<T>(res: { data: T; error: { message: string } | null }, what: string): T {
@@ -115,7 +116,7 @@ export class SupabaseReviewStore implements ReviewStore {
     const [resumes, scores, bank] = await Promise.all([
       this.db
         .from("tailored_resumes")
-        .select("id, role_id, version, status, file_name, pdf_sha256, pdf_path, docx_path, gaps, review_flags, why_company")
+        .select("id, role_id, version, status, file_name, pdf_sha256, pdf_path, docx_path, gaps, review_flags, why_company, assessment:output_json->assessment, questions:output_json->questions")
         .in("role_id", ids)
         .order("version", { ascending: false }),
       this.db.from("scores").select("role_id, stage, score, breakdown, top_misses").in("role_id", ids).order("created_at", { ascending: false }),
@@ -132,6 +133,8 @@ export class SupabaseReviewStore implements ReviewStore {
       gaps: string[];
       review_flags: Flag[];
       why_company: string | null;
+      assessment: Assessment | null;
+      questions: string[] | null;
     }[];
     const scoreRows = check(scores, "read scores") as { role_id: string; stage: string; score: number; breakdown: Breakdown | null; top_misses: string[] | null }[];
     const bankRows = check(bank, "read answer bank") as BankRow[];
@@ -178,6 +181,8 @@ export class SupabaseReviewStore implements ReviewStore {
               gaps: res.gaps ?? [],
               flags: res.review_flags ?? [],
               whyCompany: res.why_company ?? "",
+              assessment: res.assessment,
+              questions: res.questions ?? [],
             }
           : null,
         answers,

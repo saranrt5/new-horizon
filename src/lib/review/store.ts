@@ -1,6 +1,7 @@
 import type { Geography } from "../domain";
 import type { Breakdown } from "../discovery/scorer";
 import type { Flag } from "../tailoring/validate";
+import type { Assessment } from "../tailoring/schema";
 
 export type Region = "us" | "canada" | "india" | "singapore" | "uae";
 
@@ -57,6 +58,10 @@ export interface ResumeView {
   /** Master-1-only facts the user must confirm before approving. */
   flags: Flag[];
   whyCompany: string;
+  /** Before/after scorecard from the tailoring run (none on older resumes). */
+  assessment?: Assessment | null;
+  /** Follow-up questions, each tied to a remaining gap. */
+  questions?: string[];
 }
 
 /** One role as the review and apply screens (and the autofill extension) see it. */

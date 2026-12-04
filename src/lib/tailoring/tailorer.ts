@@ -32,8 +32,8 @@ export interface Tailorer {
   collect(batchId: string): Promise<TailorCollect>;
 }
 
-/** Output ceiling per request (thinking + the JSON reply). The cap check budgets for all of it. */
-export const MAX_OUTPUT_TOKENS = 16000;
+/** Output ceiling per request (thinking + the JSON reply + scorecard). 16000 cut one reply off on 12-04. The cap check budgets for all of it. */
+export const MAX_OUTPUT_TOKENS = 32000;
 
 /**
  * Worst-case cost of one tailoring request, for the cap check: the cached

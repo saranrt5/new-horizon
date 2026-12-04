@@ -26,13 +26,13 @@ describe("model routing and cost", () => {
     expect(modelFor(null)).toBe("claude-haiku-5-5");
   });
 
-  it("budgets the worst case: a few cents to ~15 cents per US resume, much less elsewhere", () => {
+  it("budgets the worst case: a few cents to ~20 cents per US resume, much less elsewhere", () => {
     const b = bank();
     const us = estimateTailorCost({ roleId: "a", company: "", title: "", jdText: JD, model: "claude-sonnet-5-5" }, b);
     const india = estimateTailorCost({ roleId: "a", company: "", title: "", jdText: JD, model: "claude-haiku-5-5" }, b);
     expect(us).toBeGreaterThan(0);
-    expect(us).toBeGreaterThan(0.08); // full 16K output ceiling at batch price
-    expect(us).toBeLessThan(0.15);
+    expect(us).toBeGreaterThan(0.08); // full 32K output ceiling at batch price
+    expect(us).toBeLessThan(0.2);
     expect(india).toBeLessThan(us / 5);
   });
 });
@@ -130,7 +130,7 @@ describe("daily tailoring run", () => {
 
   it("counts a batch that is sent but not collected against the cap", async () => {
     const { store, deps } = setup([role("us1", "usa", 1)]);
-    store.spend = 89.9;
+    store.spend = 89.8;
     expect(await runTailorSubmit(deps)).toMatchObject({ status: "submitted", roles: 1 });
     store.roles.push(role("us2", "usa", 2));
     expect(await runTailorSubmit(deps)).toMatchObject({ status: "skipped", heldForBudget: 1 });
