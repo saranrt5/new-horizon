@@ -4,6 +4,7 @@ import { reviewStore } from "@/lib/review/server";
 import { monthSpendUsd } from "@/lib/spend";
 import { getSupabase } from "@/lib/supabase";
 import { Nav } from "./nav";
+import { RefreshEvery } from "./refresh-every";
 import { Toaster } from "./action-form";
 import "./globals.css";
 
@@ -95,6 +96,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 {busy.since.toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" })} · collected by the
                 next tailoring run
                 <Link href="/runs">View</Link>
+                {/* shortcut: only refreshes while the banner shows; a batch a cron sends appears on the next full load. */}
+                <RefreshEvery ms={60_000} />
               </p>
             ) : null}
             {children}
