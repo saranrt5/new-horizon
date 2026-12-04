@@ -11,7 +11,7 @@ const LINKS = [
 ];
 
 /** Side menu on wide screens, bottom tab bar on phones (CSS decides). */
-export function Nav() {
+export function Nav({ counts }: { counts: Record<string, number> }) {
   const path = usePathname();
   return (
     <nav className="nav" aria-label="Main">
@@ -19,6 +19,7 @@ export function Nav() {
         <Link key={l.href} href={l.href} aria-current={path === l.href ? "page" : undefined}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">{l.icon}</svg>
           {l.label}
+          {counts[l.href] ? <b className="count">{counts[l.href]}</b> : null}
         </Link>
       ))}
     </nav>

@@ -902,3 +902,177 @@ table.data tr.current td.key {
     bottom: calc(56px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* Nav counts: roles to review, applications to submit. */
+.nav .count {
+  margin-left: auto;
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 760px) {
+  .nav a {
+    position: relative;
+  }
+  .nav .count {
+    position: absolute;
+    top: 6px;
+    left: calc(50% + 6px);
+    margin: 0;
+    padding: 0 5px;
+    border-radius: 8px;
+    font-size: 10px;
+    line-height: 15px;
+    background: var(--teal);
+    color: var(--on-teal);
+  }
+}
+
+.button.danger {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 40%, var(--border));
+}
+
+/* Label / value rows, numbers right-aligned. */
+.kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 12px 0 0;
+  font-size: 12px;
+}
+.kv dt {
+  color: var(--ink-2);
+}
+.kv dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Today's timeline: one card per scheduled run, a teal marker where now is. */
+.runs {
+  list-style: none;
+  margin: 0;
+  padding: 24px 16px 16px;
+  display: flex;
+  gap: 8px;
+}
+.run {
+  flex: 1 1 0;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.run p {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.run b {
+  font-weight: 600;
+}
+.run small {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-2);
+}
+.run small.err {
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+.run.failed,
+.run.missed {
+  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
+  background: var(--red-tint);
+}
+.now-mark {
+  flex: 0 0 2px;
+  border-radius: 2px;
+  background: var(--teal);
+  position: relative;
+}
+.now-mark span {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--teal);
+}
+@media (max-width: 900px) {
+  .runs {
+    flex-direction: column;
+    padding-top: 16px;
+  }
+  .now-mark {
+    flex-basis: 2px;
+    margin-top: 14px;
+  }
+  .now-mark span {
+    top: -16px;
+    left: 0;
+    transform: none;
+    background: var(--surface);
+    padding-right: 6px;
+  }
+}
+
+/* This week as stage tiles joined by chevrons. */
+.stages {
+  display: flex;
+  align-items: stretch;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px;
+  gap: 4px;
+}
+.stage {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 6px 8px;
+}
+.stage small {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.stage strong {
+  display: block;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+  font-variant-numeric: tabular-nums;
+}
+.stage.zero strong {
+  color: var(--ink-3);
+}
+.chev {
+  align-self: center;
+  color: var(--ink-3);
+  font-size: 16px;
+}
+@media (max-width: 760px) {
+  .stages {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .chev {
+    display: none;
+  }
+}

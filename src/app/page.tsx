@@ -1,85 +1,101 @@
 import Link from "next/link";
-import { hotTopics } from "@/lib/dashboard";
+import { Fragment } from "react";
+import { hotTopics, runTopics } from "@/lib/dashboard";
 import { reviewStore } from "@/lib/review/server";
+import { pacificDay, todayRuns, type RunCard, type RunRow, type RunStatus } from "@/lib/runs";
 import { monthSpendUsd } from "@/lib/spend";
 import { getSupabase } from "@/lib/supabase";
 import { trackingReport } from "@/lib/tracking/supabase";
+import { retryTailoringAction } from "./actions";
+import { GEO } from "./role-card";
 import { TopBar } from "./top-bar";
 
 export const dynamic = "force-dynamic";
+// Retry now runs the tailoring job inside this page's function.
+export const maxDuration = 60;
 
 const TZ = "America/Los_Angeles";
 const COLS = ["roles_found", "queued", "approved", "submitted", "confirmed", "interviews"] as const;
 const LABELS = ["Found", "Queued", "Approved", "Submitted", "Confirmed", "Interviews"];
-// The daily crons in vercel.json, in UTC hours.
-const RUNS = [
-  [10, "Find new roles"],
-  [14, "Rank and build queue"],
-  [15, "Tailor resumes"],
-  [18, "Tailor the rest"],
-] as const;
+const CHIP: Record<RunStatus, [string, string]> = {
+  done: ["Done", "tone-good"],
+  warn: ["Issues", "tone-attention"],
+  failed: ["Failed", "tone-urgent"],
+  running: ["Running", "tone-ready"],
+  upcoming: ["Later", "tone-neutral"],
+  missed: ["Missed", "tone-urgent"],
+  unrecorded: ["No record", "tone-neutral"],
+};
 
 type Week = Record<string, string | number>;
 const n = (w: Week | undefined, k: string) => Number(w?.[k] ?? 0);
 const utcDay = (d: Date, offsetDays = 0) =>
   new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + offsetDays)).toISOString().slice(0, 10);
-const shortDay = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-US", {
-    timeZone: "UTC",
-    month: "short",
-    day: "numeric",
-  });
+const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+const time = (d: Date) => d.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
 
 export default async function Today() {
   const store = reviewStore();
   const db = getSupabase();
   const now = new Date();
-  const [queue, ready, report, spend, cap] = await Promise.all([
+  const dayStart = new Date(pacificDay(now)).toISOString();
+  const [queue, ready, report, spend, settings, runRows, gemini, firstRun] = await Promise.all([
     store ? store.queue() : [],
     store ? store.readyToApply() : [],
-    db ? trackingReport(db, 5) : null,
+    db ? trackingReport(db, 4) : null,
     db ? monthSpendUsd(db, now) : null,
     db
+      ? db.from("app_settings").select("*").single().then((r) => (r.data ?? {}) as Record<string, unknown>)
+      : ({} as Record<string, unknown>),
+    // run_log arrives with this release's migration; until it runs, the timeline shows the schedule only.
+    db ? db.from("run_log").select("job, started_at, finished_at, ok, summary, error").gte("started_at", dayStart).then((r) => (r.data ?? []) as RunRow[]) : [],
+    db
       ? db
-          .from("app_settings")
-          .select("monthly_spend_cap_usd")
-          .single()
-          .then((r) => Number(r.data?.monthly_spend_cap_usd ?? 90))
-      : 90,
+          .from("ai_usage")
+          .select("cost_usd")
+          .like("model", "gemini-%")
+          .gte("created_at", new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString())
+          .then((r) => (r.data ?? []).reduce((t, x) => t + Number(x.cost_usd ?? 0), 0))
+      : 0,
+    db
+      ? db.from("run_log").select("started_at").order("started_at").limit(1).then((r) => (r.data?.[0] ? new Date(r.data[0].started_at) : null))
+      : null,
   ]);
-  const topics = hotTopics(queue, ready, report?.overdue ?? [], spend, cap);
-  // Fact checks happen inside review, so they are not counted twice.
-  const waiting = topics.reduce((sum, t) => sum + (t.key === "facts" ? 0 : t.count), 0);
-  const withMuse = ready.filter((i) => i.handedToMuse).length;
+  const cap = Number(settings.monthly_spend_cap_usd ?? 90);
+  const cards = todayRuns(runRows, now, firstRun);
+  const topics = [...runTopics(cards), ...hotTopics(queue, ready, report?.overdue ?? [], spend, cap)];
+  const mine = ready.filter((i) => !i.handedToMuse).length;
+  const next = cards.find((c) => c.status === "upcoming");
 
-  // weekly_funnel has no row for a week without activity, so match rows to Mondays (UTC) instead of trusting position.
   const monday = utcDay(now, -((now.getUTCDay() + 6) % 7));
-  const lastMonday = utcDay(new Date(monday), -7);
   const weeks = report?.weeks ?? [];
   const thisWeek = weeks.find((w) => String(w.week_start) === monday);
-  const lastWeek = weeks.find((w) => String(w.week_start) === lastMonday);
   const table: Week[] = [thisWeek ?? { week_start: monday }, ...weeks.filter((w) => String(w.week_start) < monday)].slice(0, 4);
-  const recent = weeks.filter((w) => String(w.week_start) >= utcDay(new Date(monday), -21));
-  const sent4 = recent.reduce((s, w) => s + n(w, "submitted"), 0);
-  const heard4 = recent.reduce((s, w) => s + n(w, "interviews"), 0);
-  const delta = n(thisWeek, "interviews") - n(lastWeek, "interviews");
-
-  const runAt = (utcHour: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), utcHour));
-  const time = (d: Date) =>
-    d.toLocaleTimeString("en-US", {
-      timeZone: TZ,
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  const next = RUNS.find(([h]) => runAt(h) > now);
   const spendPct = spend == null ? 0 : Math.min(100, (spend / cap) * 100);
-  const found = Math.max(1, n(thisWeek, "roles_found"));
+
+  // Queue by region: every region with a role in today's queue.
+  const regions = new Map<string, { queued: number; fit: number; ready: number }>();
+  for (const i of queue) {
+    const r = regions.get(i.geography ?? "") ?? { queued: 0, fit: 0, ready: 0 };
+    r.queued += 1;
+    r.fit += i.fitScore ?? 0;
+    if (i.resume) r.ready += 1;
+    regions.set(i.geography ?? "", r);
+  }
+  const sitting: RunCard = {
+    at: now,
+    label: "Your submit sitting",
+    status: "upcoming",
+    detail: mine ? `${mine} ready to submit` : "Nothing ready yet",
+  };
+  const nowAt = cards.findIndex((c) => c.at > now);
+  const telegram = settings.telegram_chat_id ? "Telegram connected" : "Telegram not linked";
 
   return (
     <>
       <TopBar title={`Today · ${now.toLocaleDateString("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric" })}`}>
         <span className="next">
-          Next run <b>{next ? time(runAt(next[0])) : "tomorrow"}</b> {next ? next[1].toLowerCase() : "find new roles"}
+          Next run <b>{next ? time(next.at) : "2:00 AM"}</b> {next ? next.label.toLowerCase() : "find new roles"}
         </span>
         {spend != null ? (
           <>
@@ -95,51 +111,31 @@ export default async function Today() {
         {!store ? <p className="notice">Database not connected yet, so there is nothing to show.</p> : null}
         <div className="workspace">
           <div className="main">
-            <section className="kpis" aria-label="This week in numbers">
-              <article className="kpi">
-                <h2>Interviews this week</h2>
-                <strong>{n(thisWeek, "interviews")}</strong>
-                <small className={delta > 0 ? "up" : undefined}>
-                  {delta === 0 ? "Same as last week" : `${delta > 0 ? "+" : ""}${delta} vs last week`}
-                </small>
-              </article>
-              <article className="kpi">
-                <h2>Submitted this week</h2>
-                <strong>{n(thisWeek, "submitted")}</strong>
-                <small>{n(thisWeek, "confirmed")} receipts matched</small>
-              </article>
-              <article className="kpi">
-                <h2>Interview rate, 4 weeks</h2>
-                <strong>{sent4 ? `${((heard4 / sent4) * 100).toFixed(1)}%` : "–"}</strong>
-                <small>{sent4 ? `${heard4} of ${sent4} submitted` : "Nothing submitted yet"}</small>
-              </article>
-              <article className="kpi">
-                <h2>Waiting on you</h2>
-                <strong>{waiting}</strong>
-                <small>{topics.length === 1 ? "1 task" : `${topics.length} tasks`}</small>
-              </article>
-            </section>
-
             <section className="panel flush" aria-labelledby="needs">
               <div className="panel-head">
                 <h2 id="needs">Needs you</h2>
-                <span>{withMuse ? `Muse is working on ${withMuse}` : "Most urgent first"}</span>
+                <span>{topics.length === 1 ? "1 item" : `${topics.length} items`} · most urgent first</span>
               </div>
               <ul className="list stack">
                 {topics.map((t) => (
                   <li key={t.key}>
                     <div className="what">
-                      <i className={`dot ${t.tone}`} aria-label={t.tone} />
+                      <i className={`dot ${t.tone}`} aria-hidden="true" />
                       <div>
                         <b>{t.title}</b>
                         <span>{t.detail}</span>
                       </div>
                     </div>
                     <div className="end">
-                      <span>{t.count}</span>
+                      {t.count > 1 ? <span>{t.count}</span> : null}
                       <Link className={`button${t.key === "review" ? " primary" : ""}`} href={t.href}>
                         {t.action}
                       </Link>
+                      {t.retry ? (
+                        <form action={retryTailoringAction}>
+                          <button className="button danger">Retry now</button>
+                        </form>
+                      ) : null}
                     </div>
                   </li>
                 ))}
@@ -157,9 +153,104 @@ export default async function Today() {
               </ul>
             </section>
 
-            <section className="panel flush" aria-labelledby="weeks">
+            <section className="panel" id="timeline" aria-labelledby="timeline-h">
               <div className="panel-head">
-                <h2 id="weeks">Pipeline by week</h2>
+                <h2 id="timeline-h">Today&apos;s timeline</h2>
+                <span>Pacific · from real run results</span>
+              </div>
+              <ol className="runs">
+                {[...cards, sitting].map((c, i) => (
+                  <Fragment key={c.label}>
+                    {i === (nowAt === -1 ? cards.length : nowAt) ? (
+                      <li className="now-mark" aria-label={`Now, ${time(now)}`}>
+                        <span>Now {time(now)}</span>
+                      </li>
+                    ) : null}
+                    <li className={`run ${c.status}`}>
+                      <p>
+                        <span>{c === sitting ? "You" : time(c.at)}</span>
+                        <span className={`chip ${c === sitting ? (mine ? "tone-ready" : "tone-neutral") : CHIP[c.status][1]}`}>
+                          {c === sitting ? (mine ? "Ready" : "Waiting") : CHIP[c.status][0]}
+                        </span>
+                      </p>
+                      <b>{c.label}</b>
+                      <small>{c.detail}</small>
+                      {c.error ? <small className="err">{c.error}</small> : null}
+                    </li>
+                  </Fragment>
+                ))}
+              </ol>
+            </section>
+
+            <section className="stages" aria-label="This week in numbers">
+              {COLS.map((k, i) => (
+                <Fragment key={k}>
+                  {i ? <span className="chev" aria-hidden="true">›</span> : null}
+                  <div className={`stage${n(thisWeek, k) ? "" : " zero"}`}>
+                    <small>{LABELS[i]}</small>
+                    <strong>{n(thisWeek, k)}</strong>
+                  </div>
+                </Fragment>
+              ))}
+            </section>
+
+            <section className="panel flush" aria-labelledby="regions">
+              <div className="panel-head">
+                <h2 id="regions">Queue by region</h2>
+                <span>{regions.size ? `${10 - regions.size} regions with no roles today` : "No roles queued today"}</span>
+              </div>
+              {regions.size ? (
+                <div className="table-wrap">
+                  <table className="data">
+                    <thead>
+                      <tr>
+                        <th scope="col">Region</th>
+                        <th scope="col">Queued</th>
+                        <th scope="col">Avg fit</th>
+                        <th scope="col">Resumes ready</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[...regions].map(([g, r]) => (
+                        <tr key={g}>
+                          <td>{GEO[g] ?? "Unknown"}</td>
+                          <td>{r.queued}</td>
+                          <td>{Math.round(r.fit / r.queued)}</td>
+                          <td>{r.ready}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+            </section>
+          </div>
+
+          <aside className="rail" aria-label="Weekly trend, AI spend and alerts">
+            {spend != null ? (
+              <section className="panel" id="spend">
+                <div className="panel-head">
+                  <h2>AI spend, {now.toLocaleDateString("en-US", { timeZone: TZ, month: "long" })}</h2>
+                  <span>
+                    {spendPct < 1 && spend > 0 ? "<1" : Math.round(spendPct)}% of ${cap}
+                  </span>
+                </div>
+                <div className="metric">${spend.toFixed(2)}</div>
+                <div className={`meter${spend >= cap * 0.8 ? " high" : ""}`}>
+                  <span style={{ width: `${spendPct}%` }} />
+                </div>
+                <dl className="kv">
+                  <dt>Claude</dt>
+                  <dd>${spend.toFixed(2)}</dd>
+                  <dt>Gemini</dt>
+                  <dd>${gemini.toFixed(2)}</dd>
+                </dl>
+              </section>
+            ) : null}
+
+            <section className="panel flush">
+              <div className="panel-head">
+                <h2>Pipeline by week</h2>
                 <Link href="/report">Open pipeline</Link>
               </div>
               <div className="table-wrap">
@@ -167,101 +258,31 @@ export default async function Today() {
                   <thead>
                     <tr>
                       <th scope="col">Week of</th>
-                      {LABELS.map((l) => (
-                        <th key={l} scope="col">
-                          {l}
-                        </th>
-                      ))}
+                      <th scope="col">Found</th>
+                      <th scope="col">Sent</th>
+                      <th scope="col">Interviews</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {table.map((w) => {
-                      const current = String(w.week_start) === monday;
-                      return (
-                        <tr key={String(w.week_start)} className={current ? "current" : undefined}>
-                          <td>
-                            {shortDay(String(w.week_start))}
-                            {current ? " (this week)" : ""}
-                          </td>
-                          {COLS.map((k) => (
-                            <td key={k} className={k === "interviews" ? "key" : undefined}>
-                              {n(w, k)}
-                            </td>
-                          ))}
-                        </tr>
-                      );
-                    })}
+                    {table.map((w) => (
+                      <tr key={String(w.week_start)} className={String(w.week_start) === monday ? "current" : undefined}>
+                        <td>{shortDay(String(w.week_start))}</td>
+                        <td>{n(w, "roles_found")}</td>
+                        <td>{n(w, "submitted")}</td>
+                        <td className="key">{n(w, "interviews")}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
             </section>
-          </div>
 
-          <aside className="rail" aria-label="This week, AI spend and today's runs">
             <section className="panel">
               <div className="panel-head">
-                <h2>This week</h2>
-                <span>Since {shortDay(monday)}</span>
+                <h2>Alerts</h2>
+                <span className={`chip ${settings.telegram_chat_id ? "tone-good" : "tone-neutral"}`}>{telegram}</span>
               </div>
-              <div className="funnel">
-                {COLS.map((k, i) => (
-                  <div key={k}>
-                    <p>
-                      <span>{LABELS[i]}</span>
-                      <b className={k === "interviews" ? "key" : undefined}>{n(thisWeek, k)}</b>
-                    </p>
-                    <div className={`meter${i < 2 ? " muted-bar" : ""}`}>
-                      <span style={{ width: `${(n(thisWeek, k) / found) * 100}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            {spend != null ? (
-              <section className="panel" id="spend">
-                <div className="panel-head">
-                  <h2>
-                    AI spend,{" "}
-                    {now.toLocaleDateString("en-US", {
-                      timeZone: TZ,
-                      month: "long",
-                    })}
-                  </h2>
-                  <span>
-                    {Math.round(spendPct)}% of ${cap} cap
-                  </span>
-                </div>
-                <div className="metric">${spend.toFixed(2)}</div>
-                <div className={`meter${spend >= cap * 0.8 ? " high" : ""}`}>
-                  <span style={{ width: `${spendPct}%` }} />
-                </div>
-              </section>
-            ) : null}
-
-            <section className="panel flush">
-              <div className="panel-head">
-                <h2>Today&apos;s runs</h2>
-                <span>Pacific</span>
-              </div>
-              <ul className="list">
-                {RUNS.map(([h, label]) => {
-                  const done = now >= runAt(h);
-                  const isNext = next?.[0] === h;
-                  return (
-                    <li key={label} className={isNext ? "now" : undefined}>
-                      <div className="what">
-                        <i className={`dot${done ? " good" : isNext ? " ready" : ""}`} aria-hidden="true" />
-                        <span style={{ fontSize: 13, color: "var(--ink)" }}>{label}</span>
-                      </div>
-                      <div className="end">
-                        <span>{time(runAt(h))}</span>
-                        {done ? <span className="done">done</span> : null}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+              <p className="muted">@taarssbot · quiet 10 PM to 6 AM · email codes always send</p>
             </section>
           </aside>
         </div>

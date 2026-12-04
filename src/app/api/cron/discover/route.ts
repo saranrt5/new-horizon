@@ -1,5 +1,6 @@
 import { guardCron, productionDeps } from "@/lib/discovery/cron";
 import { runDiscover } from "@/lib/discovery/pipeline";
+import { logRun } from "@/lib/runs";
 import { getSupabase } from "@/lib/supabase";
 import { cronFailed, notify } from "@/lib/telegram";
 
@@ -14,7 +15,7 @@ export async function GET(req: Request) {
   if (!deps) return Response.json({ error: "Supabase is not configured" }, { status: 503 });
   const now = new Date();
   try {
-    return Response.json(await runDiscover(deps));
+    return Response.json(await logRun(getSupabase()!, "discover", () => runDiscover(deps)));
   } catch (e) {
     // Quiet hours: this waits and goes out with the 6 AM alerts.
     await notify(getSupabase(), [cronFailed("find new roles", e, now)], now);
