@@ -2,7 +2,7 @@ import { reviewStore } from "@/lib/review/server";
 import { serveMcp } from "@/lib/muse/mcp";
 import { SupabaseMuseStore } from "@/lib/muse/store-supabase";
 import { getSupabase } from "@/lib/supabase";
-import { applicationName, notify } from "@/lib/telegram";
+import { applicationName, notify, roleName } from "@/lib/telegram";
 import { trackingReport } from "@/lib/tracking/supabase";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,10 @@ function deps() {
     report: () => trackingReport(db),
     onTool: async (name: string, args: Record<string, unknown>) => {
       const id = String(args.application_id ?? "");
-      if (name === "mark_submitted") {
+      if (name === "approve_resume") {
+        const roleId = String(args.role_id ?? "");
+        await notify(db, [{ event: "progress", key: `muse-approved:${roleId}`, text: `Muse approved the resume for ${await roleName(db, roleId)}.`, path: "/apply" }]);
+      } else if (name === "mark_submitted") {
         await notify(db, [{ event: "submission", key: `muse-submitted:${id}`, text: `Muse submitted ${await applicationName(db, id)}.`, path: "/apply" }]);
       } else if (name === "update_tracking" && args.status) {
         const status = String(args.status);

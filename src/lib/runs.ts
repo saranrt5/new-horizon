@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { CollectSummary } from "./tailoring/pipeline";
+import { notify, tailorAlerts, type Alert } from "./telegram";
 
 export type Job = "discover" | "rank" | "tailor";
 
@@ -21,18 +23,37 @@ export async function loadTodayRuns(db: SupabaseClient, now: Date): Promise<RunC
   return todayRuns(rows.data as RunRow[], now, first.data[0] ? new Date(first.data[0].started_at) : null);
 }
 
-/** Runs fn and records it in run_log. Logging never fails the run; fn's own error is rethrown. */
+/**
+ * Telegram progress for one run: "Started" when finish is null, else "Finished" with what it did.
+ * A tailor finish that made resumes counts as resumes_ready and opens Review; its failures follow as run_failed.
+ * Failed runs alert through cronFailed (crons) or the button's toast (Run now), not here.
+ */
+export function runAlerts(job: Job, runKey: string, finish: S | null, phase: "done" | "update" = "done"): Alert[] {
+  if (!finish) return [{ event: "progress", key: `run:${runKey}:start`, text: `Started: ${NAME[job]}.`, path: "/runs" }];
+  const c = (job === "tailor" ? (finish.collected ?? null) : null) as CollectSummary | null;
+  const saved = num(c?.saved);
+  const head = phase === "done" ? `Finished: ${NAME[job]}` : "Tailoring update";
+  return [
+    { event: saved ? "resumes_ready" : "progress", key: `run:${runKey}:${phase}`, text: `${head}. ${describe(job, finish).detail}.`, path: saved ? "/review" : "/runs" },
+    ...(c ? tailorAlerts({ ...c, errors: c.errors ?? [] }, runKey) : []),
+  ];
+}
+
+/** Runs fn and records it in run_log, with a Telegram message as it starts and finishes. Logging never fails the run; fn's own error is rethrown. */
 export async function logRun<T>(db: SupabaseClient, job: Job, fn: () => Promise<T>, onStart?: (id: string) => void): Promise<T> {
   const { data } = await db.from("run_log").insert({ job }).select("id").maybeSingle().then(
     (r) => r,
     () => ({ data: null }),
   );
   if (data) onStart?.(String(data.id));
+  const runKey = data ? String(data.id) : new Date().toISOString();
+  await notify(db, runAlerts(job, runKey, null));
   const done = (patch: Record<string, unknown>) =>
     data ? db.from("run_log").update({ ...patch, finished_at: new Date().toISOString() }).eq("id", data.id).then(() => undefined, () => undefined) : undefined;
   try {
     const out = await fn();
     await done({ ok: true, summary: out });
+    await notify(db, runAlerts(job, runKey, out as S));
     return out;
   } catch (e) {
     await done({ ok: false, error: (e instanceof Error ? e.message : String(e)).slice(0, 1000) });
@@ -188,7 +209,11 @@ export function addCollect(summary: S | null, c: S): S {
 export async function extendTailorRun(db: SupabaseClient, id: string, collect: () => Promise<S>): Promise<S> {
   const { data, error } = await db.from("run_log").select("summary").eq("id", id).single();
   if (error) throw new Error(error.message);
-  const summary = addCollect(data.summary as S | null, await collect());
+  const c = await collect();
+  const summary = addCollect(data.summary as S | null, c);
   await db.from("run_log").update({ summary, finished_at: new Date().toISOString() }).eq("id", id);
+  // Only checks that collected something message you; Run now polls every 30 seconds.
+  if (num(c.saved) + num(c.failed) + num(c.invalid) + (Array.isArray(c.errors) ? c.errors.length : 0) > 0)
+    await notify(db, runAlerts("tailor", `${id}:${Date.now()}`, { collected: c }, "update"));
   return summary;
 }

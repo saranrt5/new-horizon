@@ -4,7 +4,7 @@ import { loadTodayRuns, logRun } from "@/lib/runs";
 import { getSupabase } from "@/lib/supabase";
 import { tailoringDeps } from "@/lib/tailoring/cron";
 import { runTailorCollect, runTailorSubmit } from "@/lib/tailoring/pipeline";
-import { cronFailed, notify, silentFailureAlerts, spendAlert, tailorAlerts } from "@/lib/telegram";
+import { cronFailed, notify, silentFailureAlerts, spendAlert } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -22,6 +22,7 @@ export async function GET(req: Request) {
   const db = getSupabase()!;
   const now = new Date();
   try {
+    // logRun messages Telegram as the run starts and finishes (resumes ready, failures).
     const { collected, submitted } = await logRun(db, "tailor", async () => ({
       collected: await runTailorCollect(deps),
       submitted: await runTailorSubmit(deps),
@@ -33,7 +34,7 @@ export async function GET(req: Request) {
       loadTodayRuns(db, now),
     ]);
     const spent = spendAlert(spend, cap, now);
-    await notify(db, [...tailorAlerts(collected, now.toISOString().slice(0, 13)), ...silentFailureAlerts(runs), ...(spent ? [spent] : [])], now);
+    await notify(db, [...silentFailureAlerts(runs), ...(spent ? [spent] : [])], now);
     return Response.json({ collected, submitted });
   } catch (e) {
     await notify(db, [cronFailed("tailoring", e, now)], now);
