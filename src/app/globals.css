@@ -1589,3 +1589,111 @@ kbd {
 td.files a {
   color: var(--teal);
 }
+
+/* Action feedback: a disabled button with a spinner while it runs, then a toast with the result. */
+button:disabled,
+.button:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+.spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+}
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(420px, calc(100vw - 32px));
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 8px 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 18px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+  animation: toast-in 160ms ease-out;
+}
+.toast > i {
+  font-style: normal;
+  font-weight: 600;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+}
+.toast.good > i {
+  background: var(--green-tint);
+  color: var(--green);
+}
+.toast.bad {
+  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
+}
+.toast.bad > i {
+  background: var(--red-tint);
+  color: var(--red);
+}
+.toast > span {
+  flex: 1;
+}
+.toast > button {
+  height: 18px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-size: 16px;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+/* "See timeline" jumps here: flash the panel so the jump is visible even when it was already on screen. */
+.panel:target {
+  scroll-margin-top: 64px;
+  animation: flash 1.6s ease-out;
+}
+@keyframes flash {
+  from {
+    box-shadow: 0 0 0 3px var(--teal);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  .toast,
+  .panel:target {
+    animation: none;
+  }
+}

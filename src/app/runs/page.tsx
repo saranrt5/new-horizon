@@ -1,7 +1,7 @@
 import { describe, isCutOff, type RunRow } from "@/lib/runs";
 import { getSupabase } from "@/lib/supabase";
 import { runNowAction } from "../actions";
-import { PendingButton } from "../pending-button";
+import { ActionForm, PendingButton } from "../action-form";
 import { TopBar } from "../top-bar";
 
 export const dynamic = "force-dynamic";
@@ -38,11 +38,11 @@ export default async function RunsPage() {
           </div>
           <div className="run-now">
             {RUN_NOW.map(([job, label, note]) => (
-              <form key={job} action={runNowAction}>
+              <ActionForm key={job} action={runNowAction}>
                 <input type="hidden" name="job" value={job} />
                 <PendingButton label={label} />
                 <small className="muted">{note}</small>
-              </form>
+              </ActionForm>
             ))}
           </div>
         </section>

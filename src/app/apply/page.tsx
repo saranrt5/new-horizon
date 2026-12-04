@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { handAllToMuseAction, handOffAction, submittedAction, takeBackAction } from "../actions";
 import { CopyButton } from "../copy-button";
-import { PendingButton } from "../pending-button";
+import { ActionForm, PendingButton } from "../action-form";
 import { place } from "../role-card";
 import { TopBar } from "../top-bar";
 import { reviewStore } from "@/lib/review/server";
@@ -42,10 +42,10 @@ function Row({ item, selected }: { item: Item; selected: boolean }) {
       </Link>
       <div className="actions">
         {item.handedToMuse ? (
-          <form action={takeBackAction}>
+          <ActionForm action={takeBackAction}>
             <input type="hidden" name="applicationId" value={item.applicationId!} />
-            <button className="button">Take back</button>
-          </form>
+            <PendingButton label="Take back" busy="Taking back…" />
+          </ActionForm>
         ) : (
           <>
             {item.applyUrl ? (
@@ -53,10 +53,10 @@ function Row({ item, selected }: { item: Item; selected: boolean }) {
                 Open form
               </a>
             ) : null}
-            <form action={handOffAction}>
+            <ActionForm action={handOffAction}>
               <input type="hidden" name="applicationId" value={item.applicationId!} />
-              <button className="button">Muse</button>
-            </form>
+              <PendingButton label="Muse" busy="Handing off…" title="Hand this application to Muse" />
+            </ActionForm>
           </>
         )}
       </div>
@@ -126,10 +126,10 @@ function Cockpit({ item }: { item: Item }) {
       </div>
       <div className="cockpit-foot">
         <small className="muted">Marking it starts the 48-hour receipt watch</small>
-        <form action={submittedAction}>
+        <ActionForm action={submittedAction}>
           <input type="hidden" name="applicationId" value={item.applicationId!} />
           <PendingButton label={`I pressed Submit${a ? ` on ${a}` : ""}`} busy="Saving…" className="button primary" />
-        </form>
+        </ActionForm>
       </div>
     </aside>
   );
@@ -166,9 +166,9 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
               <div className="panel-head">
                 <h2 id="mine">Yours to submit ({mine.length})</h2>
                 {mine.length > 1 ? (
-                  <form action={handAllToMuseAction}>
+                  <ActionForm action={handAllToMuseAction}>
                     <PendingButton label={`Hand all ${mine.length} to Muse`} busy="Handing off…" />
-                  </form>
+                  </ActionForm>
                 ) : (
                   <span>Select a row to open it</span>
                 )}

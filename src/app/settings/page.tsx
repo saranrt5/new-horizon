@@ -1,7 +1,8 @@
 import { getSupabase } from "@/lib/supabase";
 import { LIMITS } from "@/lib/settings";
 import { ALERT_EVENTS } from "@/lib/telegram";
-import { saveAlertsAction, saveLimitsAction, saveProviderAction } from "../actions";
+import { saveAlertsAction, saveLimitsAction, saveProviderAction, telegramTestAction } from "../actions";
+import { ActionForm, PendingButton } from "../action-form";
 import { TopBar } from "../top-bar";
 
 export const dynamic = "force-dynamic";
@@ -43,22 +44,22 @@ export default async function SettingsPage() {
               <h2>Daily limits</h2>
               <span>Used from the next run</span>
             </div>
-            <form action={saveLimitsAction} className="settings-form">
+            <ActionForm action={saveLimitsAction} className="settings-form">
               {LIMITS.map(([k, label, min, max]) => (
                 <label key={k}>
                   <span>{label}</span>
                   <input type="number" name={k} min={min} max={max} step={1} defaultValue={Number(s[k])} required />
                 </label>
               ))}
-              <button className="button primary">Save limits</button>
-            </form>
+              <PendingButton label="Save limits" busy="Saving…" className="button primary" />
+            </ActionForm>
           </section>
           <section className="panel">
             <div className="panel-head">
               <h2>AI provider</h2>
               <span>Scoring and tailoring, from the next run</span>
             </div>
-            <form action={saveProviderAction} className="settings-form">
+            <ActionForm action={saveProviderAction} className="settings-form">
               {PROVIDERS.map(([v, label, note]) => (
                 <label key={v} className="check">
                   <input type="radio" name="ai_provider" value={v} defaultChecked={(s.ai_provider ?? "auto") === v} />
@@ -67,8 +68,8 @@ export default async function SettingsPage() {
                   </span>
                 </label>
               ))}
-              <button className="button primary">Save provider</button>
-            </form>
+              <PendingButton label="Save provider" busy="Saving…" className="button primary" />
+            </ActionForm>
           </section>
           <section className="panel">
             <div className="panel-head">
@@ -76,23 +77,24 @@ export default async function SettingsPage() {
               <span className={`chip ${s.telegram_chat_id ? "tone-good" : "tone-neutral"}`}>{s.telegram_chat_id ? "Connected" : "Not linked"}</span>
             </div>
             <p className="muted">@taarssbot · quiet 10 PM to 6 AM Pacific, except email codes.</p>
-            <form action={saveAlertsAction} className="settings-form">
+            <ActionForm action={saveAlertsAction} className="settings-form">
               {ALERT_EVENTS.map((e) => (
                 <label key={e} className="check">
                   <input type="checkbox" name={e} defaultChecked={!off.has(e)} />
                   <span>{ALERT_LABEL[e]}</span>
                 </label>
               ))}
-              <button className="button primary">Save alerts</button>
-            </form>
-            <p className="actions" style={{ marginTop: 12 }}>
-              <a className="button" href="/api/telegram">
-                Send a test
-              </a>
-              <a className="button" href="/api/telegram?relink=1">
-                Link again
-              </a>
-            </p>
+              <PendingButton label="Save alerts" busy="Saving…" className="button primary" />
+            </ActionForm>
+            <div className="actions" style={{ marginTop: 12 }}>
+              <ActionForm action={telegramTestAction}>
+                <PendingButton label="Send a test" busy="Sending…" />
+              </ActionForm>
+              <ActionForm action={telegramTestAction}>
+                <input type="hidden" name="relink" value="1" />
+                <PendingButton label="Link again" busy="Linking…" />
+              </ActionForm>
+            </div>
           </section>
         </div>
       </div>

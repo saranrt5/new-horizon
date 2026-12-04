@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { approveAction, skipAction } from "../actions";
+import { ActionForm, PendingButton } from "../action-form";
 import { RoleCard } from "../role-card";
 import { ReviewKeys } from "./keys";
 import { TopBar } from "../top-bar";
@@ -138,21 +139,17 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
             </section>
             <div className="sticky">
               <RoleCard key={item.roleId} item={item} hideResume>
-                <form action={skipAction}>
+                <ActionForm action={skipAction}>
                   <input type="hidden" name="roleId" value={item.roleId} />
-                  <button type="submit" data-key="s">
-                    Skip
-                  </button>
-                </form>
+                  <PendingButton label="Skip" busy="Skipping…" className="" data-key="s" />
+                </ActionForm>
                 {r.status === "draft" && r.pdfSha256 ? (
-                  <form action={approveAction}>
+                  <ActionForm action={approveAction}>
                     <input type="hidden" name="roleId" value={item.roleId} />
                     <input type="hidden" name="resumeId" value={r.id} />
                     <input type="hidden" name="pdfSha256" value={r.pdfSha256} />
-                    <button type="submit" className="primary" data-key="a">
-                      Approve resume
-                    </button>
-                  </form>
+                    <PendingButton label="Approve resume" busy="Approving…" className="primary" data-key="a" />
+                  </ActionForm>
                 ) : null}
               </RoleCard>
               <Trace item={item} />

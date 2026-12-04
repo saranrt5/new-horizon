@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { reviewStore } from "@/lib/review/server";
 import { Nav } from "./nav";
+import { Toaster } from "./action-form";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -44,6 +45,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </aside>
           <main className="content">{children}</main>
         </div>
+        <Toaster />
       </body>
     </html>
   );
