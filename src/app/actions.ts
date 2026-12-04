@@ -1,10 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { reviewStore } from "@/lib/review/server";
-import { logRun } from "@/lib/runs";
+import { describe, logRun } from "@/lib/runs";
 import { LIMITS } from "@/lib/settings";
 import { AI_PROVIDERS, type AiProvider } from "@/lib/gemini";
-import { ALERT_EVENTS } from "@/lib/telegram";
+import { ALERT_EVENTS, linkAndTest } from "@/lib/telegram";
 import { getSupabase } from "@/lib/supabase";
 import { productionDeps } from "@/lib/discovery/cron";
 import { runDiscover, runRank } from "@/lib/discovery/pipeline";
@@ -17,107 +17,174 @@ function store() {
   if (!s) throw new Error("Database is not configured");
   return s;
 }
+/** What a button press tells the user, shown as a toast by ActionForm. */
+export type ActionResult = { ok: boolean; message: string };
+// Errors come back as a result, not a throw: Next hides thrown messages in production and shows its error page instead.
+async function attempt(fn: () => Promise<string>): Promise<ActionResult> {
+  try {
+    return { ok: true, message: await fn() };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
+}
 const field = (fd: FormData, k: string) => {
   const v = fd.get(k);
   if (typeof v !== "string" || !v) throw new Error(`missing ${k}`);
   return v;
 };
 
-export async function approveAction(fd: FormData) {
-  await store().approve(field(fd, "roleId"), field(fd, "resumeId"), field(fd, "pdfSha256"));
-  revalidatePath("/review");
-  revalidatePath("/apply");
+export async function approveAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    await store().approve(field(fd, "roleId"), field(fd, "resumeId"), field(fd, "pdfSha256"));
+    revalidatePath("/review");
+    revalidatePath("/apply");
+    return "Approved. It's in your Submit sitting.";
+  });
 }
 
-export async function skipAction(fd: FormData) {
-  await store().skip(field(fd, "roleId"));
-  revalidatePath("/review");
+export async function skipAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    await store().skip(field(fd, "roleId"));
+    revalidatePath("/review");
+    return "Skipped. Showing the next role.";
+  });
 }
 
-export async function submittedAction(fd: FormData) {
-  await store().markSubmitted(field(fd, "applicationId"));
-  revalidatePath("/apply");
+export async function submittedAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    await store().markSubmitted(field(fd, "applicationId"));
+    revalidatePath("/apply");
+    return "Marked submitted. Watching your mailbox for the receipt for 48 hours.";
+  });
 }
 
-export async function handOffAction(fd: FormData) {
-  await store().handOffToMuse(field(fd, "applicationId"));
-  revalidatePath("/apply");
+export async function handOffAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    await store().handOffToMuse(field(fd, "applicationId"));
+    revalidatePath("/apply");
+    return "Handed to Muse. Ask Muse to submit it.";
+  });
 }
 
-export async function takeBackAction(fd: FormData) {
-  await store().takeBackFromMuse(field(fd, "applicationId"));
-  revalidatePath("/apply");
+export async function takeBackAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    await store().takeBackFromMuse(field(fd, "applicationId"));
+    revalidatePath("/apply");
+    return "Taken back. It's yours to submit again.";
+  });
 }
 
 /** Submit sitting: hand every application still yours to Muse in one go. */
-export async function handAllToMuseAction() {
-  const s = store();
-  for (const i of await s.readyToApply()) if (!i.handedToMuse && i.applicationId) await s.handOffToMuse(i.applicationId);
-  revalidatePath("/apply");
+export async function handAllToMuseAction(): Promise<ActionResult> {
+  return attempt(async () => {
+    const s = store();
+    let n = 0;
+    for (const i of await s.readyToApply())
+      if (!i.handedToMuse && i.applicationId) {
+        await s.handOffToMuse(i.applicationId);
+        n++;
+      }
+    revalidatePath("/apply");
+    return `Handed ${n} to Muse. Ask Muse to submit them.`;
+  });
 }
 
 /** Runs > Run now: the same job the cron runs, now. Rank also starts tailoring, as the 6 AM run does. */
-export async function runNowAction(fd: FormData) {
-  const job = field(fd, "job");
-  const db = getSupabase();
-  if (!db) throw new Error("Database is not configured");
+export async function runNowAction(fd: FormData): Promise<ActionResult> {
+  const job = fd.get("job");
   if (job === "tailor") return retryTailoringAction();
-  const deps = productionDeps();
-  if (!deps) throw new Error("Database is not configured");
-  if (job === "discover") await logRun(db, "discover", () => runDiscover(deps));
-  else if (job === "rank") {
-    const r = await logRun(db, "rank", () => runRank(deps));
-    if (r.queued > 0) await submitTailoringNow();
-  } else throw new Error(`unknown job ${job}`);
-  revalidatePath("/runs");
-  revalidatePath("/");
+  return attempt(async () => {
+    const db = getSupabase();
+    const deps = productionDeps();
+    if (!db || !deps) throw new Error("Database is not configured");
+    let msg: string;
+    if (job === "discover") {
+      const r = await logRun(db, "discover", () => runDiscover(deps));
+      msg = `Find new roles: ${describe("discover", r as unknown as Record<string, unknown>).detail}`;
+    } else if (job === "rank") {
+      const r = await logRun(db, "rank", () => runRank(deps));
+      msg = `Rank and queue: ${describe("rank", r as unknown as Record<string, unknown>).detail}`;
+      if (r.queued > 0) {
+        await submitTailoringNow();
+        msg += ", tailoring started";
+      }
+    } else throw new Error(`unknown job ${job}`);
+    revalidatePath("/runs");
+    revalidatePath("/");
+    return msg;
+  });
 }
 
 /** The Retry now button on Today: the tailoring run, now instead of at the next slot. Roles keep their 2-try limit. */
-export async function retryTailoringAction() {
-  const deps = tailoringDeps();
-  const db = getSupabase();
-  if (!deps || !db) throw new Error("Database is not configured");
-  await logRun(db, "tailor", async () => ({ collected: await runTailorCollect(deps), submitted: await runTailorSubmit(deps) }));
-  revalidatePath("/");
-  revalidatePath("/runs");
+export async function retryTailoringAction(): Promise<ActionResult> {
+  return attempt(async () => {
+    const deps = tailoringDeps();
+    const db = getSupabase();
+    if (!deps || !db) throw new Error("Database is not configured");
+    const r = await logRun(db, "tailor", async () => ({ collected: await runTailorCollect(deps), submitted: await runTailorSubmit(deps) }));
+    revalidatePath("/");
+    revalidatePath("/runs");
+    return `Tailor resumes: ${describe("tailor", r as unknown as Record<string, unknown>).detail}`;
+  });
 }
 
+const saved = (what: string) => `${what} saved. Used from the next run.`;
+
 /** Settings: the daily limits and spend cap. */
-export async function saveLimitsAction(fd: FormData) {
-  const db = getSupabase();
-  if (!db) throw new Error("Database is not configured");
-  const row: Record<string, number> = {};
-  for (const [k, , min, max] of LIMITS) {
-    const n = Number(fd.get(k));
-    if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${k} must be a whole number from ${min} to ${max}`);
-    row[k] = n;
-  }
-  // The tailoring throttle must stay at or under the cap (database check).
-  const { data } = await db.from("app_settings").select("tailoring_throttle_usd").single();
-  row.tailoring_throttle_usd = Math.min(Number(data?.tailoring_throttle_usd ?? 75), row.monthly_spend_cap_usd);
-  const { error } = await db.from("app_settings").update(row).eq("id", true);
-  if (error) throw new Error(error.message);
-  revalidatePath("/settings");
+export async function saveLimitsAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = getSupabase();
+    if (!db) throw new Error("Database is not configured");
+    const row: Record<string, number> = {};
+    for (const [k, label, min, max] of LIMITS) {
+      const n = Number(fd.get(k));
+      if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${label} must be a whole number from ${min} to ${max}`);
+      row[k] = n;
+    }
+    // The tailoring throttle must stay at or under the cap (database check).
+    const { data } = await db.from("app_settings").select("tailoring_throttle_usd").single();
+    row.tailoring_throttle_usd = Math.min(Number(data?.tailoring_throttle_usd ?? 75), row.monthly_spend_cap_usd);
+    const { error } = await db.from("app_settings").update(row).eq("id", true);
+    if (error) throw new Error(error.message);
+    revalidatePath("/settings");
+    return saved("Limits");
+  });
 }
 
 /** Settings: which Telegram alerts are on. Unticked boxes go into alerts_off. */
-export async function saveAlertsAction(fd: FormData) {
-  const db = getSupabase();
-  if (!db) throw new Error("Database is not configured");
-  const off = ALERT_EVENTS.filter((e) => fd.get(e) !== "on");
-  const { error } = await db.from("app_settings").update({ alerts_off: off }).eq("id", true);
-  if (error) throw new Error(error.message);
-  revalidatePath("/settings");
+export async function saveAlertsAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = getSupabase();
+    if (!db) throw new Error("Database is not configured");
+    const off = ALERT_EVENTS.filter((e) => fd.get(e) !== "on");
+    const { error } = await db.from("app_settings").update({ alerts_off: off }).eq("id", true);
+    if (error) throw new Error(error.message);
+    revalidatePath("/settings");
+    return "Alerts saved.";
+  });
 }
 
 /** Settings: which AI runs scoring and tailoring from the next run. Batches already sent are collected as before. */
-export async function saveProviderAction(fd: FormData) {
-  const db = getSupabase();
-  if (!db) throw new Error("Database is not configured");
-  const p = fd.get("ai_provider") as AiProvider;
-  if (!AI_PROVIDERS.includes(p)) throw new Error("unknown AI provider");
-  const { error } = await db.from("app_settings").update({ ai_provider: p }).eq("id", true);
-  if (error) throw new Error(error.message);
-  revalidatePath("/settings");
+export async function saveProviderAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = getSupabase();
+    if (!db) throw new Error("Database is not configured");
+    const p = fd.get("ai_provider") as AiProvider;
+    if (!AI_PROVIDERS.includes(p)) throw new Error("unknown AI provider");
+    const { error } = await db.from("app_settings").update({ ai_provider: p }).eq("id", true);
+    if (error) throw new Error(error.message);
+    revalidatePath("/settings");
+    return saved("AI provider");
+  });
+}
+
+/** Settings: send a Telegram test, or (relink) pick the chat that last messaged the bot first. */
+export async function telegramTestAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = getSupabase();
+    if (!db) throw new Error("Database is not configured");
+    const linked = await linkAndTest(db, fd.get("relink") === "1");
+    revalidatePath("/settings");
+    return linked ? `Linked ${linked} and sent a test. Check Telegram.` : "Test sent. Check Telegram.";
+  });
 }

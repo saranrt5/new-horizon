@@ -167,3 +167,26 @@ export async function findChat(token: string, fetchFn: Fetch = fetch): Promise<{
   const chat = [...(body.result ?? [])].reverse().map((u) => u.message?.chat).find((c) => c?.type === "private");
   return chat ? { id: chat.id, name: chat.username ? `@${chat.username}` : (chat.first_name ?? String(chat.id)) } : null;
 }
+
+/**
+ * Saves your chat (the private chat that last messaged the bot) when none is saved or relink is set, then sends a test.
+ * Returns the chat name when it linked one, or null when the saved chat was used. Throws a message the user can act on.
+ */
+export async function linkAndTest(db: SupabaseClient, relink: boolean): Promise<string | null> {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) throw new Error("Add TELEGRAM_BOT_TOKEN in Vercel, then redeploy");
+  const { data: s, error } = await db.from("app_settings").select("telegram_chat_id").single();
+  if (error) throw new Error(error.message);
+  let chatId: number | null = s.telegram_chat_id;
+  let linked: string | null = null;
+  if (!chatId || relink) {
+    const chat = await findChat(token);
+    if (!chat) throw new Error("Send the bot any message in Telegram first, then try again");
+    const up = await db.from("app_settings").update({ telegram_chat_id: chat.id }).eq("id", true);
+    if (up.error) throw new Error(up.error.message);
+    chatId = chat.id;
+    linked = chat.name;
+  }
+  await sendTelegram(token, chatId, "New Horizon alerts are on. You'll get queue, resume, code, submission, failure and spend alerts here.", "/");
+  return linked;
+}

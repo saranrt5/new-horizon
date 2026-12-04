@@ -8,7 +8,7 @@ import { getSupabase } from "@/lib/supabase";
 import { trackingReport } from "@/lib/tracking/supabase";
 import { retryTailoringAction } from "./actions";
 import { GEO } from "./role-card";
-import { PendingButton } from "./pending-button";
+import { ActionForm, PendingButton } from "./action-form";
 import { TopBar } from "./top-bar";
 
 export const dynamic = "force-dynamic";
@@ -164,9 +164,9 @@ export default async function Today() {
                         {t.action}
                       </Link>
                       {t.retry ? (
-                        <form action={retryTailoringAction}>
+                        <ActionForm action={retryTailoringAction}>
                           <PendingButton label="Retry now" busy="Retrying…" className="button danger" />
-                        </form>
+                        </ActionForm>
                       ) : null}
                     </div>
                   </li>
