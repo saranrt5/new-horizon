@@ -175,6 +175,14 @@ describe("names and titles (resume-tailor claim check)", () => {
     expect(errs.map((e) => e.message).join(" ")).toMatch(/"40"/);
   });
 
+  it("flags a name found only in master 1 for confirmation", () => {
+    const o = goodOutput();
+    o.experience[0].scope.text += " with Apple Pay";
+    const rep = validateOutput(bank(), o, JD);
+    expect(rep.errors).toEqual([]);
+    expect(rep.flags.map((f) => f.reason).join(" ")).toMatch(/Apple Pay/);
+  });
+
   it("never takes a name from a master's do-not-name note", () => {
     const o = goodOutput();
     o.experience[0].subsections[0].bullets.push({
