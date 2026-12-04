@@ -128,12 +128,12 @@ export interface CollectSummary {
   errors: string[];
 }
 
-async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult): Promise<JobPatch> {
+async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult, minSupport: number): Promise<JobPatch> {
   // Saved on an earlier run that stopped before closing the job: close it, don't save again.
   const existing = await deps.store.resumeIdFor(r.roleId);
   if (existing) return { status: "done", tailoredResumeId: existing };
   if (!r.output) return { status: "failed", errors: [r.error ?? "no output"] };
-  const report = validateOutput(bank, r.output, await deps.store.jdText(r.roleId));
+  const report = validateOutput(bank, r.output, await deps.store.jdText(r.roleId), minSupport);
   const errors = report.errors.map((e) => `${e.path}: ${e.message}`);
   if (!report.ok) return { status: "invalid", errors };
   const pdf = await renderPdf(bank, r.output);
@@ -172,6 +172,7 @@ export async function runTailorCollect(deps: TailorDeps): Promise<CollectSummary
   const sources = await deps.store.getSources();
   if (!sources) return sum;
   const bank = buildBank(sources.templateText, sources.masters);
+  const { factCheckMinSupport } = await deps.store.getSettings();
 
   for (const batchId of batchIds) {
     if (batchId.startsWith(RESERVED)) {
@@ -193,7 +194,7 @@ export async function runTailorCollect(deps: TailorDeps): Promise<CollectSummary
     const results = [...res.results, ...missing.map((roleId) => ({ roleId, model: "", output: null, error: "no result in the batch", usage: NO_USAGE, costUsd: 0 }))];
     for (const r of results.filter((x) => pending.has(x.roleId))) {
       try {
-        const patch = await processResult(deps, bank, r);
+        const patch = await processResult(deps, bank, r, factCheckMinSupport);
         // Cost is logged in the same step that closes the job, so it is counted once.
         await deps.store.logUsage([{ roleId: r.roleId, model: r.model, usage: r.usage, costUsd: r.costUsd }]);
         await deps.store.finishJob(batchId, r.roleId, patch, now);

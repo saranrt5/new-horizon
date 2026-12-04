@@ -152,7 +152,7 @@ export function supportRatio(text: string, support: string): number {
   return words.filter((w) => have.has(stem(w))).length / words.length;
 }
 
-/** Below this, a line says things its cited lines don't (rewording and the job's terms allowed above it). */
+/** Default share of a line's words its cited lines must back; Settings can move it (40-90%). Below it, a line says things its cited lines don't. */
 export const MIN_SUPPORT = 0.6;
 
 /**
@@ -221,7 +221,7 @@ export function umbrellas(line: string): string[][] {
   return out;
 }
 
-export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: string): ValidationReport {
+export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: string, minSupport = MIN_SUPPORT): ValidationReport {
   const errors: Issue[] = [];
   const warnings: Issue[] = [];
   const flags: Flag[] = [];
@@ -250,9 +250,9 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
     // Competency lines are "group: items": items are checked verbatim below, and the group name may come from another master line.
     const isGroup = path.startsWith("competencies");
     const ratio = supportRatio(line.text, isGroup ? `${support}\n${solidText}` : support);
-    if (isGroup && ratio < MIN_SUPPORT && supportRatio(line.text, `${support}\n${solidText}\n${soleText}`) >= MIN_SUPPORT) {
+    if (isGroup && ratio < minSupport && supportRatio(line.text, `${support}\n${solidText}\n${soleText}`) >= minSupport) {
       borrowed.push("its group name"); // backed only once master 1 is counted
-    } else if (ratio < MIN_SUPPORT) {
+    } else if (ratio < minSupport) {
       errors.push({
         code: "claim_not_supported",
         path,

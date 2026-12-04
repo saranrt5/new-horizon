@@ -134,6 +134,14 @@ describe("claims and employers", () => {
     expect(codes(o)).toContain("claim_not_supported");
   });
 
+  it("uses the tolerance from Settings", () => {
+    const o = goodOutput();
+    o.experience[0].subsections[0].bullets[0].text = "Found international transactions that bypassed 3-D Secure and blocked those orders across regions";
+    const at = (min: number) => validateOutput(bank(), o, JD, min).errors.filter((e) => e.code === "claim_not_supported");
+    expect(at(0.9)).not.toEqual([]);
+    expect(at(0.4)).toEqual([]);
+  });
+
   it("rejects an achievement moved under another employer", () => {
     const o = goodOutput();
     const moved = o.experience[0].subsections[0].bullets.shift()!;
