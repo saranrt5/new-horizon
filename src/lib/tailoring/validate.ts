@@ -189,8 +189,13 @@ function checkClaims(path: string, text: string, support: string, errors: Issue[
   for (const run of path.startsWith("competencies") ? [] : new Set(capitalRuns(text))) {
     // "Claude Code and the Anthropic API": separate names the cited lines both have (claim_check's separate_names).
     const parts = run.split(/ (?:of|and|for|the|in|at)(?: (?:of|and|for|the|in|at))* /);
+    // "Product Manager at Walmart", "Tableau and Power BI": a list or placement of names that each exist.
+    // "of"/"for" stay binding, so "Head of Growth" must still appear whole.
+    const listed = run.split(/ (?:and|at|in)(?: the)? /);
     const found = (h: string) =>
-      runIn(run, h) || (parts.length > 1 && parts.every((p) => (p.includes(" ") || namesIn(p).length > 0) && runIn(p, h)));
+      runIn(run, h) ||
+      (parts.length > 1 && parts.every((p) => (p.includes(" ") || namesIn(p).length > 0) && runIn(p, h))) ||
+      (listed.length > 1 && listed.every((p) => runIn(p, h)));
     const where = place(found);
     if (where === "confirm") needsConfirm.push(run);
     if (where === "missing") {
@@ -242,7 +247,8 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
     if (resolved.length !== line.cites.length) continue;
     const support = resolved.map((r) => r.text).join(" \n ");
     const borrowed = checkClaims(path, line.text, support, errors, pool);
-    const ratio = supportRatio(line.text, support);
+    // Competency lines are "group: items": items are checked verbatim below, and the group name may come from another master line.
+    const ratio = supportRatio(line.text, path.startsWith("competencies") ? `${support}\n${solidText}\n${soleText}` : support);
     if (ratio < MIN_SUPPORT) {
       errors.push({
         code: "claim_not_supported",

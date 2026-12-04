@@ -183,6 +183,22 @@ describe("names and titles (resume-tailor claim check)", () => {
     expect(rep.flags.map((f) => f.reason).join(" ")).toMatch(/Apple Pay/);
   });
 
+  it("accepts names joined by 'and' or 'at' when each is in the masters", () => {
+    const o = goodOutput();
+    o.experience[1].subsections[0].bullets[0].text = "Automated purchase-order creation across SAP at Worldpay and CyberSource for $9M in annual savings";
+    expect(validateOutput(bank(), o, JD).errors.filter((e) => e.code === "name_not_in_source")).toEqual([]);
+    o.experience[1].subsections[0].bullets[0].text = "Automated purchase-order creation across SAP at Worldpay and Kubernetes for $9M in annual savings";
+    expect(validateOutput(bank(), o, JD).errors.map((e) => e.message).join(" ")).toMatch(/Kubernetes/);
+  });
+
+  it("lets a competency group take its name from another master line", () => {
+    const o = goodOutput();
+    o.competencies[1].group = "Payments & Fintech";
+    o.competencies[1].cites = [{ ref: "M2:11", quote: "Integration (Worldpay, CyberSource) | Settlement" }];
+    o.competencies[1].items = ["Settlement"];
+    expect(validateOutput(bank(), o, JD).errors.filter((e) => e.code === "claim_not_supported")).toEqual([]);
+  });
+
   it("never takes a name from a master's do-not-name note", () => {
     const o = goodOutput();
     o.experience[0].subsections[0].bullets.push({
