@@ -4,6 +4,7 @@
  * offered, outage), so the work moves to Claude on its own. Batch ids tell the providers apart when results are collected:
  * Gemini names start with "batches/", Claude ids with "msgbatch_".
  */
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { GoogleGenAI, type BatchJob, type GenerateContentResponse } from "@google/genai";
 import { costUsd, RUBRIC, SCORE_SCHEMA, SCORER_PROMPT_VERSION, toScore, type CollectResult, type ScoreRequest, type ScoreResult, type Scorer, type Usage } from "./discovery/scorer";
 import { jobMessage, RULES } from "./tailoring/prompt";
@@ -185,13 +186,38 @@ export class GeminiBatchTailorer implements Tailorer {
 
 type Batcher<A extends unknown[], C> = { submit(...a: A): Promise<string>; collect(id: string): Promise<C> };
 
-/** Tries Gemini; on any refusal (credits gone, quota, outage) sends the same batch to Claude. */
-async function submitGeminiFirst<A extends unknown[]>(gemini: Batcher<A, unknown>, claude: Batcher<A, unknown>, args: A): Promise<string> {
+/** Settings > AI provider. auto: Gemini first, Claude when Gemini refuses. gemini: never Claude. claude: skip Gemini. */
+export const AI_PROVIDERS = ["auto", "gemini", "claude"] as const;
+export type AiProvider = (typeof AI_PROVIDERS)[number];
+export type ProviderMode = () => Promise<AiProvider>;
+const AUTO: ProviderMode = async () => "auto";
+
+/** Reads Settings > AI provider at submit time, so a change applies from the next run. Auto if unset or unreadable. */
+export const aiProvider =
+  (db: SupabaseClient): ProviderMode =>
+  async () => {
+    const { data } = await db.from("app_settings").select("ai_provider").single();
+    return AI_PROVIDERS.includes(data?.ai_provider) ? data!.ai_provider : "auto";
+  };
+
+/**
+ * Tries Gemini; on any refusal (credits gone, quota, outage) sends the same batch to the fallback.
+ * In gemini-only mode the fallback is used only when it is another Gemini key, so nothing reaches Claude.
+ */
+async function submitGeminiFirst<A extends unknown[]>(
+  gemini: Batcher<A, unknown>,
+  fallback: Batcher<A, unknown>,
+  args: A,
+  mode: AiProvider,
+): Promise<string> {
+  if (mode === "claude") return fallback.submit(...args);
   try {
     return await gemini.submit(...args);
   } catch (e) {
-    console.warn(`Gemini refused the batch, sending it to Claude: ${(e as Error).message}`);
-    return claude.submit(...args);
+    const onlyGemini = mode === "gemini" && !(fallback instanceof GeminiFirstScorer || fallback instanceof GeminiFirstTailorer);
+    if (onlyGemini) throw new Error(`Gemini refused the batch and the AI provider is set to Gemini only: ${(e as Error).message}`);
+    console.warn(`Gemini refused the batch, trying the next provider: ${(e as Error).message}`);
+    return fallback.submit(...args);
   }
 }
 
@@ -199,11 +225,16 @@ export class GeminiFirstScorer implements Scorer {
   readonly model: string;
   readonly promptVersion = SCORER_PROMPT_VERSION;
   /** `owns` picks the batches this wrapper's Gemini key sent; the rest go to the fallback. */
-  constructor(private readonly gemini: Scorer, private readonly claude: Scorer, private readonly owns = isGeminiBatch) {
+  constructor(
+    private readonly gemini: Scorer,
+    private readonly claude: Scorer,
+    private readonly owns = isGeminiBatch,
+    private readonly mode: ProviderMode = AUTO,
+  ) {
     this.model = claude.model;
   }
-  submit(requests: ScoreRequest[], mastersText: string) {
-    return submitGeminiFirst(this.gemini, this.claude, [requests, mastersText]);
+  async submit(requests: ScoreRequest[], mastersText: string) {
+    return submitGeminiFirst(this.gemini, this.claude, [requests, mastersText], await this.mode());
   }
   collect(batchId: string) {
     return (this.owns(batchId) ? this.gemini : this.claude).collect(batchId);
@@ -218,10 +249,11 @@ export class GeminiFirstTailorer implements Tailorer {
     private readonly claude: Tailorer,
     private readonly sendToGemini = true,
     private readonly owns = isGeminiBatch,
+    private readonly mode: ProviderMode = AUTO,
   ) {}
-  submit(requests: TailorRequest[], bank: SourceBank) {
+  async submit(requests: TailorRequest[], bank: SourceBank) {
     if (!this.sendToGemini) return this.claude.submit(requests, bank);
-    return submitGeminiFirst(this.gemini, this.claude, [requests, bank]);
+    return submitGeminiFirst(this.gemini, this.claude, [requests, bank], await this.mode());
   }
   collect(batchId: string) {
     return (this.owns(batchId) ? this.gemini : this.claude).collect(batchId);
@@ -231,17 +263,17 @@ export class GeminiFirstTailorer implements Tailorer {
 const paidAi = () => new GoogleGenAI({ apiKey: process.env.GEMINI_PAID_API_KEY });
 
 /** Paid Neon (GEMINI_PAID_API_KEY), then the free tier (GEMINI_API_KEY), then Claude; each key optional. */
-export function geminiFirstScorer(claude: Scorer): Scorer {
+export function geminiFirstScorer(claude: Scorer, mode: ProviderMode = AUTO): Scorer {
   let s = claude;
-  if (process.env.GEMINI_API_KEY) s = new GeminiFirstScorer(new GeminiBatchScorer(), s);
-  if (process.env.GEMINI_PAID_API_KEY) s = new GeminiFirstScorer(new GeminiBatchScorer(paidAi(), [GEMINI_NEON], PAID_TAG), s, isPaidBatch);
+  if (process.env.GEMINI_API_KEY) s = new GeminiFirstScorer(new GeminiBatchScorer(), s, isGeminiBatch, mode);
+  if (process.env.GEMINI_PAID_API_KEY) s = new GeminiFirstScorer(new GeminiBatchScorer(paidAi(), [GEMINI_NEON], PAID_TAG), s, isPaidBatch, mode);
   return s;
 }
 
 /** Same order for tailoring. sendToGemini false keeps new batches on Claude but still collects Gemini ones. */
-export function geminiFirstTailorer(claude: Tailorer, sendToGemini: boolean): Tailorer {
+export function geminiFirstTailorer(claude: Tailorer, sendToGemini: boolean, mode: ProviderMode = AUTO): Tailorer {
   let t = claude;
-  if (process.env.GEMINI_API_KEY) t = new GeminiFirstTailorer(new GeminiBatchTailorer(), t, sendToGemini);
-  if (process.env.GEMINI_PAID_API_KEY) t = new GeminiFirstTailorer(new GeminiBatchTailorer(paidAi(), [GEMINI_NEON], PAID_TAG), t, sendToGemini, isPaidBatch);
+  if (process.env.GEMINI_API_KEY) t = new GeminiFirstTailorer(new GeminiBatchTailorer(), t, sendToGemini, isGeminiBatch, mode);
+  if (process.env.GEMINI_PAID_API_KEY) t = new GeminiFirstTailorer(new GeminiBatchTailorer(paidAi(), [GEMINI_NEON], PAID_TAG), t, sendToGemini, isPaidBatch, mode);
   return t;
 }

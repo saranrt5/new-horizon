@@ -135,4 +135,27 @@ describe("Gemini first, Claude after", () => {
     expect(await s.submit(req, "fraud")).toBe("batches/abc");
     expect(await s.collect("batches/abc")).toMatchObject({ model: GEMINI_HYDROGEN });
   });
+
+  it("follows the AI provider setting: Claude only skips Gemini, Gemini only never reaches Claude", async () => {
+    const claude = new MockScorer();
+    const paid = new GeminiBatchScorer(fakeAi("JOB_STATE_SUCCEEDED", [], `models/${GEMINI_NEON}`).ai, [GEMINI_NEON], PAID_TAG);
+    const free = new GeminiBatchScorer(fakeAi("JOB_STATE_SUCCEEDED").ai);
+    let mode: "auto" | "gemini" | "claude" = "claude";
+    const m = async () => mode;
+    const s = new GeminiFirstScorer(paid, new GeminiFirstScorer(free, claude, undefined, m), isPaidBatch, m);
+    const req = [{ roleId: "r1", company: "A", title: "PM", jdText: "fraud" }];
+
+    expect(await s.submit(req, "fraud")).toBe("mock_batch_1");
+
+    mode = "gemini";
+    paid.submit = async () => {
+      throw new Error("402 PaymentRequired");
+    };
+    expect(await s.submit(req, "fraud")).toBe("batches/abc"); // the free Gemini tier is still Gemini
+    free.submit = async () => {
+      throw new Error("429 RESOURCE_EXHAUSTED");
+    };
+    await expect(s.submit(req, "fraud")).rejects.toThrow(/Gemini only/);
+    expect(claude.submitted).toHaveLength(1);
+  });
 });

@@ -1,7 +1,7 @@
 import { getSupabase } from "@/lib/supabase";
 import { LIMITS } from "@/lib/settings";
 import { ALERT_EVENTS } from "@/lib/telegram";
-import { saveAlertsAction, saveLimitsAction } from "../actions";
+import { saveAlertsAction, saveLimitsAction, saveProviderAction } from "../actions";
 import { TopBar } from "../top-bar";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,13 @@ const ALERT_LABEL: Record<(typeof ALERT_EVENTS)[number], string> = {
   spend: "AI spend passed 50, 80 or 100% of the cap",
 };
 
-/** Daily limits, the spend cap, and which Telegram alerts go out. */
+const PROVIDERS = [
+  ["auto", "Auto", "Gemini paid credits, then Gemini free, then Claude"],
+  ["gemini", "Gemini only", "Never uses Claude; if Gemini refuses, the run fails and tries again next time"],
+  ["claude", "Claude only", "Skips Gemini; needs Claude API credits"],
+] as const;
+
+/** Daily limits, the spend cap, the AI provider, and which Telegram alerts go out. */
 export default async function SettingsPage() {
   const db = getSupabase();
   const s = (db ? (await db.from("app_settings").select("*").single()).data : null) as Record<string, unknown> | null;
@@ -45,6 +51,23 @@ export default async function SettingsPage() {
                 </label>
               ))}
               <button className="button primary">Save limits</button>
+            </form>
+          </section>
+          <section className="panel">
+            <div className="panel-head">
+              <h2>AI provider</h2>
+              <span>Scoring and tailoring, from the next run</span>
+            </div>
+            <form action={saveProviderAction} className="settings-form">
+              {PROVIDERS.map(([v, label, note]) => (
+                <label key={v} className="check">
+                  <input type="radio" name="ai_provider" value={v} defaultChecked={(s.ai_provider ?? "auto") === v} />
+                  <span>
+                    <b>{label}</b> <span className="muted">{note}</span>
+                  </span>
+                </label>
+              ))}
+              <button className="button primary">Save provider</button>
             </form>
           </section>
           <section className="panel">
