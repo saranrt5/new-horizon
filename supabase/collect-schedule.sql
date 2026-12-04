@@ -6,7 +6,7 @@ create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
 -- 1. Store the CRON_SECRET that is already set in Vercel (same value, not a new one). Run once.
-select vault.create_secret('PASTE_CRON_SECRET_HERE', 'cron_secret');
+select vault.create_secret('ddcf1f54c37d697c99ad1e18e9543e28cb60770fac5517a4', 'cron_secret');
 
 -- 2. The schedule. Does nothing (no HTTP call) when no job is pending.
 select cron.schedule('collect-tailoring', '*/5 * * * *', $$
