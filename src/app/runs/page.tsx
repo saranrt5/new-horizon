@@ -1,7 +1,7 @@
 import { describe, isCutOff, type RunRow } from "@/lib/runs";
 import { getSupabase } from "@/lib/supabase";
 import { runNowAction } from "../actions";
-import { ActionForm, PendingButton } from "../action-form";
+import { ActionForm, PendingButton, TailorNowButton } from "../action-form";
 import { TopBar } from "../top-bar";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ const NAME = { discover: "Find new roles", rank: "Rank and queue", tailor: "Tail
 const RUN_NOW = [
   ["discover", "Find new roles", "Reads the job boards and sends new roles for scoring"],
   ["rank", "Rank and queue", "Collects finished scores, builds today's queue, starts tailoring"],
-  ["tailor", "Tailor resumes", "Collects finished resumes and sends queued roles that still need one"],
+  ["tailor", "Tailor resumes", "Sends roles that need a resume, then collects them here when the batch is done"],
 ] as const;
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -37,13 +37,19 @@ export default async function RunsPage() {
             <span>Each takes up to a minute</span>
           </div>
           <div className="run-now">
-            {RUN_NOW.map(([job, label, note]) => (
-              <ActionForm key={job} action={runNowAction}>
-                <input type="hidden" name="job" value={job} />
-                <PendingButton label={label} />
-                <small className="muted">{note}</small>
-              </ActionForm>
-            ))}
+            {RUN_NOW.map(([job, label, note]) =>
+              job === "tailor" ? (
+                <TailorNowButton key={job} label={label}>
+                  <small className="muted">{note}</small>
+                </TailorNowButton>
+              ) : (
+                <ActionForm key={job} action={runNowAction}>
+                  <input type="hidden" name="job" value={job} />
+                  <PendingButton label={label} />
+                  <small className="muted">{note}</small>
+                </ActionForm>
+              ),
+            )}
           </div>
         </section>
         <section className="panel flush">

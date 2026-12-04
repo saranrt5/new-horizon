@@ -22,11 +22,12 @@ export async function loadTodayRuns(db: SupabaseClient, now: Date): Promise<RunC
 }
 
 /** Runs fn and records it in run_log. Logging never fails the run; fn's own error is rethrown. */
-export async function logRun<T>(db: SupabaseClient, job: Job, fn: () => Promise<T>): Promise<T> {
+export async function logRun<T>(db: SupabaseClient, job: Job, fn: () => Promise<T>, onStart?: (id: string) => void): Promise<T> {
   const { data } = await db.from("run_log").insert({ job }).select("id").maybeSingle().then(
     (r) => r,
     () => ({ data: null }),
   );
+  if (data) onStart?.(String(data.id));
   const done = (patch: Record<string, unknown>) =>
     data ? db.from("run_log").update({ ...patch, finished_at: new Date().toISOString() }).eq("id", data.id).then(() => undefined, () => undefined) : undefined;
   try {
@@ -90,6 +91,7 @@ export function describe(job: Job, s: S | null): { detail: string; warn: boolean
   const unsaved = Array.isArray(c.errors) ? c.errors.length : 0;
   const parts: string[] = [];
   if (num(c.saved)) parts.push(`${num(c.saved)} resumes ready`);
+  if (num(c.pending)) parts.push(`${num(c.pending)} ${num(c.pending) === 1 ? "batch" : "batches"} still tailoring`);
   if (bad) parts.push(`${bad} failed`);
   if (unsaved) parts.push(`${unsaved} could not be saved`);
   if (sub.status === "submitted") parts.push(`${num(sub.roles)} sent to tailor`);
@@ -124,4 +126,24 @@ export function todayRuns(rows: RunRow[], now: Date, loggingSince: Date | null =
     const d = describe(job, row.summary);
     return { at, label, status: d.warn ? "warn" : "done", detail: d.detail };
   });
+}
+
+/** Adds a later collect to a tailor run's summary, so Run now's follow-up checks stay on its one run_log line. */
+export function addCollect(summary: S | null, c: S): S {
+  const prev = (summary?.collected ?? {}) as S;
+  const sum = (k: string) => num(prev[k]) + num(c[k]);
+  const errors = [...(Array.isArray(prev.errors) ? prev.errors : []), ...(Array.isArray(c.errors) ? c.errors : [])];
+  return {
+    ...summary,
+    collected: { batches: sum("batches"), saved: sum("saved"), invalid: sum("invalid"), failed: sum("failed"), costUsd: sum("costUsd"), pending: num(c.pending), errors },
+  };
+}
+
+/** Collects finished tailoring into an existing run_log line. Returns the merged summary. */
+export async function extendTailorRun(db: SupabaseClient, id: string, collect: () => Promise<S>): Promise<S> {
+  const { data, error } = await db.from("run_log").select("summary").eq("id", id).single();
+  if (error) throw new Error(error.message);
+  const summary = addCollect(data.summary as S | null, await collect());
+  await db.from("run_log").update({ summary, finished_at: new Date().toISOString() }).eq("id", id);
+  return summary;
 }

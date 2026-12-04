@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from "vitest";
-import { describe, todayRuns, type RunRow } from "./runs";
+import { addCollect, describe, todayRuns, type RunRow } from "./runs";
 
 const now = new Date("2026-12-03T21:40:00Z"); // 1:40 PM Pacific
 const row = (job: RunRow["job"], hour: number, ok: boolean | null, summary: RunRow["summary"] = null, error: string | null = null): RunRow => ({
@@ -43,5 +43,13 @@ group("run log", () => {
 
   it("flags a skipped tailoring submit", () => {
     expect(describe("tailor", { collected: {}, submitted: { status: "skipped", reason: "over the budget" } })).toEqual({ detail: "over the budget", warn: true });
+  });
+
+  it("adds Run now's follow-up collects to the one tailor line", () => {
+    const first = { collected: { saved: 1, failed: 0, pending: 1, errors: [] }, submitted: { status: "submitted", roles: 9 } };
+    const merged = addCollect(first, { batches: 1, saved: 8, failed: 1, pending: 0, errors: ["x"] });
+    expect(merged.submitted).toEqual(first.submitted);
+    expect(describe("tailor", first).detail).toBe("1 resumes ready, 1 batch still tailoring, 9 sent to tailor");
+    expect(describe("tailor", merged)).toEqual({ detail: "9 resumes ready, 1 failed, 1 could not be saved, 9 sent to tailor", warn: true });
   });
 });

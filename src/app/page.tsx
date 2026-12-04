@@ -6,9 +6,8 @@ import { pacificDay, todayRuns, type RunCard, type RunRow, type RunStatus } from
 import { monthSpendUsd } from "@/lib/spend";
 import { getSupabase } from "@/lib/supabase";
 import { trackingReport } from "@/lib/tracking/supabase";
-import { retryTailoringAction } from "./actions";
 import { GEO } from "./role-card";
-import { ActionForm, PendingButton } from "./action-form";
+import { TailorNowButton } from "./action-form";
 import { TopBar } from "./top-bar";
 
 export const dynamic = "force-dynamic";
@@ -164,9 +163,7 @@ export default async function Today() {
                         {t.action}
                       </Link>
                       {t.retry ? (
-                        <ActionForm action={retryTailoringAction}>
-                          <PendingButton label="Retry now" busy="Retrying…" className="button danger" />
-                        </ActionForm>
+                        <TailorNowButton label="Retry now" className="button danger" />
                       ) : null}
                     </div>
                   </li>
