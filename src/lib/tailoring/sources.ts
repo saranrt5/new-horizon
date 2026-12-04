@@ -83,13 +83,15 @@ export function norm(s: string): string {
 const ID_LINE = /^(\d+\.\d+)\s+(.+)$/;
 const ROLE_LINE = /^(\S.*?)\s+\|\s+(.+?)\s{2,}([A-Z][a-z]{2} \d{4} - (?:Present|[A-Z][a-z]{2} \d{4}))\s*$/;
 
+/** "(Q5)" / "(Q13; do not name ...)" are notes about the answer, not part of the fact. */
+export const stripNotes = (l: string) => l.replace(/\s*\(Q\d+\b[^)]*\)/g, "").trim();
+
 export function parseMaster(input: MasterInput): Master {
   const lines = input.text.replace(/\r\n?/g, "\n").replace(/\f/g, "").split("\n");
   const ids = new Map<string, string>();
   for (const l of lines) {
     const m = l.trim().match(ID_LINE);
-    // "(Q5)" / "(Q13; do not name ...)" are notes about the answer, not part of the fact.
-    if (m) ids.set(m[1], m[2].replace(/\s*\(Q\d+\b[^)]*\)/g, "").trim());
+    if (m) ids.set(m[1], stripNotes(m[2]));
   }
   return {
     id: `M${input.slot}` as MasterId,

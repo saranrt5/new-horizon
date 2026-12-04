@@ -13,7 +13,7 @@
  *  - every role in master 2 appears, with title, employer and dates as written.
  */
 import { resumeLines, type Assessment, type Cite, type TailoredOutput } from "./schema";
-import { norm, parseRef, quoteIn, refInRole, resolveRef, roleSections, type Master, type SourceBank } from "./sources";
+import { norm, parseRef, stripNotes, quoteIn, refInRole, resolveRef, roleSections, type Master, type SourceBank } from "./sources";
 
 export interface Issue {
   code: string;
@@ -155,16 +155,33 @@ export function supportRatio(text: string, support: string): number {
 /** Below this, a line says things its cited lines don't (rewording and the job's terms allowed above it). */
 export const MIN_SUPPORT = 0.6;
 
-/** Numbers, names and upgrade words in `text` must be present in `support`. */
-function checkClaims(path: string, text: string, support: string, errors: Issue[]) {
+/**
+ * Numbers and upgrade words in `text` must be present in `support`. Names (titles, employers,
+ * places, tools) may come from any master line, since the model often cites a neighbouring line
+ * (Saran, 2026-12-04: "Product Manager", "ASDA", "South Africa" failed only for that reason).
+ */
+/** Master text, split by whether a fact found only there needs the user's confirmation. */
+interface Pool {
+  solid: string;
+  sole: string;
+}
+
+/** Returns the names accepted only because a confirmation-needed master has them. */
+function checkClaims(path: string, text: string, support: string, errors: Issue[], pool: Pool): string[] {
+  const needsConfirm: string[] = [];
   const supNums = new Set(numbersIn(support));
   for (const n of numbersIn(text)) {
     if (!supNums.has(n)) errors.push({ code: "number_not_in_source", path, message: `"${n}" does not appear in the cited lines` });
   }
   const supLower = norm(support).toLowerCase();
+  // Cited lines first, then any confirmed master, then a master whose sole facts need confirming.
+  const place = (has: (hay: string) => boolean) =>
+    has(supLower) || has(pool.solid) ? "ok" : has(pool.sole) ? "confirm" : "missing";
   for (const name of new Set(namesIn(text))) {
     const n = name.toLowerCase();
-    if (!supLower.includes(n) && !(n.endsWith("s") && supLower.includes(n.slice(0, -1)))) {
+    const where = place((h) => h.includes(n) || (n.endsWith("s") && h.includes(n.slice(0, -1))));
+    if (where === "confirm") needsConfirm.push(name);
+    if (where === "missing") {
       errors.push({ code: "name_not_in_source", path, message: `"${name}" does not appear in the cited lines` });
     }
   }
@@ -172,8 +189,11 @@ function checkClaims(path: string, text: string, support: string, errors: Issue[
   for (const run of path.startsWith("competencies") ? [] : new Set(capitalRuns(text))) {
     // "Claude Code and the Anthropic API": separate names the cited lines both have (claim_check's separate_names).
     const parts = run.split(/ (?:of|and|for|the|in|at)(?: (?:of|and|for|the|in|at))* /);
-    const separate = parts.length > 1 && parts.every((p) => (p.includes(" ") || namesIn(p).length > 0) && runIn(p, supLower));
-    if (!separate && !runIn(run, supLower)) {
+    const found = (h: string) =>
+      runIn(run, h) || (parts.length > 1 && parts.every((p) => (p.includes(" ") || namesIn(p).length > 0) && runIn(p, h)));
+    const where = place(found);
+    if (where === "confirm") needsConfirm.push(run);
+    if (where === "missing") {
       errors.push({ code: "name_not_in_source", path, message: `"${run}" does not appear as written in the cited lines` });
     }
   }
@@ -182,6 +202,7 @@ function checkClaims(path: string, text: string, support: string, errors: Issue[
       errors.push({ code: "claim_upgrade", path, message: `"${t}" is not in the cited lines` });
     }
   }
+  return needsConfirm;
 }
 
 /** "(account takeover, login/sign-up fraud, KYC or identity verification)" -> its items. */
@@ -200,6 +221,12 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
   const warnings: Issue[] = [];
   const flags: Flag[] = [];
   let wordCount = 0;
+  // Notes like "(Q13; do not name chatbot, agent or RAG)" are stripped so they never vouch for a name.
+  const textOf = (sole: boolean) =>
+    bank.masters.filter((m) => m.flagSoleFacts === sole).map((m) => m.lines.map(stripNotes).join("\n")).join("\n");
+  const solidText = textOf(false);
+  const soleText = textOf(true);
+  const pool: Pool = { solid: norm(solidText).toLowerCase(), sole: norm(soleText).toLowerCase() };
 
   for (const { path, line } of resumeLines(o)) {
     wordCount += words(line.text);
@@ -214,7 +241,7 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
     const resolved = checkCites(bank, path, line.cites, errors);
     if (resolved.length !== line.cites.length) continue;
     const support = resolved.map((r) => r.text).join(" \n ");
-    checkClaims(path, line.text, support, errors);
+    const borrowed = checkClaims(path, line.text, support, errors, pool);
     const ratio = supportRatio(line.text, support);
     if (ratio < MIN_SUPPORT) {
       errors.push({
@@ -244,8 +271,8 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
     const soleNums = numbersIn(line.text).filter((n) => !numbersIn(solid).includes(n));
     if (resolved.every((r) => r.master.flagSoleFacts)) {
       flags.push({ path, text: line.text, reason: `only in ${resolved[0].master.id}: confirm before using` });
-    } else if (soleNums.length > 0) {
-      flags.push({ path, text: line.text, reason: `${soleNums.join(", ")} found only in a master that needs confirmation` });
+    } else if (soleNums.length > 0 || borrowed.length > 0) {
+      flags.push({ path, text: line.text, reason: `${[...soleNums, ...borrowed].join(", ")} found only in a master that needs confirmation` });
     }
   }
 
@@ -253,7 +280,10 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
   o.competencies.forEach((g, i) => {
     const support = g.cites.map((c) => resolveRef(bank, c.ref)?.text ?? "").join(" \n ");
     g.items.forEach((item, j) => {
-      if (!quoteIn(item, support)) {
+      if (quoteIn(item, support) || quoteIn(item, solidText)) return;
+      if (quoteIn(item, soleText)) {
+        flags.push({ path: `competencies[${i}].items[${j}]`, text: item, reason: `"${item}" found only in a master that needs confirmation` });
+      } else {
         errors.push({ code: "item_not_in_source", path: `competencies[${i}].items[${j}]`, message: `"${item}" is not in the cited lines` });
       }
     });
@@ -320,7 +350,8 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
       }
     });
     // The job post is support here: naming the employer and its products is the point of this answer.
-    checkClaims(path, s.text, [jdText, ...resolved.map((r) => r.text)].join(" \n "), errors);
+    const borrowed = checkClaims(path, s.text, [jdText, ...resolved.map((r) => r.text)].join(" \n "), errors, pool);
+    if (borrowed.length > 0) flags.push({ path, text: s.text, reason: `${borrowed.join(", ")} found only in a master that needs confirmation` });
   });
 
   if (wordCount > 900) warnings.push({ code: "long", path: "", message: `${wordCount} words; 2 pages fit about 650-850` });
