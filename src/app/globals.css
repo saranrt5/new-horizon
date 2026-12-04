@@ -1292,3 +1292,179 @@ kbd {
   gap: 6px;
   justify-items: start;
 }
+
+/* Submit: rows you select, and the execution cockpit beside them. */
+.workspace.submit > .cockpit {
+  flex: 0 0 440px;
+  position: sticky;
+  top: 64px;
+}
+@media (max-width: 1080px) {
+  .workspace.submit > .cockpit {
+    position: static;
+    flex-basis: auto;
+  }
+}
+.notice.slim {
+  padding: 10px 14px;
+  font-size: 12px;
+}
+.row.pick {
+  border-left: 3px solid transparent;
+}
+.row.pick.selected {
+  border-left-color: var(--teal);
+  background: var(--teal-tint);
+}
+.row.pick .who {
+  color: inherit;
+  text-decoration: none;
+}
+.ats {
+  font: 500 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--ink-2);
+  margin-left: 4px;
+}
+.state {
+  font-style: normal;
+}
+.state.good {
+  color: var(--green);
+}
+.state.ready {
+  color: var(--teal);
+}
+.state.attention {
+  color: var(--amber-ink);
+}
+.state.neutral {
+  color: var(--ink-3);
+}
+.amber {
+  color: var(--amber-ink);
+}
+.cockpit {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cockpit small {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+.cockpit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.cockpit-head small {
+  color: var(--teal);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.cockpit-head h2 {
+  font-size: 15px;
+  margin: 2px 0 0;
+}
+.cockpit .file,
+.cockpit .why-box {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.cockpit .file {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.cockpit .file b {
+  display: block;
+  font: 500 12px/18px ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.cockpit .file small {
+  color: var(--ink-3);
+}
+.cockpit .why-box {
+  background: var(--canvas, var(--bg));
+}
+.cockpit .why-box > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.cockpit .why-box p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 19px;
+}
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.fields-head {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.open-q {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--amber-tint);
+  color: var(--amber-ink);
+  font-size: 12px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip-button,
+.link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--ink-2);
+}
+.chip-button {
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip-button:hover {
+  border-color: var(--teal);
+  color: var(--teal);
+}
+.link-button {
+  border: 0;
+  background: none;
+  color: var(--teal);
+  padding: 0;
+}
+.cockpit-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}

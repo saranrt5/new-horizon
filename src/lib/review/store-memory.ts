@@ -38,6 +38,11 @@ export class MemoryReviewStore implements ReviewStore {
     if (!i || i.handedToMuse) throw new Error(`application ${applicationId} is not waiting for the user, or is already handed off`);
     i.handedToMuse = true;
   }
+  async takeBackFromMuse(applicationId: string) {
+    const i = (await this.readyToApply()).find((x) => x.applicationId === applicationId);
+    if (!i || !i.handedToMuse) throw new Error(`application ${applicationId} is not with Muse, or was already submitted`);
+    i.handedToMuse = false;
+  }
   async requestCode(applicationId: string) {
     const i = (await this.readyToApply()).find((x) => x.applicationId === applicationId);
     if (!i) throw new Error(`application ${applicationId} is not waiting to be submitted`);

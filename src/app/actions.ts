@@ -44,6 +44,11 @@ export async function handOffAction(fd: FormData) {
   revalidatePath("/apply");
 }
 
+export async function takeBackAction(fd: FormData) {
+  await store().takeBackFromMuse(field(fd, "applicationId"));
+  revalidatePath("/apply");
+}
+
 /** Submit sitting: hand every application still yours to Muse in one go. */
 export async function handAllToMuseAction() {
   const s = store();

@@ -88,6 +88,10 @@ export class SupabaseReviewStore implements ReviewStore {
     check(await this.db.rpc("user_handoff_to_muse", { p_application: applicationId }), "hand off to Muse");
   }
 
+  async takeBackFromMuse(applicationId: string) {
+    check(await this.db.rpc("user_take_back_from_muse", { p_application: applicationId }), "take back from Muse");
+  }
+
   async requestCode(applicationId: string) {
     check(await this.db.rpc("app_request_code", { p_application: applicationId }), "request code");
   }
