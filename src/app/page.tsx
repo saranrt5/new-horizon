@@ -19,7 +19,9 @@ import { monthSpendUsd } from "@/lib/spend";
 import { getSupabase } from "@/lib/supabase";
 import { MAX_ATTEMPTS } from "@/lib/tailoring/pipeline";
 import { SupabaseTailoringStore } from "@/lib/tailoring/store-supabase";
+import { interviewBoard } from "@/lib/tracking/board";
 import { trackingReport } from "@/lib/tracking/supabase";
+import { InterviewBoard } from "./interview-board";
 import { GEO } from "./role-card";
 import { TailorNowButton } from "./action-form";
 import { TopBar } from "./top-bar";
@@ -91,6 +93,7 @@ export default async function Today() {
     gemini,
     firstRun,
     stuck,
+    board,
   ] = await Promise.all([
     store ? store.queue() : [],
     store ? store.readyToApply() : [],
@@ -137,6 +140,7 @@ export default async function Today() {
     db
       ? new SupabaseTailoringStore(db).stuckRoles(MAX_ATTEMPTS).catch(() => [])
       : [],
+    db ? interviewBoard(db).catch(() => []) : [],
   ]);
   const cap = Number(settings.monthly_spend_cap_usd ?? 90);
   const cards = todayRuns(runRows, now, firstRun);
@@ -203,6 +207,7 @@ export default async function Today() {
     : "Telegram not linked";
 
   const widgets: Record<WidgetKey, React.ReactNode> = {
+    interviews: <InterviewBoard cards={board} />,
     kpis: (
       <>
         <section className="kpis" aria-label="This week at a glance">

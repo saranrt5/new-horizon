@@ -1,6 +1,8 @@
 import { monthSpendUsd } from "@/lib/spend";
 import { getSupabase } from "@/lib/supabase";
+import { interviewBoard } from "@/lib/tracking/board";
 import { trackingReport } from "@/lib/tracking/supabase";
+import { InterviewBoard } from "../interview-board";
 import Link from "next/link";
 import { TopBar } from "../top-bar";
 
@@ -31,10 +33,11 @@ export default async function PipelinePage() {
         <p className="notice">Database not connected yet, so there is nothing to report.</p>
       </div>
     );
-  const [{ weeks, overdue }, spend, { data: recent }] = await Promise.all([
+  const [{ weeks, overdue }, spend, { data: recent }, board] = await Promise.all([
     trackingReport(db),
     monthSpendUsd(db, new Date()),
     db.from("roles").select("id, company, title, status, created_at").order("created_at", { ascending: false }).limit(25),
+    interviewBoard(db).catch(() => []),
   ]);
   const oldestFirst = [...weeks].reverse();
   const top = Math.max(1, ...weeks.map((w) => Number(w.interviews)));
@@ -47,6 +50,8 @@ export default async function PipelinePage() {
       </TopBar>
       <div className="page">
         <p className="lead">From roles found to interviews, by week (Monday start). Interviews per week is the number that counts.</p>
+
+        <InterviewBoard cards={board} />
 
         {weeks.length ? (
           <section className="panel flush" aria-labelledby="weeks">

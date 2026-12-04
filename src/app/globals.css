@@ -1777,3 +1777,37 @@ a[aria-disabled="true"] {
 .widget-row input[type="number"] {
   width: 56px;
 }
+
+/* Interview pipeline: one lane per stage, cards with days in stage. */
+.board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.lane h3 {
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+.lane .card {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+@media (max-width: 760px) {
+  .board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Phone: one-handed targets of at least 44px. */
+@media (max-width: 760px) {
+  .button,
+  button,
+  .decide button {
+    min-height: 44px;
+  }
+}

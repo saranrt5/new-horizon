@@ -4,6 +4,7 @@ export const WIDGETS = {
   timeline: ["Run health", "main"],
   funnel: ["Funnel", "main"],
   regions: ["Queue by region", "main"],
+  interviews: ["Interview pipeline", "main"],
   spend: ["AI spend and daily limits", "rail"],
   weekly: ["Pipeline by week", "rail"],
   alerts: ["Alerts", "rail"],
@@ -13,8 +14,8 @@ export const WIDGET_KEYS = Object.keys(WIDGETS) as WidgetKey[];
 
 /** One-tap layouts on Settings: which widgets each one shows. */
 export const PRESETS = {
-  daily: ["Daily driver", ["kpis", "timeline", "spend", "alerts"]],
-  review: ["Review mode", ["kpis", "funnel"]],
+  daily: ["Daily driver", ["kpis", "timeline", "interviews", "spend", "alerts"]],
+  review: ["Review mode", ["kpis", "funnel", "interviews"]],
   full: ["Full board", WIDGET_KEYS],
 } as const satisfies Record<string, readonly [string, readonly WidgetKey[]]>;
 
