@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { todayRuns } from "./runs";
+import { runAlerts, todayRuns } from "./runs";
 import { findChat, isQuiet, rankAlerts, sendTelegram, silentFailureAlerts, spendAlert, tailorAlerts } from "./telegram";
 
 const at = (iso: string) => new Date(iso);
@@ -19,11 +19,19 @@ describe("telegram alerts", () => {
     expect(rankAlerts({ batches: [], date: "d", weekday: false, queued: 0, carriedOver: 0, dropped: 0 })).toEqual([]);
   });
 
-  it("reports ready and failed resumes per tailor run", () => {
+  it("reports failed resumes per tailor collect", () => {
     const a = tailorAlerts({ batches: 1, pending: 0, saved: 1, invalid: 1, failed: 9, costUsd: 0, errors: [] }, "2026-12-03T15");
-    expect(a.map((x) => x.event)).toEqual(["resumes_ready", "run_failed"]);
-    expect(a[0].text).toBe("1 resume ready to review.");
-    expect(a[1].text).toContain("Tailoring failed for 10 roles (9 errored, 1 failed the checks)");
+    expect(a.map((x) => x.event)).toEqual(["run_failed"]);
+    expect(a[0].text).toContain("Tailoring failed for 10 roles (9 errored, 1 failed the checks)");
+  });
+
+  it("messages every run's start and finish, with ready resumes opening Review", () => {
+    expect(runAlerts("discover", "r1", null)).toEqual([{ event: "progress", key: "run:r1:start", text: "Started: Find new roles.", path: "/runs" }]);
+    expect(runAlerts("rank", "r2", { queued: 10, batches: [{ scored: 12 }] })[0].text).toBe("Finished: Rank and queue. 12 scored, 10 queued.");
+    const t = runAlerts("tailor", "r3", { collected: { saved: 4, failed: 1, invalid: 0, pending: 0, errors: [] }, submitted: { status: "submitted", roles: 2 } });
+    expect(t.map((x) => [x.event, x.key])).toEqual([["resumes_ready", "run:r3:done"], ["run_failed", "tailor-failed:r3"]]);
+    expect(t[0]).toMatchObject({ text: "Finished: Tailor resumes. 4 resumes ready, 1 failed, 2 sent to tailor.", path: "/review" });
+    expect(runAlerts("tailor", "r3:9", { collected: { saved: 2, pending: 1 } }, "update")[0].text).toBe("Tailoring update. 2 resumes ready, 1 batch still tailoring.");
   });
 
   it("flags runs that never fired or were cut off, once per slot", () => {

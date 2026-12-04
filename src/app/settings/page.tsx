@@ -27,6 +27,7 @@ const ALERT_LABEL: Record<(typeof ALERT_EVENTS)[number], string> = {
   tracking: "Employer replies (receipts, interviews)",
   run_failed: "A run failed or got stuck",
   spend: "AI spend passed 50, 80 or 100% of the cap",
+  progress: "Every run start and finish, and every status change (approved, skipped, submitted, handed to Muse)",
 };
 
 const PROVIDERS = [

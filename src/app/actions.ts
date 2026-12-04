@@ -5,7 +5,7 @@ import { describe, extendTailorRun, logRun } from "@/lib/runs";
 import { PRESETS, WIDGET_KEYS } from "@/lib/dashboard-widgets";
 import { LIMITS } from "@/lib/settings";
 import { AI_PROVIDERS, type AiProvider } from "@/lib/gemini";
-import { ALERT_EVENTS, linkAndTest } from "@/lib/telegram";
+import { ALERT_EVENTS, applicationName, linkAndTest, notify, roleName } from "@/lib/telegram";
 import { getSupabase } from "@/lib/supabase";
 import { productionDeps } from "@/lib/discovery/cron";
 import { runDiscover, runRank } from "@/lib/discovery/pipeline";
@@ -42,6 +42,14 @@ const field = (fd: FormData, k: string) => {
   return v;
 };
 
+/** One Telegram message for a status change you made. The minute in the key lets a later change of the same kind send again. */
+async function statusAlert(kind: string, id: string, text: (name: string) => string, byRole = false) {
+  const db = getSupabase();
+  if (!db) return;
+  const name = await (byRole ? roleName(db, id) : applicationName(db, id));
+  await notify(db, [{ event: "progress", key: `status:${kind}:${id}:${new Date().toISOString().slice(0, 16)}`, text: text(name), path: kind === "skipped" ? "/review" : "/apply" }]);
+}
+
 export async function approveAction(fd: FormData): Promise<ActionResult> {
   return attempt(async () => {
     await store().approve(
@@ -49,6 +57,7 @@ export async function approveAction(fd: FormData): Promise<ActionResult> {
       field(fd, "resumeId"),
       field(fd, "pdfSha256"),
     );
+    await statusAlert("approved", field(fd, "roleId"), (n) => `Approved: ${n}. It's in your Submit sitting.`, true);
     revalidatePath("/review");
     revalidatePath("/apply");
     return "Approved. It's in your Submit sitting.";
@@ -58,6 +67,7 @@ export async function approveAction(fd: FormData): Promise<ActionResult> {
 export async function skipAction(fd: FormData): Promise<ActionResult> {
   return attempt(async () => {
     await store().skip(field(fd, "roleId"));
+    await statusAlert("skipped", field(fd, "roleId"), (n) => `Skipped: ${n}.`, true);
     revalidatePath("/review");
     return "Skipped. Showing the next role.";
   });
@@ -66,6 +76,7 @@ export async function skipAction(fd: FormData): Promise<ActionResult> {
 export async function submittedAction(fd: FormData): Promise<ActionResult> {
   return attempt(async () => {
     await store().markSubmitted(field(fd, "applicationId"));
+    await statusAlert("submitted", field(fd, "applicationId"), (n) => `Submitted: ${n}.`);
     revalidatePath("/apply");
     return "Marked submitted. Watching your mailbox for the receipt for 48 hours.";
   });
@@ -74,6 +85,7 @@ export async function submittedAction(fd: FormData): Promise<ActionResult> {
 export async function handOffAction(fd: FormData): Promise<ActionResult> {
   return attempt(async () => {
     await store().handOffToMuse(field(fd, "applicationId"));
+    await statusAlert("muse", field(fd, "applicationId"), (n) => `Handed to Muse: ${n}.`);
     revalidatePath("/apply");
     return "Handed to Muse. Ask Muse to submit it.";
   });
@@ -82,6 +94,7 @@ export async function handOffAction(fd: FormData): Promise<ActionResult> {
 export async function takeBackAction(fd: FormData): Promise<ActionResult> {
   return attempt(async () => {
     await store().takeBackFromMuse(field(fd, "applicationId"));
+    await statusAlert("taken-back", field(fd, "applicationId"), (n) => `Taken back from Muse: ${n}.`);
     revalidatePath("/apply");
     return "Taken back. It's yours to submit again.";
   });
@@ -98,6 +111,8 @@ export async function handAllToMuseAction(): Promise<ActionResult> {
         n++;
       }
     revalidatePath("/apply");
+    const db = getSupabase();
+    if (n && db) await notify(db, [{ event: "progress", key: `status:muse-all:${new Date().toISOString().slice(0, 16)}`, text: `Handed ${n} applications to Muse.`, path: "/apply" }]);
     return `Handed ${n} to Muse. Ask Muse to submit them.`;
   });
 }

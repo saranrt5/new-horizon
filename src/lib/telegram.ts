@@ -3,7 +3,7 @@ import type { RankReport } from "./discovery/pipeline";
 import type { CollectSummary } from "./tailoring/pipeline";
 import type { RunCard } from "./runs";
 
-export const ALERT_EVENTS = ["queue_ready", "resumes_ready", "code_needed", "submission", "tracking", "run_failed", "spend"] as const;
+export const ALERT_EVENTS = ["queue_ready", "resumes_ready", "code_needed", "submission", "tracking", "run_failed", "spend", "progress"] as const;
 export type AlertEvent = (typeof ALERT_EVENTS)[number];
 
 /** One Telegram message. key makes it go out once (re-runs and retries reuse the key). path opens in the app. */
@@ -39,10 +39,10 @@ export function rankAlerts(r: RankReport): Alert[] {
   return out;
 }
 
-/** runKey is unique per tailor run (the UTC hour), so the 7 AM and 10 AM runs each report. */
+/** Failures in one tailor collect. runKey is unique per collect, so every run and Run now check reports its own. */
 export function tailorAlerts(c: CollectSummary, runKey: string): Alert[] {
+  // Ready resumes are announced by the run's own finish message (runAlerts in runs.ts).
   const out: Alert[] = [];
-  if (c.saved > 0) out.push({ event: "resumes_ready", key: `resumes:${runKey}`, text: `${plural(c.saved, "resume")} ready to review.`, path: "/review" });
   const bad = c.failed + c.invalid;
   if (bad > 0) {
     out.push({
@@ -100,6 +100,17 @@ export async function applicationName(db: SupabaseClient, applicationId: string)
   return "an application";
 }
 
+/** "Stripe, Staff PM" for a role id, like applicationName. */
+export async function roleName(db: SupabaseClient, roleId: string): Promise<string> {
+  try {
+    const { data } = await db.from("roles").select("company, title").eq("id", roleId).maybeSingle();
+    if (data) return `${data.company}, ${data.title}`;
+  } catch {
+    // fall through to the generic name
+  }
+  return "a role";
+}
+
 function appUrl(path: string | null | undefined) {
   const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
   return host && path ? `https://${host}${path}` : undefined;
@@ -110,6 +121,8 @@ export async function sendTelegram(token: string, chatId: number | string, text:
   const res = await fetchFn(`${API}${token}/sendMessage`, {
     method: "POST",
     headers: { "content-type": "application/json" },
+    // A hung Telegram API must not use up a cron's 60 seconds.
+    signal: AbortSignal.timeout(5_000),
     body: JSON.stringify({
       chat_id: chatId,
       text,
@@ -187,6 +200,6 @@ export async function linkAndTest(db: SupabaseClient, relink: boolean): Promise<
     chatId = chat.id;
     linked = chat.name;
   }
-  await sendTelegram(token, chatId, "New Horizon alerts are on. You'll get queue, resume, code, submission, failure and spend alerts here.", "/");
+  await sendTelegram(token, chatId, "New Horizon alerts are on. You'll get run progress, queue, resume, status, code, submission, failure and spend alerts here.", "/");
   return linked;
 }
