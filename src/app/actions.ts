@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { reviewStore } from "@/lib/review/server";
 import { describe, extendTailorRun, logRun } from "@/lib/runs";
+import { PRESETS, WIDGET_KEYS } from "@/lib/dashboard-widgets";
 import { LIMITS } from "@/lib/settings";
 import { AI_PROVIDERS, type AiProvider } from "@/lib/gemini";
 import { ALERT_EVENTS, linkAndTest } from "@/lib/telegram";
@@ -9,7 +10,11 @@ import { getSupabase } from "@/lib/supabase";
 import { productionDeps } from "@/lib/discovery/cron";
 import { runDiscover, runRank } from "@/lib/discovery/pipeline";
 import { submitTailoringNow, tailoringDeps } from "@/lib/tailoring/cron";
-import { resetStuckRoles, runTailorCollect, runTailorSubmit } from "@/lib/tailoring/pipeline";
+import {
+  resetStuckRoles,
+  runTailorCollect,
+  runTailorSubmit,
+} from "@/lib/tailoring/pipeline";
 
 // The user's own actions. Only the password-protected screens call these; Muse and the extension never do.
 function store() {
@@ -18,7 +23,11 @@ function store() {
   return s;
 }
 /** What a button press tells the user, shown as a toast by ActionForm. */
-export type ActionResult = { ok: boolean; message: string; tailorRun?: { id: string; pending: number } };
+export type ActionResult = {
+  ok: boolean;
+  message: string;
+  tailorRun?: { id: string; pending: number };
+};
 // Errors come back as a result, not a throw: Next hides thrown messages in production and shows its error page instead.
 async function attempt(fn: () => Promise<string>): Promise<ActionResult> {
   try {
@@ -35,7 +44,11 @@ const field = (fd: FormData, k: string) => {
 
 export async function approveAction(fd: FormData): Promise<ActionResult> {
   return attempt(async () => {
-    await store().approve(field(fd, "roleId"), field(fd, "resumeId"), field(fd, "pdfSha256"));
+    await store().approve(
+      field(fd, "roleId"),
+      field(fd, "resumeId"),
+      field(fd, "pdfSha256"),
+    );
     revalidatePath("/review");
     revalidatePath("/apply");
     return "Approved. It's in your Submit sitting.";
@@ -129,14 +142,20 @@ export async function tailorNowAction(fd?: FormData): Promise<ActionResult> {
     const runId = fd?.get("runId");
     let id = typeof runId === "string" ? runId : "";
     const summary: Record<string, unknown> = id
-      ? await extendTailorRun(db, id, async () => ({ ...(await runTailorCollect(deps)) }))
+      ? await extendTailorRun(db, id, async () => ({
+          ...(await runTailorCollect(deps)),
+        }))
       : await logRun(
           db,
           "tailor",
           async () => {
             const collected = await runTailorCollect(deps);
             const retried = await resetStuckRoles(deps);
-            return { collected, retried, submitted: await runTailorSubmit(deps) };
+            return {
+              collected,
+              retried,
+              submitted: await runTailorSubmit(deps),
+            };
           },
           (x) => (id = x),
         );
@@ -160,12 +179,21 @@ export async function saveLimitsAction(fd: FormData): Promise<ActionResult> {
     const row: Record<string, number> = {};
     for (const [k, label, min, max] of LIMITS) {
       const n = Number(fd.get(k));
-      if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${label} must be a whole number from ${min} to ${max}`);
+      if (!Number.isInteger(n) || n < min || n > max)
+        throw new Error(
+          `${label} must be a whole number from ${min} to ${max}`,
+        );
       row[k] = n;
     }
     // The tailoring throttle must stay at or under the cap (database check).
-    const { data } = await db.from("app_settings").select("tailoring_throttle_usd").single();
-    row.tailoring_throttle_usd = Math.min(Number(data?.tailoring_throttle_usd ?? 75), row.monthly_spend_cap_usd);
+    const { data } = await db
+      .from("app_settings")
+      .select("tailoring_throttle_usd")
+      .single();
+    row.tailoring_throttle_usd = Math.min(
+      Number(data?.tailoring_throttle_usd ?? 75),
+      row.monthly_spend_cap_usd,
+    );
     const { error } = await db.from("app_settings").update(row).eq("id", true);
     if (error) throw new Error(error.message);
     revalidatePath("/settings");
@@ -179,10 +207,43 @@ export async function saveAlertsAction(fd: FormData): Promise<ActionResult> {
     const db = getSupabase();
     if (!db) throw new Error("Database is not configured");
     const off = ALERT_EVENTS.filter((e) => fd.get(e) !== "on");
-    const { error } = await db.from("app_settings").update({ alerts_off: off }).eq("id", true);
+    const { error } = await db
+      .from("app_settings")
+      .update({ alerts_off: off })
+      .eq("id", true);
     if (error) throw new Error(error.message);
     revalidatePath("/settings");
     return "Alerts saved.";
+  });
+}
+
+/** Settings: Today's widget order (position boxes) and which are shown, or a one-tap preset. */
+export async function saveDashboardAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = getSupabase();
+    if (!db) throw new Error("Database is not configured");
+    const preset = fd.get("preset") as keyof typeof PRESETS | null;
+    let row: { dashboard_hidden: string[]; dashboard_order?: string[] };
+    if (preset) {
+      if (!(preset in PRESETS)) throw new Error("unknown layout");
+      const shown = new Set<string>(PRESETS[preset][1]);
+      row = { dashboard_hidden: WIDGET_KEYS.filter((k) => !shown.has(k)) };
+    } else {
+      const pos = (k: string) => Number(fd.get(`pos_${k}`)) || 99;
+      row = {
+        dashboard_order: [...WIDGET_KEYS].sort((a, b) => pos(a) - pos(b)),
+        dashboard_hidden: WIDGET_KEYS.filter(
+          (k) => fd.get(`show_${k}`) !== "on",
+        ),
+      };
+    }
+    const { error } = await db.from("app_settings").update(row).eq("id", true);
+    if (error) throw new Error(error.message);
+    revalidatePath("/settings");
+    revalidatePath("/");
+    return preset
+      ? `${PRESETS[preset][0]} layout saved.`
+      : saved("Dashboard layout");
   });
 }
 
@@ -193,7 +254,10 @@ export async function saveProviderAction(fd: FormData): Promise<ActionResult> {
     if (!db) throw new Error("Database is not configured");
     const p = fd.get("ai_provider") as AiProvider;
     if (!AI_PROVIDERS.includes(p)) throw new Error("unknown AI provider");
-    const { error } = await db.from("app_settings").update({ ai_provider: p }).eq("id", true);
+    const { error } = await db
+      .from("app_settings")
+      .update({ ai_provider: p })
+      .eq("id", true);
     if (error) throw new Error(error.message);
     revalidatePath("/settings");
     return saved("AI provider");
@@ -207,6 +271,8 @@ export async function telegramTestAction(fd: FormData): Promise<ActionResult> {
     if (!db) throw new Error("Database is not configured");
     const linked = await linkAndTest(db, fd.get("relink") === "1");
     revalidatePath("/settings");
-    return linked ? `Linked ${linked} and sent a test. Check Telegram.` : "Test sent. Check Telegram.";
+    return linked
+      ? `Linked ${linked} and sent a test. Check Telegram.`
+      : "Test sent. Check Telegram.";
   });
 }

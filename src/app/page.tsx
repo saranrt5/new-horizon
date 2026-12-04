@@ -10,6 +10,11 @@ import {
   type RunStatus,
 } from "@/lib/runs";
 import { isUS } from "@/lib/rules";
+import {
+  dashboardOrder,
+  WIDGETS,
+  type WidgetKey,
+} from "@/lib/dashboard-widgets";
 import { monthSpendUsd } from "@/lib/spend";
 import { getSupabase } from "@/lib/supabase";
 import { MAX_ATTEMPTS } from "@/lib/tailoring/pipeline";
@@ -197,6 +202,251 @@ export default async function Today() {
     ? "Telegram connected"
     : "Telegram not linked";
 
+  const widgets: Record<WidgetKey, React.ReactNode> = {
+    kpis: (
+      <>
+        <section className="kpis" aria-label="This week at a glance">
+          <div className="kpi">
+            <h2>Interviews this week</h2>
+            <strong>{n(thisWeek, "interviews")}</strong>
+            <small className={iv > 0 ? "up" : undefined}>
+              {iv === 0
+                ? "Same as last week"
+                : `${iv > 0 ? "+" : ""}${iv} vs last week`}
+            </small>
+          </div>
+          <div className="kpi">
+            <h2>Submitted this week</h2>
+            <strong>{n(thisWeek, "submitted")}</strong>
+            <small>{n(thisWeek, "confirmed")} receipts matched</small>
+          </div>
+          <div className="kpi">
+            <h2>Response rate, 4 weeks</h2>
+            <strong>
+              {sent4 ? `${((100 * iv4) / sent4).toFixed(1)}%` : "–"}
+            </strong>
+            <small>
+              {iv4} interviews of {sent4} sent
+            </small>
+          </div>
+          <div className="kpi">
+            <h2>Waiting on you</h2>
+            <strong>{waiting}</strong>
+            <small>
+              {topics.length === 1 ? "1 task" : `${topics.length} tasks`}
+            </small>
+          </div>
+        </section>
+      </>
+    ),
+    timeline: (
+      <>
+        <section className="panel" id="timeline" aria-labelledby="timeline-h">
+          <div className="panel-head">
+            <h2 id="timeline-h">Run health</h2>
+            <span>
+              Pacific · from real run results ·{" "}
+              <Link href="/runs">Run now</Link>
+            </span>
+          </div>
+          <ol className="runs">
+            {[...cards, sitting].map((c, i) => (
+              <Fragment key={`${c.label}-${c.at.getTime()}`}>
+                {i === (nowAt === -1 ? cards.length : nowAt) ? (
+                  <li className="now-mark" aria-label={`Now, ${time(now)}`}>
+                    <span>Now {time(now)}</span>
+                  </li>
+                ) : null}
+                <li className={`run ${c.status}`}>
+                  <p>
+                    <span>{c === sitting ? "You" : time(c.at)}</span>
+                    <span
+                      className={`chip ${c === sitting ? (mine ? "tone-ready" : "tone-neutral") : CHIP[c.status][1]}`}
+                    >
+                      {c === sitting
+                        ? mine
+                          ? "Ready"
+                          : "Waiting"
+                        : CHIP[c.status][0]}
+                    </span>
+                  </p>
+                  <b>{c.label}</b>
+                  <small>{c.detail}</small>
+                  {c.error ? <small className="err">{c.error}</small> : null}
+                </li>
+              </Fragment>
+            ))}
+          </ol>
+        </section>
+      </>
+    ),
+    funnel: (
+      <>
+        <section className="stages" aria-label="This week in numbers">
+          {COLS.map((k, i) => (
+            <Fragment key={k}>
+              {i ? (
+                <span className="chev" aria-hidden="true">
+                  ›
+                </span>
+              ) : null}
+              <div className={`stage${n(thisWeek, k) ? "" : " zero"}`}>
+                <small>{LABELS[i]}</small>
+                <strong>{n(thisWeek, k)}</strong>
+              </div>
+            </Fragment>
+          ))}
+        </section>
+      </>
+    ),
+    regions: (
+      <>
+        <section className="panel flush" aria-labelledby="regions">
+          <div className="panel-head">
+            <h2 id="regions">Queue by region</h2>
+            <span>
+              {regions.size
+                ? `${10 - regions.size} regions with no roles today`
+                : "No roles queued today"}
+            </span>
+          </div>
+          {regions.size ? (
+            <div className="table-wrap">
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th scope="col">Region</th>
+                    <th scope="col">Queued</th>
+                    <th scope="col">Avg fit</th>
+                    <th scope="col">Resumes ready</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...regions].map(([g, r]) => (
+                    <tr key={g}>
+                      <td>{GEO[g] ?? "Unknown"}</td>
+                      <td>{r.queued}</td>
+                      <td>{Math.round(r.fit / r.queued)}</td>
+                      <td>{r.ready}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </section>
+      </>
+    ),
+    spend: (
+      <>
+        {spend != null ? (
+          <section className="panel" id="spend">
+            <div className="panel-head">
+              <h2>
+                AI spend,{" "}
+                {now.toLocaleDateString("en-US", {
+                  timeZone: TZ,
+                  month: "long",
+                })}
+              </h2>
+              <span>
+                {spendPct < 1 && spend > 0 ? "<1" : Math.round(spendPct)}% of $
+                {cap}
+              </span>
+            </div>
+            <div className="metric">${spend.toFixed(2)}</div>
+            <div className={`meter${spend >= cap * 0.8 ? " high" : ""}`}>
+              <span style={{ width: `${spendPct}%` }} />
+              <i className="mark" style={{ left: "80%" }} aria-hidden="true" />
+            </div>
+            <p className="marks">
+              <span>Alert at ${Math.round(cap * 0.8)}</span>
+              <span className="urgent-ink">Hard stop ${cap}</span>
+            </p>
+            <dl className="kv">
+              <dt>Claude</dt>
+              <dd>${spend.toFixed(2)}</dd>
+              <dt>Gemini</dt>
+              <dd>${gemini.toFixed(2)}</dd>
+            </dl>
+            <h3>Daily limits</h3>
+            {limits.map(([label, used, max]) => (
+              <div key={label} className="bar-row">
+                <span>{label}</span>
+                <b>
+                  {used}/{max}
+                </b>
+                <i
+                  style={{
+                    width: `${max ? Math.min(100, (100 * used) / max) : 0}%`,
+                  }}
+                />
+              </div>
+            ))}
+          </section>
+        ) : null}
+      </>
+    ),
+    weekly: (
+      <>
+        <section className="panel flush">
+          <div className="panel-head">
+            <h2>Pipeline by week</h2>
+            <Link href="/report">Open pipeline</Link>
+          </div>
+          <div className="table-wrap">
+            <table className="data">
+              <thead>
+                <tr>
+                  <th scope="col">Week of</th>
+                  <th scope="col">Found</th>
+                  <th scope="col">Sent</th>
+                  <th scope="col">Interviews</th>
+                </tr>
+              </thead>
+              <tbody>
+                {table.map((w) => (
+                  <tr
+                    key={String(w.week_start)}
+                    className={
+                      String(w.week_start) === monday ? "current" : undefined
+                    }
+                  >
+                    <td>{shortDay(String(w.week_start))}</td>
+                    <td>{n(w, "roles_found")}</td>
+                    <td>{n(w, "submitted")}</td>
+                    <td className="key">{n(w, "interviews")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </>
+    ),
+    alerts: (
+      <>
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Alerts</h2>
+            <span
+              className={`chip ${settings.telegram_chat_id ? "tone-good" : "tone-neutral"}`}
+            >
+              {telegram}
+            </span>
+          </div>
+          <p className="muted">
+            @taarssbot · quiet 10 PM to 6 AM · email codes always send
+          </p>
+        </section>
+      </>
+    ),
+  };
+  const slot = (col: "main" | "rail") =>
+    dashboardOrder(settings)
+      .filter((k) => WIDGETS[k][1] === col)
+      .map((k) => <Fragment key={k}>{widgets[k]}</Fragment>);
+
   return (
     <>
       <TopBar
@@ -276,239 +526,14 @@ export default async function Today() {
               </ul>
             </section>
 
-            <section className="kpis" aria-label="This week at a glance">
-              <div className="kpi">
-                <h2>Interviews this week</h2>
-                <strong>{n(thisWeek, "interviews")}</strong>
-                <small className={iv > 0 ? "up" : undefined}>
-                  {iv === 0
-                    ? "Same as last week"
-                    : `${iv > 0 ? "+" : ""}${iv} vs last week`}
-                </small>
-              </div>
-              <div className="kpi">
-                <h2>Submitted this week</h2>
-                <strong>{n(thisWeek, "submitted")}</strong>
-                <small>{n(thisWeek, "confirmed")} receipts matched</small>
-              </div>
-              <div className="kpi">
-                <h2>Response rate, 4 weeks</h2>
-                <strong>
-                  {sent4 ? `${((100 * iv4) / sent4).toFixed(1)}%` : "–"}
-                </strong>
-                <small>
-                  {iv4} interviews of {sent4} sent
-                </small>
-              </div>
-              <div className="kpi">
-                <h2>Waiting on you</h2>
-                <strong>{waiting}</strong>
-                <small>
-                  {topics.length === 1 ? "1 task" : `${topics.length} tasks`}
-                </small>
-              </div>
-            </section>
-
-            <section
-              className="panel"
-              id="timeline"
-              aria-labelledby="timeline-h"
-            >
-              <div className="panel-head">
-                <h2 id="timeline-h">Run health</h2>
-                <span>
-                  Pacific · from real run results ·{" "}
-                  <Link href="/runs">Run now</Link>
-                </span>
-              </div>
-              <ol className="runs">
-                {[...cards, sitting].map((c, i) => (
-                  <Fragment key={`${c.label}-${c.at.getTime()}`}>
-                    {i === (nowAt === -1 ? cards.length : nowAt) ? (
-                      <li className="now-mark" aria-label={`Now, ${time(now)}`}>
-                        <span>Now {time(now)}</span>
-                      </li>
-                    ) : null}
-                    <li className={`run ${c.status}`}>
-                      <p>
-                        <span>{c === sitting ? "You" : time(c.at)}</span>
-                        <span
-                          className={`chip ${c === sitting ? (mine ? "tone-ready" : "tone-neutral") : CHIP[c.status][1]}`}
-                        >
-                          {c === sitting
-                            ? mine
-                              ? "Ready"
-                              : "Waiting"
-                            : CHIP[c.status][0]}
-                        </span>
-                      </p>
-                      <b>{c.label}</b>
-                      <small>{c.detail}</small>
-                      {c.error ? (
-                        <small className="err">{c.error}</small>
-                      ) : null}
-                    </li>
-                  </Fragment>
-                ))}
-              </ol>
-            </section>
-
-            <section className="stages" aria-label="This week in numbers">
-              {COLS.map((k, i) => (
-                <Fragment key={k}>
-                  {i ? (
-                    <span className="chev" aria-hidden="true">
-                      ›
-                    </span>
-                  ) : null}
-                  <div className={`stage${n(thisWeek, k) ? "" : " zero"}`}>
-                    <small>{LABELS[i]}</small>
-                    <strong>{n(thisWeek, k)}</strong>
-                  </div>
-                </Fragment>
-              ))}
-            </section>
-
-            <section className="panel flush" aria-labelledby="regions">
-              <div className="panel-head">
-                <h2 id="regions">Queue by region</h2>
-                <span>
-                  {regions.size
-                    ? `${10 - regions.size} regions with no roles today`
-                    : "No roles queued today"}
-                </span>
-              </div>
-              {regions.size ? (
-                <div className="table-wrap">
-                  <table className="data">
-                    <thead>
-                      <tr>
-                        <th scope="col">Region</th>
-                        <th scope="col">Queued</th>
-                        <th scope="col">Avg fit</th>
-                        <th scope="col">Resumes ready</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[...regions].map(([g, r]) => (
-                        <tr key={g}>
-                          <td>{GEO[g] ?? "Unknown"}</td>
-                          <td>{r.queued}</td>
-                          <td>{Math.round(r.fit / r.queued)}</td>
-                          <td>{r.ready}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : null}
-            </section>
+            {slot("main")}
           </div>
 
           <aside
             className="rail"
             aria-label="Weekly trend, AI spend and alerts"
           >
-            {spend != null ? (
-              <section className="panel" id="spend">
-                <div className="panel-head">
-                  <h2>
-                    AI spend,{" "}
-                    {now.toLocaleDateString("en-US", {
-                      timeZone: TZ,
-                      month: "long",
-                    })}
-                  </h2>
-                  <span>
-                    {spendPct < 1 && spend > 0 ? "<1" : Math.round(spendPct)}%
-                    of ${cap}
-                  </span>
-                </div>
-                <div className="metric">${spend.toFixed(2)}</div>
-                <div className={`meter${spend >= cap * 0.8 ? " high" : ""}`}>
-                  <span style={{ width: `${spendPct}%` }} />
-                  <i
-                    className="mark"
-                    style={{ left: "80%" }}
-                    aria-hidden="true"
-                  />
-                </div>
-                <p className="marks">
-                  <span>Alert at ${Math.round(cap * 0.8)}</span>
-                  <span className="urgent-ink">Hard stop ${cap}</span>
-                </p>
-                <dl className="kv">
-                  <dt>Claude</dt>
-                  <dd>${spend.toFixed(2)}</dd>
-                  <dt>Gemini</dt>
-                  <dd>${gemini.toFixed(2)}</dd>
-                </dl>
-                <h3>Daily limits</h3>
-                {limits.map(([label, used, max]) => (
-                  <div key={label} className="bar-row">
-                    <span>{label}</span>
-                    <b>
-                      {used}/{max}
-                    </b>
-                    <i
-                      style={{
-                        width: `${max ? Math.min(100, (100 * used) / max) : 0}%`,
-                      }}
-                    />
-                  </div>
-                ))}
-              </section>
-            ) : null}
-
-            <section className="panel flush">
-              <div className="panel-head">
-                <h2>Pipeline by week</h2>
-                <Link href="/report">Open pipeline</Link>
-              </div>
-              <div className="table-wrap">
-                <table className="data">
-                  <thead>
-                    <tr>
-                      <th scope="col">Week of</th>
-                      <th scope="col">Found</th>
-                      <th scope="col">Sent</th>
-                      <th scope="col">Interviews</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {table.map((w) => (
-                      <tr
-                        key={String(w.week_start)}
-                        className={
-                          String(w.week_start) === monday
-                            ? "current"
-                            : undefined
-                        }
-                      >
-                        <td>{shortDay(String(w.week_start))}</td>
-                        <td>{n(w, "roles_found")}</td>
-                        <td>{n(w, "submitted")}</td>
-                        <td className="key">{n(w, "interviews")}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
-            <section className="panel">
-              <div className="panel-head">
-                <h2>Alerts</h2>
-                <span
-                  className={`chip ${settings.telegram_chat_id ? "tone-good" : "tone-neutral"}`}
-                >
-                  {telegram}
-                </span>
-              </div>
-              <p className="muted">
-                @taarssbot · quiet 10 PM to 6 AM · email codes always send
-              </p>
-            </section>
+            {slot("rail")}
           </aside>
         </div>
       </div>

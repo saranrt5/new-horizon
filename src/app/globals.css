@@ -1765,3 +1765,15 @@ a[aria-disabled="true"] {
   flex-wrap: wrap;
   gap: 6px;
 }
+
+/* Settings: one Today widget per row, show box left, position box right. */
+.widget-row {
+  display: flex;
+  align-items: center;
+}
+.widget-row > span {
+  flex: 1;
+}
+.widget-row input[type="number"] {
+  width: 56px;
+}

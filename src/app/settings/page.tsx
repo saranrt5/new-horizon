@@ -1,8 +1,15 @@
 import { getSupabase } from "@/lib/supabase";
+import {
+  dashboardOrder,
+  PRESETS,
+  WIDGET_KEYS,
+  WIDGETS,
+} from "@/lib/dashboard-widgets";
 import { LIMITS } from "@/lib/settings";
 import { ALERT_EVENTS } from "@/lib/telegram";
 import {
   saveAlertsAction,
+  saveDashboardAction,
   saveLimitsAction,
   saveProviderAction,
   telegramTestAction,
@@ -47,11 +54,61 @@ export default async function SettingsPage() {
       </div>
     );
   const off = new Set((s.alerts_off as string[] | null) ?? []);
+  const shown = dashboardOrder(s);
+  // Shown widgets in their saved order, then the hidden ones.
+  const rows = [...shown, ...WIDGET_KEYS.filter((k) => !shown.includes(k))];
   return (
     <>
       <TopBar title="Settings" />
       <div className="page">
         <div className="grid">
+          <section className="panel">
+            <div className="panel-head">
+              <h2>Dashboard</h2>
+              <span>Today, after the pinned Needs you list</span>
+            </div>
+            <div className="actions" style={{ marginBottom: 12 }}>
+              {Object.entries(PRESETS).map(([k, [label]]) => (
+                <ActionForm key={k} action={saveDashboardAction}>
+                  <input type="hidden" name="preset" value={k} />
+                  <PendingButton label={label} busy="Saving…" />
+                </ActionForm>
+              ))}
+            </div>
+            <ActionForm action={saveDashboardAction} className="settings-form">
+              {rows.map((k, i) => (
+                <label key={k} className="check widget-row">
+                  <input
+                    type="checkbox"
+                    name={`show_${k}`}
+                    defaultChecked={shown.includes(k)}
+                  />
+                  <span>
+                    {WIDGETS[k][0]}{" "}
+                    <span className="muted">
+                      {WIDGETS[k][1] === "rail" ? "side column" : "main column"}
+                    </span>
+                  </span>
+                  <input
+                    type="number"
+                    name={`pos_${k}`}
+                    min={1}
+                    max={WIDGET_KEYS.length}
+                    defaultValue={i + 1}
+                    aria-label={`Position of ${WIDGETS[k][0]}`}
+                  />
+                </label>
+              ))}
+              <p className="muted">
+                Tick to show. Lower numbers come first within each column.
+              </p>
+              <PendingButton
+                label="Save layout"
+                busy="Saving…"
+                className="button primary"
+              />
+            </ActionForm>
+          </section>
           <section className="panel">
             <div className="panel-head">
               <h2>Daily limits</h2>
