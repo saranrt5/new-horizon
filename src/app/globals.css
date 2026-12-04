@@ -1563,3 +1563,29 @@ kbd {
 .urgent-ink {
   color: var(--red);
 }
+
+/* Resumes: filter bar above the table. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.filters select,
+.filters input {
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.filters input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+td.files a {
+  color: var(--teal);
+}
