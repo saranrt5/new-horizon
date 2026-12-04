@@ -1,5 +1,11 @@
+import type { Assessment } from "../tailoring/schema";
 import type { Flag } from "../tailoring/validate";
-import { formAnswers, type BankRow, type Item, type ReviewStore } from "./store";
+import {
+  formAnswers,
+  type BankRow,
+  type Item,
+  type ReviewStore,
+} from "./store";
 
 /** In-memory store for tests and sample mode. Mirrors the database rules in 20261204000000_review.sql. */
 export class MemoryReviewStore implements ReviewStore {
@@ -16,41 +22,74 @@ export class MemoryReviewStore implements ReviewStore {
 
   async queue() {
     return this.items
-      .filter((i) => i.queueRank !== null && !i.applicationId && !this.skipped.has(i.roleId))
-      .sort((a, b) => (b.queueDate ?? "").localeCompare(a.queueDate ?? "") || a.queueRank! - b.queueRank!);
+      .filter(
+        (i) =>
+          i.queueRank !== null &&
+          !i.applicationId &&
+          !this.skipped.has(i.roleId),
+      )
+      .sort(
+        (a, b) =>
+          (b.queueDate ?? "").localeCompare(a.queueDate ?? "") ||
+          a.queueRank! - b.queueRank!,
+      );
   }
   async approve(roleId: string, resumeId: string, pdfSha256: string) {
     const i = this.find(roleId);
-    if (!i.resume || i.resume.id !== resumeId || i.resume.status !== "draft") throw new Error(`resume ${resumeId} is not a draft of role ${roleId}`);
-    if (i.resume.pdfSha256 !== pdfSha256) throw new Error("the PDF changed since it was shown");
+    if (!i.resume || i.resume.id !== resumeId || i.resume.status !== "draft")
+      throw new Error(`resume ${resumeId} is not a draft of role ${roleId}`);
+    if (i.resume.pdfSha256 !== pdfSha256)
+      throw new Error("the PDF changed since it was shown");
     i.resume.status = "approved";
     i.applicationId = `app_${roleId}`;
   }
   async skip(roleId: string) {
-    if (!(await this.queue()).some((i) => i.roleId === roleId)) throw new Error(`role ${roleId} is not in the review queue`);
+    if (!(await this.queue()).some((i) => i.roleId === roleId))
+      throw new Error(`role ${roleId} is not in the review queue`);
     this.skipped.add(roleId);
   }
   async readyToApply() {
-    return this.items.filter((i) => i.applicationId && !this.submitted.has(i.applicationId));
+    return this.items.filter(
+      (i) => i.applicationId && !this.submitted.has(i.applicationId),
+    );
   }
   async handOffToMuse(applicationId: string) {
-    const i = (await this.readyToApply()).find((x) => x.applicationId === applicationId);
-    if (!i || i.handedToMuse) throw new Error(`application ${applicationId} is not waiting for the user, or is already handed off`);
+    const i = (await this.readyToApply()).find(
+      (x) => x.applicationId === applicationId,
+    );
+    if (!i || i.handedToMuse)
+      throw new Error(
+        `application ${applicationId} is not waiting for the user, or is already handed off`,
+      );
     i.handedToMuse = true;
   }
   async takeBackFromMuse(applicationId: string) {
-    const i = (await this.readyToApply()).find((x) => x.applicationId === applicationId);
-    if (!i || !i.handedToMuse) throw new Error(`application ${applicationId} is not with Muse, or was already submitted`);
+    const i = (await this.readyToApply()).find(
+      (x) => x.applicationId === applicationId,
+    );
+    if (!i || !i.handedToMuse)
+      throw new Error(
+        `application ${applicationId} is not with Muse, or was already submitted`,
+      );
     i.handedToMuse = false;
   }
   async requestCode(applicationId: string) {
-    const i = (await this.readyToApply()).find((x) => x.applicationId === applicationId);
-    if (!i) throw new Error(`application ${applicationId} is not waiting to be submitted`);
+    const i = (await this.readyToApply()).find(
+      (x) => x.applicationId === applicationId,
+    );
+    if (!i)
+      throw new Error(
+        `application ${applicationId} is not waiting to be submitted`,
+      );
     i.codeRequested = true;
     i.emailCode = null;
   }
   async markSubmitted(applicationId: string) {
-    if (!(await this.readyToApply()).some((i) => i.applicationId === applicationId)) {
+    if (
+      !(await this.readyToApply()).some(
+        (i) => i.applicationId === applicationId,
+      )
+    ) {
       throw new Error(`application ${applicationId} is not ready for the user`);
     }
     this.submitted.add(applicationId);
@@ -59,21 +98,172 @@ export class MemoryReviewStore implements ReviewStore {
 
 /** Made-up answer bank for sample mode and tests (the real one lives in Supabase, never in git). */
 export const SAMPLE_BANK: BankRow[] = [
-  { question_key: "contact.name", question: "Full name", answer: "Sam Example", status: "confirmed", use_in: "form" },
-  { question_key: "contact.email", question: "Email", answer: "sam@example.com", status: "confirmed", use_in: "form" },
-  { question_key: "contact.phone", question: "Phone", answer: "+1-555-010-0000", status: "confirmed", use_in: "form" },
-  { question_key: "work.current_company", question: "Current company", answer: "Example Corp", status: "confirmed", use_in: "form" },
-  { question_key: "work_auth.us.authorized", question: "Authorized to work in the US?", answer: "Yes (H-1B)", status: "confirmed", use_in: "form" },
-  { question_key: "work_auth.us.sponsorship", question: "Need sponsorship now or later?", answer: "Yes, H-1B transfer", status: "confirmed", use_in: "form" },
-  { question_key: "work_auth.india.authorized", question: "Authorized to work in India?", answer: "Yes (citizen)", status: "confirmed", use_in: "form" },
-  { question_key: "work_auth.india.sponsorship", question: "Need sponsorship?", answer: "No", status: "confirmed", use_in: "form" },
-  { question_key: "eeo.veteran", question: "Veteran status", answer: null, status: "open", use_in: "form" },
-  { question_key: "resume.fraud_rules", question: "Tuned fraud rules", answer: "yes", status: "confirmed_no_numbers", use_in: "resume" },
+  {
+    question_key: "contact.name",
+    question: "Full name",
+    answer: "Sam Example",
+    status: "confirmed",
+    use_in: "form",
+  },
+  {
+    question_key: "contact.email",
+    question: "Email",
+    answer: "sam@example.com",
+    status: "confirmed",
+    use_in: "form",
+  },
+  {
+    question_key: "contact.phone",
+    question: "Phone",
+    answer: "+1-555-010-0000",
+    status: "confirmed",
+    use_in: "form",
+  },
+  {
+    question_key: "work.current_company",
+    question: "Current company",
+    answer: "Example Corp",
+    status: "confirmed",
+    use_in: "form",
+  },
+  {
+    question_key: "work_auth.us.authorized",
+    question: "Authorized to work in the US?",
+    answer: "Yes (H-1B)",
+    status: "confirmed",
+    use_in: "form",
+  },
+  {
+    question_key: "work_auth.us.sponsorship",
+    question: "Need sponsorship now or later?",
+    answer: "Yes, H-1B transfer",
+    status: "confirmed",
+    use_in: "form",
+  },
+  {
+    question_key: "work_auth.india.authorized",
+    question: "Authorized to work in India?",
+    answer: "Yes (citizen)",
+    status: "confirmed",
+    use_in: "form",
+  },
+  {
+    question_key: "work_auth.india.sponsorship",
+    question: "Need sponsorship?",
+    answer: "No",
+    status: "confirmed",
+    use_in: "form",
+  },
+  {
+    question_key: "eeo.veteran",
+    question: "Veteran status",
+    answer: null,
+    status: "open",
+    use_in: "form",
+  },
+  {
+    question_key: "resume.fraud_rules",
+    question: "Tuned fraud rules",
+    answer: "yes",
+    status: "confirmed_no_numbers",
+    use_in: "resume",
+  },
 ];
+
+const SAMPLE_SCORECARD: Assessment = {
+  hiring_goal: "Own fraud decisioning for card payments at senior level.",
+  eligibility: [],
+  criteria: [
+    {
+      name: "Fraud rules",
+      weight: 30,
+      must_have: true,
+      before: 50,
+      before_evidence: "M2:7 buried on page 2",
+      after: 75,
+      after_evidence: "Moved to the first role",
+      new_from_notes: false,
+    },
+    {
+      name: "Chargebacks",
+      weight: 20,
+      must_have: true,
+      before: 75,
+      before_evidence: "M2:9",
+      after: 100,
+      after_evidence: "55% fewer chargebacks up top",
+      new_from_notes: false,
+    },
+    {
+      name: "SQL",
+      weight: 15,
+      must_have: false,
+      before: 0,
+      before_evidence: "",
+      after: 0,
+      after_evidence: "",
+      new_from_notes: false,
+    },
+  ],
+  readability: ["a", "b", "c", "d", "e"].map((check) => ({
+    check,
+    before: 1,
+    after: 2,
+  })),
+  keywords: [
+    {
+      term: "fraud decisioning",
+      importance: "must",
+      before: "different_words",
+      after: "demonstrated",
+      evidence: "First bullet",
+    },
+    {
+      term: "chargebacks",
+      importance: "must",
+      before: "in_notes",
+      after: "demonstrated",
+      evidence: "Second bullet",
+    },
+    {
+      term: "SQL",
+      importance: "nice",
+      before: "missing",
+      after: "missing",
+      evidence: "No master mentions SQL",
+    },
+  ],
+  still_missing: ["SQL"],
+  red_flags: [
+    {
+      concern: "SQL is required",
+      evidence: "Post lists SQL",
+      why_it_matters: "Screeners filter on it",
+      resolution: "Answer the question below",
+      status: "open",
+    },
+  ],
+  new_concerns: [],
+  biggest_reason: "Fraud work moved to the top of page 1.",
+  skim: {
+    qualified_for: "Senior PM, fraud and risk",
+    remembered: ["55% fewer chargebacks", "checkout +11%"],
+  },
+};
 
 /** Three made-up roles: two with a draft resume, one still being tailored. */
 export function sampleItems(): Item[] {
-  const base = { carriedOver: false, applicationId: null, handedToMuse: false, codeRequested: false, emailCode: null, queueDate: "2026-12-02", fitScoreAfter: null, breakdown: null, topMisses: [] as string[] };
+  const base = {
+    carriedOver: false,
+    applicationId: null,
+    handedToMuse: false,
+    codeRequested: false,
+    emailCode: null,
+    queueDate: "2026-12-02",
+    fitScoreAfter: null,
+    breakdown: null,
+    topMisses: [] as string[],
+  };
   const resume = (id: string, why: string, gaps: string[], flags: Flag[]) => ({
     id,
     status: "draft" as const,
@@ -103,12 +293,22 @@ export function sampleItems(): Item[] {
       fitScoreAfter: 92,
       breakdown: { required: 44, responsibilities: 18, domain: 14, level: 13 },
       topMisses: ["SQL for ad hoc risk analysis", "Chargeback dispute tooling"],
-      resume: resume(
-        "res_1",
-        "Northwind's post asks for someone to \"own fraud decisioning end to end\", which is the work I led on the payments fraud platform. I want to join because the risk team ships to every merchant.",
-        ["SQL listed as required; no master mentions SQL"],
-        [{ path: "competencies[1].items[2]", text: "Digital Wallets (Apple Pay, Google Pay)", reason: "Only in master 1: confirm before approving" }],
-      ),
+      resume: {
+        ...resume(
+          "res_1",
+          'Northwind\'s post asks for someone to "own fraud decisioning end to end", which is the work I led on the payments fraud platform. I want to join because the risk team ships to every merchant.',
+          ["SQL listed as required; no master mentions SQL"],
+          [
+            {
+              path: "competencies[1].items[2]",
+              text: "Digital Wallets (Apple Pay, Google Pay)",
+              reason: "Only in master 1: confirm before approving",
+            },
+          ],
+        ),
+        assessment: SAMPLE_SCORECARD,
+        questions: ["Did you write SQL for the chargeback analysis?"],
+      },
       answers: us.answers,
       openQuestions: us.open,
     },
@@ -127,7 +327,12 @@ export function sampleItems(): Item[] {
       fitScore: 74,
       breakdown: { required: 36, responsibilities: 15, domain: 11, level: 12 },
       topMisses: ["Loyalty program P&L ownership"],
-      resume: resume("res_2", "Lumen's loyalty program funds rewards with partner brands, as the program I ran did.", [], []),
+      resume: resume(
+        "res_2",
+        "Lumen's loyalty program funds rewards with partner brands, as the program I ran did.",
+        [],
+        [],
+      ),
       answers: us.answers,
       openQuestions: us.open,
     },

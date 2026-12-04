@@ -3,14 +3,15 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 
+// Lucide icons (calendar, clipboard-check, send, kanban, file-text, circle-play, settings).
 const LINKS = [
-  { href: "/", label: "Today", icon: <><circle cx="12" cy="14" r="6" /><path d="M2 14h20" /></> },
-  { href: "/review", label: "Review", icon: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h3" /></> },
-  { href: "/apply", label: "Submit", icon: <path d="M4 12l5 5L20 6" /> },
-  { href: "/report", label: "Pipeline", icon: <path d="M4 5h16M7 10h10M10 15h4M11 20h2" /> },
-  { href: "/resumes", label: "Resumes", icon: <><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v4h4" /></> },
-  { href: "/runs", label: "Runs", icon: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></> },
-  { href: "/settings", label: "Settings", icon: <><circle cx="12" cy="12" r="3" /><path d="M4 12h3M17 12h3M12 4v3M12 17v3" /></> },
+  { href: "/", label: "Today", icon: <><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01" /></> },
+  { href: "/review", label: "Review", icon: <><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="m9 14 2 2 4-4" /></> },
+  { href: "/apply", label: "Submit", icon: <><path d="M14.5 21.7a.5.5 0 0 0 .9-.1L22 3.6a.5.5 0 0 0-.6-.6L3.4 9.6a.5.5 0 0 0-.1.9l7.5 3.1a2 2 0 0 1 1.1 1.1z" /><path d="m21.9 2.1-10.9 10.9" /></> },
+  { href: "/report", label: "Pipeline", icon: <><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M8 7v7M12 7v4M16 7v9" /></> },
+  { href: "/resumes", label: "Resumes", icon: <><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z" /><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8" /></> },
+  { href: "/runs", label: "Runs", icon: <><circle cx="12" cy="12" r="10" /><path d="m10 8 6 4-6 4z" /></> },
+  { href: "/settings", label: "Settings", icon: <><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></> },
 ];
 
 /** Side menu on wide screens, bottom tab bar on phones (CSS decides). */
@@ -33,7 +34,7 @@ export function Nav({ counts }: { counts: Record<string, number> }) {
     <nav className="nav" aria-label="Main">
       {LINKS.map((l) => (
         <Link key={l.href} href={l.href} title={`${l.label} (press ${LINKS.indexOf(l) + 1})`} aria-current={path === l.href ? "page" : undefined}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">{l.icon}</svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{l.icon}</svg>
           {l.label}
           {counts[l.href] ? <b className="count">{counts[l.href]}</b> : null}
         </Link>
