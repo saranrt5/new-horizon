@@ -3,7 +3,9 @@ import { Fragment } from "react";
 import { hotTopics, runTopics, stuckTopic } from "@/lib/dashboard";
 import { reviewStore } from "@/lib/review/server";
 import {
+  collapsePresses,
   pacificDay,
+  pendingTailoring,
   todayRuns,
   type RunCard,
   type RunRow,
@@ -24,6 +26,7 @@ import { trackingReport } from "@/lib/tracking/supabase";
 import { InterviewBoard } from "./interview-board";
 import { GEO } from "./role-card";
 import { TailorNowButton } from "./action-form";
+import { RefreshEvery } from "./refresh-every";
 import { TopBar } from "./top-bar";
 
 export const dynamic = "force-dynamic";
@@ -94,6 +97,7 @@ export default async function Today() {
     firstRun,
     stuck,
     board,
+    busy,
   ] = await Promise.all([
     store ? store.queue() : [],
     store ? store.readyToApply() : [],
@@ -141,6 +145,7 @@ export default async function Today() {
       ? new SupabaseTailoringStore(db).stuckRoles(MAX_ATTEMPTS).catch(() => [])
       : [],
     db ? interviewBoard(db).catch(() => []) : [],
+    db ? pendingTailoring(db).catch(() => null) : null,
   ]);
   const cap = Number(settings.monthly_spend_cap_usd ?? 90);
   const cards = todayRuns(runRows, now, firstRun);
@@ -201,7 +206,9 @@ export default async function Today() {
     status: "upcoming",
     detail: mine ? `${mine} ready to submit` : "Nothing ready yet",
   };
-  const nowAt = cards.findIndex((c) => c.at > now);
+  const shown = collapsePresses(cards);
+  const nowAt = shown.findIndex((c) => c.at > now);
+  const running = cards.filter((c) => c.status === "running");
   const telegram = settings.telegram_chat_id
     ? "Telegram connected"
     : "Telegram not linked";
@@ -255,16 +262,22 @@ export default async function Today() {
             </span>
           </div>
           <ol className="runs">
-            {[...cards, sitting].map((c, i) => (
+            {[...shown, sitting].map((c, i) => (
               <Fragment key={`${c.label}-${c.at.getTime()}`}>
-                {i === (nowAt === -1 ? cards.length : nowAt) ? (
+                {i === (nowAt === -1 ? shown.length : nowAt) ? (
                   <li className="now-mark" aria-label={`Now, ${time(now)}`}>
                     <span>Now {time(now)}</span>
                   </li>
                 ) : null}
                 <li className={`run ${c.status}`}>
                   <p>
-                    <span>{c === sitting ? "You" : time(c.at)}</span>
+                    <span>
+                      {c === sitting
+                        ? "You"
+                        : c.until
+                          ? `${time(c.at)} – ${time(c.until)}`
+                          : time(c.at)}
+                    </span>
                     <span
                       className={`chip ${c === sitting ? (mine ? "tone-ready" : "tone-neutral") : CHIP[c.status][1]}`}
                     >
@@ -275,8 +288,14 @@ export default async function Today() {
                         : CHIP[c.status][0]}
                     </span>
                   </p>
-                  <b>{c.label}</b>
-                  <small>{c.detail}</small>
+                  <b>
+                    {c.presses
+                      ? c.label.replace("(Run now)", `(Run now ×${c.presses})`)
+                      : c.label}
+                  </b>
+                  <small>
+                    {c.presses ? `Latest: ${c.detail}` : c.detail}
+                  </small>
                   {c.error ? <small className="err">{c.error}</small> : null}
                 </li>
               </Fragment>
@@ -479,6 +498,53 @@ export default async function Today() {
         ) : null}
         <div className="workspace">
           <div className="main">
+            <section className="panel" aria-labelledby="now-h">
+              <div className="panel-head">
+                <h2 id="now-h">Happening now</h2>
+                <span>
+                  {busy || running.length ? (
+                    <Link href="/runs">View runs</Link>
+                  ) : (
+                    time(now)
+                  )}
+                </span>
+              </div>
+              <ul className="happening" role="status">
+                {busy ? (
+                  <li>
+                    <i className="spinner" aria-hidden="true" />
+                    <span>
+                      Tailoring{" "}
+                      {busy.count === 1 ? "1 resume" : `${busy.count} resumes`}{" "}
+                      · sent {time(busy.since)} · collected by the next
+                      tailoring run
+                    </span>
+                  </li>
+                ) : null}
+                {running.map((c) => (
+                  <li key={c.at.getTime()}>
+                    <i className="spinner" aria-hidden="true" />
+                    <span>
+                      {c.label} · started {time(c.at)}
+                    </span>
+                  </li>
+                ))}
+                {!busy && !running.length ? (
+                  <li>
+                    <i className="dot good" aria-hidden="true" />
+                    <span>
+                      Nothing running.{" "}
+                      {next
+                        ? `Next: ${next.label.toLowerCase()} at ${time(next.at)}.`
+                        : "Next: find new roles at 2:00 AM."}
+                    </span>
+                  </li>
+                ) : null}
+              </ul>
+              {/* Keeps the widget current while work is in flight. */}
+              {busy || running.length ? <RefreshEvery ms={60_000} /> : null}
+            </section>
+
             <section className="panel flush" aria-labelledby="needs">
               <div className="panel-head">
                 <h2 id="needs">Needs you</h2>
