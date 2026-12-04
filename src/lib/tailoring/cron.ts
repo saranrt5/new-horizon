@@ -2,7 +2,7 @@ import "server-only";
 import { getSupabase } from "../supabase";
 import type { TailorDeps } from "./pipeline";
 import { SupabaseTailoringStore } from "./store-supabase";
-import { geminiFirstTailorer } from "../gemini";
+import { aiProvider, geminiFirstTailorer } from "../gemini";
 import { AnthropicBatchTailorer } from "./tailorer";
 
 /** Production wiring. Null (and a 503) until Supabase exists. */
@@ -15,6 +15,6 @@ export function tailoringDeps(): TailorDeps | null {
   const sendToGemini = process.env.GEMINI_TAILORING !== "off";
   return {
     store: new SupabaseTailoringStore(db),
-    tailorer: claude && geminiFirstTailorer(claude, sendToGemini),
+    tailorer: claude && geminiFirstTailorer(claude, sendToGemini, aiProvider(db)),
   };
 }

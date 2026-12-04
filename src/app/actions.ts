@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { reviewStore } from "@/lib/review/server";
 import { logRun } from "@/lib/runs";
 import { LIMITS } from "@/lib/settings";
+import { AI_PROVIDERS, type AiProvider } from "@/lib/gemini";
 import { ALERT_EVENTS } from "@/lib/telegram";
 import { getSupabase } from "@/lib/supabase";
 import { tailoringDeps } from "@/lib/tailoring/cron";
@@ -74,6 +75,17 @@ export async function saveAlertsAction(fd: FormData) {
   if (!db) throw new Error("Database is not configured");
   const off = ALERT_EVENTS.filter((e) => fd.get(e) !== "on");
   const { error } = await db.from("app_settings").update({ alerts_off: off }).eq("id", true);
+  if (error) throw new Error(error.message);
+  revalidatePath("/settings");
+}
+
+/** Settings: which AI runs scoring and tailoring from the next run. Batches already sent are collected as before. */
+export async function saveProviderAction(fd: FormData) {
+  const db = getSupabase();
+  if (!db) throw new Error("Database is not configured");
+  const p = fd.get("ai_provider") as AiProvider;
+  if (!AI_PROVIDERS.includes(p)) throw new Error("unknown AI provider");
+  const { error } = await db.from("app_settings").update({ ai_provider: p }).eq("id", true);
   if (error) throw new Error(error.message);
   revalidatePath("/settings");
 }
