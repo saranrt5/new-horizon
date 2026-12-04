@@ -737,7 +737,11 @@ table.data tr.current td.key {
   background: var(--border-strong);
   min-height: 2px;
 }
-.bars div:last-child span {
+.bars div:last-child small {
+  color: var(--ink);
+  font-weight: 600;
+}
+.bars div.met span {
   background: var(--teal);
 }
 .bars small {
