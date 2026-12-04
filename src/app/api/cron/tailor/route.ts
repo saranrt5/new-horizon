@@ -1,10 +1,10 @@
 import { guardCron } from "@/lib/discovery/cron";
 import { monthSpendUsd } from "@/lib/spend";
-import { logRun } from "@/lib/runs";
+import { loadTodayRuns, logRun } from "@/lib/runs";
 import { getSupabase } from "@/lib/supabase";
 import { tailoringDeps } from "@/lib/tailoring/cron";
 import { runTailorCollect, runTailorSubmit } from "@/lib/tailoring/pipeline";
-import { cronFailed, notify, spendAlert, tailorAlerts } from "@/lib/telegram";
+import { cronFailed, notify, silentFailureAlerts, spendAlert, tailorAlerts } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -26,12 +26,14 @@ export async function GET(req: Request) {
       collected: await runTailorCollect(deps),
       submitted: await runTailorSubmit(deps),
     }));
-    const [spend, cap] = await Promise.all([
+    // shortcut: the 10 AM tailor run is the last check of the day, so if it never fires nothing reports it; add a later cron if that happens.
+    const [spend, cap, runs] = await Promise.all([
       monthSpendUsd(db, now),
       db.from("app_settings").select("monthly_spend_cap_usd").single().then((r) => Number(r.data?.monthly_spend_cap_usd ?? 90)),
+      loadTodayRuns(db, now),
     ]);
     const spent = spendAlert(spend, cap, now);
-    await notify(db, [...tailorAlerts(collected, now.toISOString().slice(0, 13)), ...(spent ? [spent] : [])], now);
+    await notify(db, [...tailorAlerts(collected, now.toISOString().slice(0, 13)), ...silentFailureAlerts(runs), ...(spent ? [spent] : [])], now);
     return Response.json({ collected, submitted });
   } catch (e) {
     await notify(db, [cronFailed("tailoring", e, now)], now);

@@ -11,6 +11,16 @@ export interface RunRow {
   error: string | null;
 }
 
+/** Today's (Pacific) run cards from run_log, for checks that run inside a cron. Empty until the run_log migration exists. */
+export async function loadTodayRuns(db: SupabaseClient, now: Date): Promise<RunCard[]> {
+  const [rows, first] = await Promise.all([
+    db.from("run_log").select("job, started_at, finished_at, ok, summary, error").gte("started_at", new Date(pacificDay(now)).toISOString()),
+    db.from("run_log").select("started_at").order("started_at").limit(1),
+  ]);
+  if (rows.error || first.error) return [];
+  return todayRuns(rows.data as RunRow[], now, first.data[0] ? new Date(first.data[0].started_at) : null);
+}
+
 /** Runs fn and records it in run_log. Logging never fails the run; fn's own error is rethrown. */
 export async function logRun<T>(db: SupabaseClient, job: Job, fn: () => Promise<T>): Promise<T> {
   const { data } = await db.from("run_log").insert({ job }).select("id").maybeSingle().then(
