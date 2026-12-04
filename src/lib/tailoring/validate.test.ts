@@ -227,6 +227,12 @@ describe("scorecard", () => {
     expect(msgs).toMatch(/60 is not/);
     expect(msgs).toMatch(/4 readability/);
     expect(msgs).toMatch(/3 is not 0, 1 or 2/);
+    const y = a();
+    y.criteria[0].weight = 50;
+    y.criteria[1].weight = 0;
+    y.criteria[2].weight = -5;
+    y.criteria[3].weight = 35;
+    expect(checkAssessment(y).map((i) => i.message).join(" | ")).toMatch(/weight -5;.*weight 0;|weight 0;.*weight -5;/);
     expect(codes({ ...goodOutput(), assessment: x })).toContain("scorecard");
   });
 });

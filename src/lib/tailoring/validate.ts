@@ -344,6 +344,7 @@ export function checkAssessment(a: Assessment): Issue[] {
   const total = a.criteria.reduce((s, c) => s + c.weight, 0);
   if (total !== 90) bad("criteria", `weights sum to ${total}; they must sum to 90 (readability holds the other 10)`);
   a.criteria.forEach((c, i) => {
+    if (!(Number.isInteger(c.weight) && c.weight >= 1)) bad(`criteria[${i}].weight`, `weight ${c.weight}; each weight is a whole number of at least 1`);
     for (const k of ["before", "after"] as const) if (!CREDITS.includes(c[k])) bad(`criteria[${i}].${k}`, `${c[k]} is not 0, 25, 50, 75 or 100`);
   });
   if (a.readability.length !== 5) bad("readability", `${a.readability.length} readability checks; use exactly 5`);
