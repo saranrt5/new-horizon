@@ -1,6 +1,7 @@
 import { monthSpendUsd } from "@/lib/spend";
 import { getSupabase } from "@/lib/supabase";
 import { trackingReport } from "@/lib/tracking/supabase";
+import Link from "next/link";
 import { TopBar } from "../top-bar";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,11 @@ export default async function PipelinePage() {
         <p className="notice">Database not connected yet, so there is nothing to report.</p>
       </div>
     );
-  const [{ weeks, overdue }, spend] = await Promise.all([trackingReport(db), monthSpendUsd(db, new Date())]);
+  const [{ weeks, overdue }, spend, { data: recent }] = await Promise.all([
+    trackingReport(db),
+    monthSpendUsd(db, new Date()),
+    db.from("roles").select("id, company, title, status, created_at").order("created_at", { ascending: false }).limit(25),
+  ]);
   const oldestFirst = [...weeks].reverse();
   const top = Math.max(1, ...weeks.map((w) => Number(w.interviews)));
   return (
@@ -85,6 +90,31 @@ export default async function PipelinePage() {
         ) : (
           <p className="notice">No activity yet.</p>
         )}
+
+        <section className="panel flush" aria-labelledby="recent">
+          <div className="panel-head">
+            <h2 id="recent">Latest roles</h2>
+            <span>Open one to see its full timeline</span>
+          </div>
+          {recent?.length ? (
+            <ul className="list">
+              {recent.map((r) => (
+                <li key={r.id} className="list-row">
+                  <Link href={`/role/${r.id}`}>
+                    {r.company}, {r.title}
+                  </Link>
+                  <span className="muted">
+                    {r.status.replace("_", " ")} · {day(r.created_at)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted" style={{ padding: 16 }}>
+              No roles found yet.
+            </p>
+          )}
+        </section>
 
         <div className="grid">
           <section className="panel" id="receipts" aria-labelledby="receipts-h">

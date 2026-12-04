@@ -1238,3 +1238,46 @@ kbd {
   padding-left: 18px;
   color: var(--ink-2);
 }
+
+/* Runs and Settings. */
+.data td.wrap {
+  white-space: normal;
+  min-width: 220px;
+}
+.data .err {
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+.settings-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+.settings-form label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.settings-form label.check {
+  justify-content: flex-start;
+}
+.settings-form input[type="number"] {
+  width: 84px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  background: var(--surface);
+  color: var(--ink);
+}
+.settings-form .button {
+  justify-self: start;
+  margin-top: 4px;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
