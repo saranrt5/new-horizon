@@ -1,4 +1,5 @@
 import type { Item } from "@/lib/review/store";
+import { Scorecard } from "./scorecard";
 
 export const GEO: Record<string, string> = {
   bay_area: "Bay Area",
@@ -76,6 +77,7 @@ export function RoleCard({ item, children, hideResume }: { item: Item; children?
               <span className="muted">{r.fileName}</span>
             </div>
           </details>
+          {r.assessment ? <Scorecard a={r.assessment} questions={r.questions ?? []} /> : null}
           <details>
             <summary>
               Gaps <small>{r.gaps.length}</small>

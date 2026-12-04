@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { bank, goodOutput, JD } from "./__fixtures__/fixture";
 import { parseRef, quoteIn, resolveRef } from "./sources";
-import { capitalRuns, umbrellas, validateOutput } from "./validate";
+import { assessmentTotals, isTailoredOutput, type Assessment } from "./schema";
+import { capitalRuns, checkAssessment, umbrellas, validateOutput } from "./validate";
 
 const codes = (o = goodOutput()) => validateOutput(bank(), o, JD).errors.map((e) => e.code);
 
@@ -184,5 +185,48 @@ describe("isTailoredOutput", () => {
     const bad = structuredClone(good) as unknown as { experience: Record<string, unknown>[] };
     delete bad.experience[0].scope;
     expect(isTailoredOutput(bad)).toBe(false);
+  });
+});
+
+describe("scorecard", () => {
+  const a = (): Assessment => ({
+    hiring_goal: "Own fraud rules for online payments at senior level.",
+    eligibility: [],
+    criteria: [
+      { name: "Fraud rules", weight: 30, must_have: true, before: 50, before_evidence: "M2:7", after: 75, after_evidence: "moved up", new_from_notes: false },
+      { name: "Chargebacks", weight: 20, must_have: true, before: 75, before_evidence: "", after: 75, after_evidence: "", new_from_notes: false },
+      { name: "Checkout", weight: 15, must_have: false, before: 25, before_evidence: "", after: 50, after_evidence: "", new_from_notes: true },
+      { name: "SQL", weight: 15, must_have: false, before: 0, before_evidence: "", after: 0, after_evidence: "", new_from_notes: false },
+      { name: "Stakeholders", weight: 10, must_have: false, before: 100, before_evidence: "", after: 100, after_evidence: "", new_from_notes: false },
+    ],
+    readability: ["a", "b", "c", "d", "e"].map((check) => ({ check, before: 1, after: 2 })),
+    keywords: [],
+    still_missing: [],
+    red_flags: [],
+    new_concerns: [],
+    biggest_reason: "Fraud work moved to the top.",
+    skim: { qualified_for: "Senior PM, fraud", remembered: ["55% fewer chargebacks", "checkout +11%"] },
+  });
+
+  it("adds up weights x credit plus readability, and accepts a well-formed card", () => {
+    // before: 15 + 15 + 3.75 + 0 + 10 + 5 = 48.75; after: 22.5 + 15 + 7.5 + 0 + 10 + 10 = 65
+    expect(assessmentTotals(a())).toEqual({ before: 49, after: 65, change: 16 });
+    expect(checkAssessment(a())).toEqual([]);
+    expect(isTailoredOutput({ ...goodOutput(), assessment: a() })).toBe(true);
+    expect(codes({ ...goodOutput(), assessment: a() })).not.toContain("scorecard");
+  });
+
+  it("rejects weights that do not sum to 90, off-step credit and bad readability", () => {
+    const x = a();
+    x.criteria[0].weight = 35;
+    x.criteria[1].after = 60 as never;
+    x.readability = x.readability.slice(0, 4);
+    x.readability[0].after = 3;
+    const msgs = checkAssessment(x).map((i) => i.message).join(" | ");
+    expect(msgs).toMatch(/sum to 95/);
+    expect(msgs).toMatch(/60 is not/);
+    expect(msgs).toMatch(/4 readability/);
+    expect(msgs).toMatch(/3 is not 0, 1 or 2/);
+    expect(codes({ ...goodOutput(), assessment: x })).toContain("scorecard");
   });
 });

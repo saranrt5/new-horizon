@@ -59,7 +59,7 @@ function reviewNotes(bank: SourceBank, o: TailoredOutput): string[] {
     o.why_company.map((s) => `${s.text.trim()}${s.motivation ? "*" : ""}`).join(" ") || "None drafted.",
     ...list("CUT (master 2 bullets not used)", cutBullets(bank, o), "Nothing cut."),
     ...list("NOT CLAIMED (the job asks, no master supports)", o.gaps, "Nothing."),
-    ...list("WOULD BE STRONGER WITH", (o.questions ?? []).slice(0, 5), "Nothing to ask."),
+    ...list("WOULD BE STRONGER WITH", (o.questions ?? []).slice(0, 3), "Nothing to ask."),
   ];
 }
 

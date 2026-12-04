@@ -12,7 +12,7 @@
  *    claim just one item;
  *  - every role in master 2 appears, with title, employer and dates as written.
  */
-import { resumeLines, type Cite, type TailoredOutput } from "./schema";
+import { resumeLines, type Assessment, type Cite, type TailoredOutput } from "./schema";
 import { norm, parseRef, quoteIn, refInRole, resolveRef, roleSections, type Master, type SourceBank } from "./sources";
 
 export interface Issue {
@@ -328,9 +328,29 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
   if (o.why_company.length > 0 && (whyWordCount < 100 || whyWordCount > 200)) {
     warnings.push({ code: "why_length", path: "why_company", message: `${whyWordCount} words; aim for 120-180` });
   }
+  if (o.assessment) errors.push(...checkAssessment(o.assessment));
   if (o.summary.length < 2) warnings.push({ code: "short_summary", path: "summary", message: "summary under 2 sentences" });
 
   return { ok: errors.length === 0, errors, warnings, flags, wordCount, whyWordCount };
+}
+
+const CREDITS = [0, 25, 50, 75, 100];
+
+/** The scorecard's arithmetic: 5-8 criteria worth 90 points, allowed credit steps, five readability checks of 0-2. */
+export function checkAssessment(a: Assessment): Issue[] {
+  const out: Issue[] = [];
+  const bad = (path: string, message: string) => out.push({ code: "scorecard", path: `assessment.${path}`, message });
+  if (a.criteria.length < 5 || a.criteria.length > 8) bad("criteria", `${a.criteria.length} criteria; use 5-8`);
+  const total = a.criteria.reduce((s, c) => s + c.weight, 0);
+  if (total !== 90) bad("criteria", `weights sum to ${total}; they must sum to 90 (readability holds the other 10)`);
+  a.criteria.forEach((c, i) => {
+    for (const k of ["before", "after"] as const) if (!CREDITS.includes(c[k])) bad(`criteria[${i}].${k}`, `${c[k]} is not 0, 25, 50, 75 or 100`);
+  });
+  if (a.readability.length !== 5) bad("readability", `${a.readability.length} readability checks; use exactly 5`);
+  a.readability.forEach((r, i) => {
+    for (const k of ["before", "after"] as const) if (!(Number.isInteger(r[k]) && r[k] >= 0 && r[k] <= 2)) bad(`readability[${i}].${k}`, `${r[k]} is not 0, 1 or 2`);
+  });
+  return out;
 }
 
 /**

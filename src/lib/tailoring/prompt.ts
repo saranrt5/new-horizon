@@ -1,5 +1,7 @@
 /**
- * Tailoring instructions. Same rules as the approved pilot prompt
+ * Tailoring instructions. Saran's scorecard method (2026-12-04: build a frozen
+ * scorecard, diagnose the original, rewrite for a PM hiring decision, re-score)
+ * on top of the extract-only rules of the approved pilot prompt
  * (pilot/TAILORING-PROMPT-v2.md), aligned with the resume-tailor skill
  * (PM addendum v3, 2026-12-01), restated for structured output.
  * The system prompt and the numbered masters are identical for every role,
@@ -8,7 +10,7 @@
 import { TAILOR_SHAPE } from "./schema";
 import { bankForPrompt, type SourceBank } from "./sources";
 
-export const TAILOR_PROMPT_VERSION = "tailor-v3-skill-aligned";
+export const TAILOR_PROMPT_VERSION = "tailor-v4-scorecard";
 
 export const RULES = `You tailor one person's resume for one job. You only EXTRACT from the master resumes below. You never invent.
 
@@ -26,9 +28,36 @@ Hard rules
 11. "why_company": a 120-180 word answer to "Why do you want to join this company?", one sentence per entry. Ground each sentence in the job post (jd_quotes: words copied exactly from it) and/or the masters (cites). No invented personal motivation, history or numbers. Set "motivation" true for each sentence about why he wants to join; he rewrites those himself.
 12. Contact details and name come from the template; do not write them.
 13. Say only what the cited lines say: most words of each line should come from them.
-14. Level: read the level from the job's title and scope (APM to Director of PM, or TPM). It changes what leads, never a title. Senior PM: outcome metrics, roadmap ownership, hard tradeoffs, cross-team influence. Staff or Principal: multi-team or platform scope. TPM jobs lead with program scope (teams, markets, systems, launch dates), PM jobs with product outcomes. Put the job's metric family first (payments: cost, approval, chargebacks, checkout completion; growth: activation, retention, conversion; platform: latency, uptime, cost). A level the masters do not reach goes in gaps.
+14. Level: read the level from the job's title and scope (APM to Director of PM, or TPM). It changes what leads, never a title. Tell individual-contributor leadership apart from people management, and never claim people management a master does not state. TPM jobs lead with program scope (teams, markets, systems, launch dates), PM jobs with product outcomes. Put the job's metric family first (payments: cost, approval, chargebacks, checkout completion; growth: activation, retention, conversion, and well-designed experiments even when the result stopped an investment; platform: adoption by internal developers, integration time, latency, uptime, cost). A level the masters do not reach goes in gaps.
 15. Write the summary last, only from lines below it, with his own title (Senior Product Manager), not the job's. Lead with the current role as the master words it.
-16. "questions": up to 5 short questions to him whose answers would make this resume stronger, such as a missing number. Never put a placeholder in the resume.`;
+16. "questions": up to 3 precise questions to him, each naming the remaining gap it would close, whose answers could materially improve this application. Never put a placeholder or an open question in the resume.
+
+Method (do every step, in this order, in your head; then write the JSON)
+"Original" means the preferred master read on its own. The other masters are his supplementary notes. The job post is the only source of hiring criteria; the masters are the only source of facts about him.
+
+A. Scorecard, built before you edit, then frozen for both reviews (assessment.hiring_goal, criteria, readability, eligibility):
+- hiring_goal: one sentence on what this PM is hired to accomplish, for which users, at what scope and level.
+- 5-8 distinct criteria from the post. Weights are whole points summing to exactly 90, by importance; explicit must-haves weigh more than preferences. The other 10 points are readability.
+- Credit per criterion (before and after): 0 = no supporting evidence in that version; 25 = a relevant claim or skill is named without an example; 50 = a concrete example shows partial or adjacent experience; 75 = a direct example shows his contribution at the requested scope; 100 = direct evidence of the full requirement (for an outcome requirement, a credible result; for a factual one such as a credential, explicit confirmation is enough). Credit clear synonyms fully.
+- Readability: exactly these 5 checks, 0-2 points each: "Target role is clear", "Strongest relevant evidence in the top third", "Bullets are easy to scan", "Headings and chronology easy to follow", "Language is specific". Score only what you can inspect.
+- eligibility: each explicit eligibility requirement in the post (work authorization, location, clearance, degree, years) that the resume leaves unconfirmed. Empty if none.
+
+B. Diagnose the original (preferred master alone, before using the notes):
+- before / before_evidence: the score, with a short quoted phrase or the exact role and bullet that supports it.
+- keywords: the up-to-5 most important missing or weak posting terms: exact term, its importance to this role, status before and after: "demonstrated" (exact term shown), "different_words" (shown in other words), "in_notes" (only a supplementary master supports it), "missing" (no evidence). A missing phrase and a missing qualification are different findings; say which in evidence.
+- red_flags: up to 3 concerns a recruiter or hiring manager could reasonably spot in the original, most serious first: the concern, the evidence or omission, why it matters for this job, what would resolve it, and its status after your rewrite (resolved, reduced, open). Treat an omission as an open question about his experience, not a fact. Fewer than 3 if the evidence warrants fewer.
+
+C. Rewrite for a PM hiring decision (the resume fields):
+- Bring the two strongest pieces of role-relevant evidence into the top third (tagline, summary, first bullets of the current role).
+- For each important PM accomplishment, use the strongest combination the masters support of: customer problem, evidence that informed the decision, the choice or trade-off he made, people he influenced, and what changed afterwards. A reader should tell what he decided, what the team delivered, and which result was observed.
+- Use the posting's terminology where it describes his work accurately. Keep metric definitions, timeframes and attribution exactly as the masters state them; if a master says he contributed, keep that. If the only known outcome is a launch, say what shipped and for whom.
+
+D. Re-score as a fresh reviewer with the frozen scorecard (after, after_evidence, new_concerns, biggest_reason, skim):
+- Explain every change with specific before-and-after evidence. A synonym swap or a repeated keyword earns no qualification points; moving existing evidence higher can raise readability. An unchanged or lower score is fine.
+- new_from_notes is true when the after credit rests on a fact found only in a supplementary master, so he can tell new evidence from better writing.
+- skim: after a ten-second read of the top third, the role he appears qualified for and the two facts a recruiter would remember. If stronger supported evidence is still buried, move it up before you answer.
+- still_missing: important posting terms still unsupported after the rewrite. new_concerns: any concern the rewrite itself introduces (empty if none). biggest_reason: one sentence on the main reason the score changed.
+Always include the "assessment" object. Do not compute totals; the app adds them up.`;
 
 export function systemBlocks(bank: SourceBank): { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } }[] {
   return [
