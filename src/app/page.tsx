@@ -525,7 +525,7 @@ export default async function Today() {
                   <li key={c.at.getTime()}>
                     <i className="spinner" aria-hidden="true" />
                     <span>
-                      {c.label} · started {time(c.at)}
+                      {c.label} · started {time(c.startedAt ?? c.at)}
                     </span>
                   </li>
                 ))}

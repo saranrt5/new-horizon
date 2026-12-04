@@ -28,6 +28,7 @@ group("run log", () => {
     const early = new Date("2026-12-03T14:04:00Z");
     const cards = todayRuns([row("discover", 10, false, null, "boom"), row("rank", 14, null)], early);
     expect(cards.map((c) => c.status)).toEqual(["failed", "running", "upcoming", "upcoming"]);
+    expect(cards[1].startedAt).toEqual(new Date("2026-12-03T14:02:00Z"));
     expect(cards[0].error).toBe("boom");
   });
 
