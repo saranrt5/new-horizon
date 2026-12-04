@@ -121,10 +121,23 @@ function draw(bank: SourceBank, o: TailoredOutput, size: number): Promise<{ pdf:
     rule(doc.y + 4, 1, INK);
     doc.y += 6;
 
-    const heading = (title: string) => {
+    const bulletH = (text: string, indent = 0) => doc.font(FONT).fontSize(size).heightOfString(latin1(text), { width: width - indent - 10 });
+    /** Height of a role's header, scope, first subheading and first bullet, so they never split from each other or from a section heading. */
+    const roleH = (r: TailoredOutput["experience"][number]) => {
+      const first = r.subsections[0];
+      const b = first?.bullets[0];
+      return (
+        lineH() * (first?.heading ? 3 : 2) +
+        (r.scope.text.trim() ? doc.heightOfString(latin1(r.scope.text), { width }) : 0) +
+        (b ? bulletH(b.text, 4) : 0) +
+        6
+      );
+    };
+    /** `next` is the height of the block that must stay with the heading. */
+    const heading = (title: string, next = lineH() * 2) => {
       doc.moveDown(0.6);
       doc.font(BOLD).fontSize(size + 1);
-      keep(lineH() * 3); // the heading plus at least two lines of what follows
+      keep(lineH() + gap + 2 + next);
       doc.text(title.toUpperCase(), margin, doc.y, { characterSpacing: 0.5 });
       const y = doc.y + 1;
       rule(y);
@@ -136,7 +149,7 @@ function draw(bank: SourceBank, o: TailoredOutput, size: number): Promise<{ pdf:
       const x = margin + indent + 10;
       const w = width - indent - 10;
       const t = latin1(text);
-      keep(doc.heightOfString(t, { width: w }));
+      keep(bulletH(text, indent));
       const y = doc.y;
       doc.text("\u2022", margin + indent + 2, y, { lineBreak: false });
       doc.text(t, x, y, { width: w, paragraphGap: 1.5 });
@@ -153,11 +166,12 @@ function draw(bank: SourceBank, o: TailoredOutput, size: number): Promise<{ pdf:
         doc.font(BOLD).text(`${latin1(g.group)}: `, margin, doc.y, { continued: true, width }).font(FONT).text(latin1(g.items.join(" | ")), { paragraphGap: 1.5 });
       }
     }
-    heading("Professional Experience");
+    const full = o.experience.filter((x) => !x.compact);
     const compact = o.experience.filter((r) => r.compact);
-    for (const r of o.experience.filter((x) => !x.compact)) {
+    heading("Professional Experience", full[0] ? roleH(full[0]) : lineH() * 2);
+    for (const r of full) {
+      keep(roleH(r));
       doc.font(BOLD).fontSize(size);
-      keep(lineH() * 4); // title, location and the first bullet stay together
       const y = doc.y;
       const datesW = doc.widthOfString(latin1(r.dates)) + 12;
       doc.text(latin1(`${r.title} | ${r.employer}`), margin, y, { width: width - datesW });
@@ -168,8 +182,8 @@ function draw(bank: SourceBank, o: TailoredOutput, size: number): Promise<{ pdf:
       if (r.scope.text.trim()) doc.font(FONT).text(latin1(r.scope.text), margin, doc.y, { width, paragraphGap: 1.5 });
       for (const s of r.subsections) {
         if (s.heading) {
+          keep(lineH() + 2 + (s.bullets[0] ? bulletH(s.bullets[0].text, 4) : 0));
           doc.font(BOLD).fontSize(size - 0.5);
-          keep(lineH() * 3);
           doc.text(latin1(s.heading), margin, doc.y + 2, { paragraphGap: 1 });
         }
         for (const b of s.bullets) bullet(b.text, 4);
@@ -192,7 +206,7 @@ function draw(bank: SourceBank, o: TailoredOutput, size: number): Promise<{ pdf:
     }
     const simple = (title: string, lines: Line[]) => {
       if (!lines.length) return;
-      heading(title);
+      heading(title, bulletH(lines[0].text));
       for (const l of lines) bullet(l.text);
     };
     simple("Independent Projects", o.projects);
