@@ -167,15 +167,20 @@ export const TAILOR_SCHEMA = {
 
 /** Light shape check for parsed JSON (the API enforces the schema; mocks and imports don't). */
 export function isTailoredOutput(x: unknown): x is TailoredOutput {
-  const o = x as Record<string, unknown> | null;
-  return (
-    !!o &&
-    typeof o === "object" &&
-    !!o.tagline &&
-    ["summary", "competencies", "experience", "projects", "education", "tools", "gaps", "why_company"].every((k) =>
-      Array.isArray(o[k]),
-    )
-  );
+  return !!(x as { tagline?: unknown } | null)?.tagline && matches(TAILOR_SCHEMA, x);
+}
+
+type Node = { type?: string; properties?: { readonly [k: string]: Node }; required?: readonly string[]; items?: Node };
+
+/** Checks types, required keys and nested shapes against the schema: the model no longer gets it as a hard format. */
+function matches(schema: Node, x: unknown): boolean {
+  if (schema.type === "string") return typeof x === "string";
+  if (schema.type === "boolean") return typeof x === "boolean";
+  if (schema.type === "array") return Array.isArray(x) && (!schema.items || x.every((v) => matches(schema.items!, v)));
+  if (schema.type !== "object") return true;
+  if (!x || typeof x !== "object" || Array.isArray(x)) return false;
+  const o = x as Record<string, unknown>;
+  return (schema.required ?? []).every((k) => k in o) && Object.entries(schema.properties ?? {}).every(([k, s]) => !(k in o) || matches(s, o[k]));
 }
 
 /** Every resume line with a path, in reading order (why_company excluded). */
@@ -198,4 +203,12 @@ export function resumeLines(o: TailoredOutput): { path: string; section: string;
   o.education.forEach((l, i) => out.push({ path: `education[${i}]`, section: "education", line: l }));
   o.tools.forEach((l, i) => out.push({ path: `tools[${i}]`, section: "tools", line: l }));
   return out;
+}
+
+/** The schema is too big for Claude's grammar compiler and Gemini batch ignores it, so the prompt carries it and isTailoredOutput checks the reply. */
+export const TAILOR_SHAPE = `Reply with only one JSON object (no prose, no code fence) that matches this JSON Schema:\n${JSON.stringify(TAILOR_SCHEMA)}`;
+
+/** Parses a JSON reply, tolerating a ```json fence around it. Throws on bad JSON. */
+export function parseJsonReply(text: string): unknown {
+  return JSON.parse(text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
 }

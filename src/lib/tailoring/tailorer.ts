@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { MODELS, US_GEOGRAPHIES, type Geography } from "../domain";
 import { costUsd, estimateTokens, type Usage } from "../discovery/scorer";
 import { jobMessage, RULES, systemBlocks, TAILOR_PROMPT_VERSION, type TailorJob } from "./prompt";
-import { isTailoredOutput, TAILOR_SCHEMA, type Line, type TailoredOutput } from "./schema";
+import { isTailoredOutput, parseJsonReply, type Line, type TailoredOutput } from "./schema";
 import { bankForPrompt, norm, type SourceBank } from "./sources";
 
 /** Approved routing: Sonnet 5.5 for US roles, Haiku 5.5 for every other geography. */
@@ -64,7 +64,8 @@ export class AnthropicBatchTailorer implements Tailorer {
           max_tokens: MAX_OUTPUT_TOKENS,
           // Adaptive thinking at medium effort: careful extraction without paying for max depth.
           thinking: { type: "adaptive" },
-          output_config: { effort: "medium", format: { type: "json_schema", schema: TAILOR_SCHEMA } },
+          // No output format: TAILOR_SCHEMA is too large for Claude's grammar ("compiled grammar is too large", 12-04); the prompt carries it.
+          output_config: { effort: "medium" },
           system,
           messages: [{ role: "user", content: jobMessage(r) }],
         },
@@ -99,7 +100,7 @@ export class AnthropicBatchTailorer implements Tailorer {
       else if (msg.stop_reason === "max_tokens") error = "cut off at max_tokens";
       else {
         try {
-          parsed = text && text.type === "text" ? JSON.parse(text.text) : null;
+          parsed = text && text.type === "text" ? parseJsonReply(text.text) : null;
         } catch {
           error = "reply was not valid JSON";
         }

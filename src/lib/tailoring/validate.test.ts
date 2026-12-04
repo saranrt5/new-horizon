@@ -166,3 +166,23 @@ describe("names and titles (resume-tailor claim check)", () => {
   });
 });
 
+
+describe("parseJsonReply", () => {
+  it("reads bare JSON and JSON in a code fence", async () => {
+    const { parseJsonReply } = await import("./schema");
+    expect(parseJsonReply('{"a":1}')).toEqual({ a: 1 });
+    expect(parseJsonReply('```json\n{"a":1}\n```')).toEqual({ a: 1 });
+    expect(() => parseJsonReply("not json")).toThrow();
+  });
+});
+
+describe("isTailoredOutput", () => {
+  it("rejects a reply missing a nested field", async () => {
+    const { isTailoredOutput } = await import("./schema");
+    const good = goodOutput();
+    expect(isTailoredOutput(good)).toBe(true);
+    const bad = structuredClone(good) as unknown as { experience: Record<string, unknown>[] };
+    delete bad.experience[0].scope;
+    expect(isTailoredOutput(bad)).toBe(false);
+  });
+});
