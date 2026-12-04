@@ -7,5 +7,6 @@ export const LIMITS = [
   ["daily_review_limit", "Review queue size", 1, 40],
   ["daily_tailoring_limit", "Resumes tailored per day", 0, 100],
   ["monthly_spend_cap_usd", "Monthly AI cap (USD)", 1, 90],
+  ["fact_check_min_support", "Fact check: words backed (%)", 40, 90],
 ] as const;
 

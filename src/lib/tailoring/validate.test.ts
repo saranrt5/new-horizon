@@ -134,6 +134,14 @@ describe("claims and employers", () => {
     expect(codes(o)).toContain("claim_not_supported");
   });
 
+  it("uses the tolerance from Settings", () => {
+    const o = goodOutput();
+    o.experience[0].subsections[0].bullets[0].text = "Found international transactions that bypassed 3-D Secure and blocked those orders across regions";
+    const at = (min: number) => validateOutput(bank(), o, JD, min).errors.filter((e) => e.code === "claim_not_supported");
+    expect(at(0.9)).not.toEqual([]);
+    expect(at(0.4)).toEqual([]);
+  });
+
   it("rejects an achievement moved under another employer", () => {
     const o = goodOutput();
     const moved = o.experience[0].subsections[0].bullets.shift()!;
@@ -181,6 +189,32 @@ describe("names and titles (resume-tailor claim check)", () => {
     const rep = validateOutput(bank(), o, JD);
     expect(rep.errors).toEqual([]);
     expect(rep.flags.map((f) => f.reason).join(" ")).toMatch(/Apple Pay/);
+  });
+
+  it("accepts names joined by 'and' or 'at' when each is in the masters", () => {
+    const o = goodOutput();
+    o.experience[1].subsections[0].bullets[0].text = "Automated purchase-order creation across SAP at Worldpay and CyberSource for $9M in annual savings";
+    expect(validateOutput(bank(), o, JD).errors.filter((e) => e.code === "name_not_in_source")).toEqual([]);
+    o.experience[1].subsections[0].bullets[0].text = "Automated purchase-order creation across SAP at Worldpay and Kubernetes for $9M in annual savings";
+    expect(validateOutput(bank(), o, JD).errors.map((e) => e.message).join(" ")).toMatch(/Kubernetes/);
+  });
+
+  it("lets a competency group take its name from another master line", () => {
+    const o = goodOutput();
+    o.competencies[1].group = "Payments & Fintech";
+    o.competencies[1].cites = [{ ref: "M2:11", quote: "Integration (Worldpay, CyberSource) | Settlement" }];
+    o.competencies[1].items = ["Settlement"];
+    expect(validateOutput(bank(), o, JD).errors.filter((e) => e.code === "claim_not_supported")).toEqual([]);
+  });
+
+  it("flags a competency group named only from master 1", () => {
+    const o = goodOutput();
+    o.competencies[1].group = "Digital Wallet Integrations";
+    o.competencies[1].cites = [{ ref: "M2:11", quote: "Integration (Worldpay, CyberSource) | Settlement" }];
+    o.competencies[1].items = ["Settlement"];
+    const rep = validateOutput(bank(), o, JD);
+    expect(rep.errors.filter((e) => e.code === "claim_not_supported")).toEqual([]);
+    expect(rep.flags.map((f) => f.path)).toContain("competencies[1]");
   });
 
   it("never takes a name from a master's do-not-name note", () => {

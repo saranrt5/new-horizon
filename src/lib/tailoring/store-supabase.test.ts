@@ -32,7 +32,7 @@ describe.skipIf(!hasLocalSupabase)("tailoring store on a real Supabase", () => {
     expect(s?.masters.map((m) => [m.slot, m.precedence, !!m.flagSoleFacts, !!m.noNumbers]).sort()).toEqual([
       [1, 2, true, false], [2, 1, false, false], [3, 3, false, true],
     ]);
-    expect(await sb.getSettings()).toEqual({ monthlySpendCapUsd: 90, tailoringThrottleUsd: 75, dailyTailoringLimit: 60 });
+    expect(await sb.getSettings()).toEqual({ monthlySpendCapUsd: 90, tailoringThrottleUsd: 75, dailyTailoringLimit: 60, factCheckMinSupport: 0.6 });
   });
 
   it("sends the same roles, models and estimates as the memory store", async () => {

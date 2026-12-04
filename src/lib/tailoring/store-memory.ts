@@ -24,7 +24,7 @@ interface MemJob {
 
 /** In-memory store for tests and local runs. */
 export class MemoryTailoringStore implements TailoringStore {
-  settings: TailoringSettings = { monthlySpendCapUsd: 90, tailoringThrottleUsd: 75, dailyTailoringLimit: 60 };
+  settings: TailoringSettings = { monthlySpendCapUsd: 90, tailoringThrottleUsd: 75, dailyTailoringLimit: 60, factCheckMinSupport: 0.6 };
   spend = 0;
   roles: MemRole[] = [];
   jobs: MemJob[] = [];

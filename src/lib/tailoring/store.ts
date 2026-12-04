@@ -10,6 +10,8 @@ export interface TailoringSettings {
   tailoringThrottleUsd: number;
   /** Most roles sent in one daily batch. */
   dailyTailoringLimit: number;
+  /** Share (0-1) of a line's words its cited lines must back (fact check tolerance). */
+  factCheckMinSupport: number;
 }
 
 export interface Sources {

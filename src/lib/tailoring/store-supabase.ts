@@ -19,6 +19,7 @@ export class SupabaseTailoringStore implements TailoringStore {
       monthlySpendCapUsd: Number(s.monthly_spend_cap_usd),
       tailoringThrottleUsd: Number(s.tailoring_throttle_usd),
       dailyTailoringLimit: s.daily_tailoring_limit,
+      factCheckMinSupport: Number(s.fact_check_min_support ?? 60) / 100,
     };
   }
 

@@ -16,6 +16,7 @@ import {
 } from "../actions";
 import { ActionForm, PendingButton } from "../action-form";
 import { TopBar } from "../top-bar";
+import { RangeField } from "./range-field";
 
 export const dynamic = "force-dynamic";
 
@@ -116,20 +117,31 @@ export default async function SettingsPage() {
               <span>Used from the next run</span>
             </div>
             <ActionForm action={saveLimitsAction} className="settings-form">
-              {LIMITS.map(([k, label, min, max]) => (
-                <label key={k}>
-                  <span>{label}</span>
-                  <input
-                    type="number"
-                    name={k}
-                    min={min}
-                    max={max}
-                    step={1}
-                    defaultValue={Number(s[k])}
-                    required
-                  />
-                </label>
-              ))}
+              {LIMITS.map(([k, label, min, max]) =>
+                k === "fact_check_min_support" ? (
+                  <label key={k}>
+                    <span>{label}</span>
+                    <RangeField name={k} min={min} max={max} initial={Number(s[k] ?? 60)} />
+                    <small className="muted">
+                      Higher means stricter: fewer resumes pass, but each sticks closer to your masters. Lower lets more reworded lines through.
+                      Numbers, names and words like &quot;AI&quot; or &quot;led&quot; are always checked exactly.
+                    </small>
+                  </label>
+                ) : (
+                  <label key={k}>
+                    <span>{label}</span>
+                    <input
+                      type="number"
+                      name={k}
+                      min={min}
+                      max={max}
+                      step={1}
+                      defaultValue={Number(s[k])}
+                      required
+                    />
+                  </label>
+                ),
+              )}
               <PendingButton
                 label="Save limits"
                 busy="Saving…"
