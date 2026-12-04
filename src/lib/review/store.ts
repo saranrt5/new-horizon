@@ -1,4 +1,5 @@
 import type { Geography } from "../domain";
+import type { Breakdown } from "../discovery/scorer";
 import type { Flag } from "../tailoring/validate";
 
 export type Region = "us" | "canada" | "india" | "singapore" | "uae";
@@ -73,6 +74,9 @@ export interface Item {
   carriedOver: boolean;
   fitScore: number | null;
   fitScoreAfter: number | null;
+  /** The pre-tailoring score by part, and the job-post requirements the masters miss. */
+  breakdown: Breakdown | null;
+  topMisses: string[];
   resume: ResumeView | null;
   answers: FormAnswer[];
   openQuestions: string[];
@@ -99,6 +103,8 @@ export interface ReviewStore {
   markSubmitted(applicationId: string): Promise<void>;
   /** The user lets Muse submit this application. */
   handOffToMuse(applicationId: string): Promise<void>;
+  /** The user takes a handed-off application back before Muse submits it. */
+  takeBackFromMuse(applicationId: string): Promise<void>;
   /** The form shows a code field: ask Muse to read the code from the mail (clears an older code). */
   requestCode(applicationId: string): Promise<void>;
 }

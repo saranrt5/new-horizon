@@ -3,12 +3,66 @@ import { approveAction, skipAction } from "../actions";
 import { RoleCard } from "../role-card";
 import { ReviewKeys } from "./keys";
 import { TopBar } from "../top-bar";
+import { SCORE_PARTS } from "@/lib/discovery/scorer";
+import { isUS } from "@/lib/rules";
 import { reviewStore } from "@/lib/review/server";
+import type { Item } from "@/lib/review/store";
+
+const TABS = [
+  ["all", "All"],
+  ["us", "US"],
+  ["other", "Other"],
+] as const;
+type Tab = (typeof TABS)[number][0];
+const inTab = (i: Item, t: Tab) => t === "all" || (t === "us") === !!(i.geography && isUS(i.geography));
+
+/** How the job post maps onto the resume: score by part, what the masters miss, and facts to confirm. */
+function Trace({ item }: { item: Item }) {
+  const b = item.breakdown;
+  const flags = item.resume?.flags ?? [];
+  return (
+    <section className="panel trace" aria-labelledby="trace">
+      <div className="panel-head">
+        <h2 id="trace">Job post → resume</h2>
+        <span className="teal">{item.fitScore == null ? "Not scored" : item.fitScoreAfter == null ? `Fit ${item.fitScore}` : `Fit ${item.fitScore} → ${item.fitScoreAfter}`}</span>
+      </div>
+      {b ? (
+        SCORE_PARTS.map(([k, label, max]) => (
+          <div key={k} className="bar-row">
+            <span>{label}</span>
+            <b>
+              {b[k]}/{max}
+            </b>
+            <i style={{ width: `${(100 * b[k]) / max}%` }} />
+          </div>
+        ))
+      ) : (
+        <p className="muted">No score breakdown saved for this role.</p>
+      )}
+      {item.topMisses.length ? (
+        <>
+          <h3>Top gaps in the job post ({item.topMisses.length})</h3>
+          <ul className="misses">
+            {item.topMisses.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <dl className="kv">
+        <dt>Grounding check</dt>
+        <dd className={flags.length ? "amber" : "good-ink"}>{flags.length ? "Needs review" : "Every line from a master"}</dd>
+        <dt>Master 1 only lines</dt>
+        <dd>{flags.length}</dd>
+      </dl>
+    </section>
+  );
+}
 
 export const dynamic = "force-dynamic";
 
 /** One role at a time: approve or skip, and the next one loads. */
-export default async function ReviewPage() {
+export default async function ReviewPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const store = reviewStore();
   if (!store)
     return (
@@ -16,7 +70,9 @@ export default async function ReviewPage() {
         <p className="notice">Database not connected yet, so there is nothing to review.</p>
       </div>
     );
-  const [queue, ready] = await Promise.all([store.queue(), store.readyToApply()]);
+  const [all, ready, { tab: t }] = await Promise.all([store.queue(), store.readyToApply(), searchParams]);
+  const tab: Tab = TABS.some(([k]) => k === t) ? (t as Tab) : "all";
+  const queue = all.filter((i) => inTab(i, tab));
   // Roles still being tailored wait behind the ones you can decide now.
   // Only roles with a resume can be decided; the rest wait for the next tailoring run.
   const item = queue.find((i) => i.resume);
@@ -33,6 +89,13 @@ export default async function ReviewPage() {
         {ready.length ? <Link href="/apply">{ready.length} approved, waiting in Submit</Link> : null}
       </TopBar>
       <div className="page">
+        <nav className="tabs" aria-label="Region">
+          {TABS.map(([k, label]) => (
+            <Link key={k} href={k === "all" ? "/review" : `/review?tab=${k}`} aria-current={k === tab ? "page" : undefined}>
+              {label} ({all.filter((i) => inTab(i, k)).length})
+            </Link>
+          ))}
+        </nav>
         {queue.length ? (
           <div className="segments" role="progressbar" aria-label="Roles left to review" aria-valuemin={0} aria-valuemax={queue.length} aria-valuenow={queue.length}>
             {queue.map((i) => (
@@ -56,7 +119,7 @@ export default async function ReviewPage() {
                 <span className="muted">{r.fileName} · 2 pages</span>
                 <span className="actions">
                   {r.pdfUrl ? (
-                    <a className="button" href={r.pdfUrl} target="_blank" rel="noreferrer">
+                    <a className="button" href={r.pdfUrl} target="_blank" rel="noreferrer" data-key="p">
                       Open PDF
                     </a>
                   ) : null}
@@ -92,8 +155,9 @@ export default async function ReviewPage() {
                   </form>
                 ) : null}
               </RoleCard>
+              <Trace item={item} />
               <p className="keys muted">
-                <kbd>A</kbd> approve · <kbd>S</kbd> skip
+                <kbd>A</kbd> approve · <kbd>S</kbd> skip · <kbd>P</kbd> open PDF
               </p>
               <ReviewKeys />
             </div>

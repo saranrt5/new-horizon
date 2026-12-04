@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Geography } from "../domain";
+import type { Breakdown } from "../discovery/scorer";
 import type { Flag } from "../tailoring/validate";
 import { formAnswers, payText, type BankRow, type Item, type ReviewStore } from "./store";
 
@@ -88,6 +89,10 @@ export class SupabaseReviewStore implements ReviewStore {
     check(await this.db.rpc("user_handoff_to_muse", { p_application: applicationId }), "hand off to Muse");
   }
 
+  async takeBackFromMuse(applicationId: string) {
+    check(await this.db.rpc("user_take_back_from_muse", { p_application: applicationId }), "take back from Muse");
+  }
+
   async requestCode(applicationId: string) {
     check(await this.db.rpc("app_request_code", { p_application: applicationId }), "request code");
   }
@@ -113,7 +118,7 @@ export class SupabaseReviewStore implements ReviewStore {
         .select("id, role_id, version, status, file_name, pdf_sha256, pdf_path, docx_path, gaps, review_flags, why_company")
         .in("role_id", ids)
         .order("version", { ascending: false }),
-      this.db.from("scores").select("role_id, stage, score").in("role_id", ids).order("created_at", { ascending: false }),
+      this.db.from("scores").select("role_id, stage, score, breakdown, top_misses").in("role_id", ids).order("created_at", { ascending: false }),
       this.db.from("answer_bank").select("question_key, question, answer, status, use_in"),
     ]);
     const resumeRows = check(resumes, "read resumes") as {
@@ -128,7 +133,7 @@ export class SupabaseReviewStore implements ReviewStore {
       review_flags: Flag[];
       why_company: string | null;
     }[];
-    const scoreRows = check(scores, "read scores") as { role_id: string; stage: string; score: number }[];
+    const scoreRows = check(scores, "read scores") as { role_id: string; stage: string; score: number; breakdown: Breakdown | null; top_misses: string[] | null }[];
     const bankRows = check(bank, "read answer bank") as BankRow[];
 
     const paths = resumeRows.flatMap((r) => [r.pdf_path, r.docx_path]).filter((p): p is string => !!p);
@@ -143,7 +148,8 @@ export class SupabaseReviewStore implements ReviewStore {
       const appId = app?.id ?? null;
       // Newest version for review; on the apply screen exactly the resume the application was approved with.
       const res = resumeRows.find((x) => x.role_id === r.id && (!app || x.id === app.tailored_resume_id));
-      const score = (stage: string) => scoreRows.find((s) => s.role_id === r.id && s.stage === stage)?.score ?? null;
+      const row = (stage: string) => scoreRows.find((s) => s.role_id === r.id && s.stage === stage);
+      const score = (stage: string) => row(stage)?.score ?? null;
       const { answers, open } = formAnswers(r.geography, bankRows);
       return {
         roleId: r.id,
@@ -159,6 +165,8 @@ export class SupabaseReviewStore implements ReviewStore {
         carriedOver: r.status === "carried_over",
         fitScore: score("pre_tailor"),
         fitScoreAfter: score("post_tailor"),
+        breakdown: row("pre_tailor")?.breakdown ?? null,
+        topMisses: row("pre_tailor")?.top_misses ?? [],
         resume: res
           ? {
               id: res.id,

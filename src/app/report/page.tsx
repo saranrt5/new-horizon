@@ -17,6 +17,9 @@ const COLS = [
   ["rejections", "Rejections"],
 ] as const;
 
+/** Interviews a week the search aims for (placeholder until Saran sets one). */
+const TARGET = 3;
+
 const day = (d: string, opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }) =>
   new Date(d).toLocaleDateString("en-US", { timeZone: "UTC", ...opts });
 
@@ -49,11 +52,13 @@ export default async function PipelinePage() {
           <section className="panel flush" aria-labelledby="weeks">
             <div className="panel-head">
               <h2 id="weeks">Interviews per week</h2>
-              <span>Last {weeks.length} weeks</span>
+              <span>
+                Last {weeks.length} weeks · target {TARGET} a week, teal bars reached it
+              </span>
             </div>
             <div className="bars">
               {oldestFirst.map((w) => (
-                <div key={String(w.week_start)}>
+                <div key={String(w.week_start)} className={Number(w.interviews) >= TARGET ? "met" : undefined}>
                   <b>{String(w.interviews)}</b>
                   <span style={{ height: `${(Number(w.interviews) / top) * 100}%` }} />
                   <small>{day(String(w.week_start))}</small>

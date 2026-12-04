@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect } from "react";
 
 const LINKS = [
   { href: "/", label: "Today", icon: <><circle cx="12" cy="14" r="6" /><path d="M2 14h20" /></> },
@@ -15,10 +16,23 @@ const LINKS = [
 /** Side menu on wide screens, bottom tab bar on phones (CSS decides). */
 export function Nav({ counts }: { counts: Record<string, number> }) {
   const path = usePathname();
+  const router = useRouter();
+  // Keys 1-7 jump to a screen, in menu order (browsers keep Cmd+1-9 for their own tabs).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement).closest("input, textarea, select, [contenteditable]");
+      const l = e.metaKey || e.ctrlKey || e.altKey || typing ? undefined : LINKS[Number(e.key) - 1];
+      if (!l) return;
+      e.preventDefault();
+      router.push(l.href);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [router]);
   return (
     <nav className="nav" aria-label="Main">
       {LINKS.map((l) => (
-        <Link key={l.href} href={l.href} aria-current={path === l.href ? "page" : undefined}>
+        <Link key={l.href} href={l.href} title={`${l.label} (press ${LINKS.indexOf(l) + 1})`} aria-current={path === l.href ? "page" : undefined}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">{l.icon}</svg>
           {l.label}
           {counts[l.href] ? <b className="count">{counts[l.href]}</b> : null}

@@ -1,4 +1,7 @@
-import { handOffAction, submittedAction } from "../actions";
+import Link from "next/link";
+import { handAllToMuseAction, handOffAction, submittedAction, takeBackAction } from "../actions";
+import { CopyButton } from "../copy-button";
+import { PendingButton } from "../pending-button";
 import { place } from "../role-card";
 import { TopBar } from "../top-bar";
 import { reviewStore } from "@/lib/review/server";
@@ -8,78 +11,131 @@ import { recentSubmissions } from "@/lib/tracking/supabase";
 
 export const dynamic = "force-dynamic";
 
-function Row({ item, mine }: { item: Item; mine: boolean }) {
-  const status = item.codeRequested
-    ? ["tone-attention", "Waiting for the email code"]
-    : item.emailCode
-      ? ["tone-ready", `Code ${item.emailCode}`]
-      : mine
-        ? ["tone-ready", item.openQuestions.length ? `Ready, ${item.openQuestions.length} question for you` : "Ready"]
-        : ["tone-neutral", "Muse is on it"];
+/** The applicant tracking system, from the form's address. */
+function ats(url: string | null): string | null {
+  if (!url) return null;
+  const host = new URL(url).hostname;
+  for (const [k, name] of [["greenhouse", "Greenhouse"], ["lever", "Lever"], ["ashby", "Ashby"], ["workday", "Workday"], ["smartrecruiters", "SmartRecruiters"]])
+    if (host.includes(k)) return name;
+  return null;
+}
+
+function status(item: Item): [string, string] {
+  if (item.codeRequested) return ["attention", "Waiting for the email code"];
+  if (item.emailCode) return ["ready", `Code ${item.emailCode}`];
+  if (item.handedToMuse) return ["ready", "Muse is on it"];
+  return ["good", item.openQuestions.length ? `Ready, ${item.openQuestions.length} for you` : "Ready"];
+}
+
+function Row({ item, selected }: { item: Item; selected: boolean }) {
+  const [tone, text] = status(item);
+  const a = ats(item.applyUrl);
   return (
-    <div className="row">
-      <div className="who">
+    <div className={`row pick${selected ? " selected" : ""}`}>
+      <Link className="who" href={`/apply?r=${item.roleId}`} scroll={false}>
         <b>
-          {item.company}, {item.title}
+          {item.company} · {item.title} {a ? <code className="ats">{a}</code> : null}
         </b>
-        <span>{place(item)}</span>
-        {item.resume ? (
-          <span>
-            Resume:{" "}
-            {item.resume.pdfUrl ? (
-              <a href={item.resume.pdfUrl} target="_blank" rel="noreferrer">
-                PDF
-              </a>
-            ) : (
-              "PDF"
-            )}{" "}
-            ·{" "}
-            {item.resume.docxUrl ? (
-              <a href={item.resume.docxUrl} target="_blank" rel="noreferrer">
-                Word
-              </a>
-            ) : (
-              "Word"
-            )}
-          </span>
-        ) : null}
-        <details>
-          <summary>Why {item.company} and form answers</summary>
-          {item.resume?.whyCompany ? <p className="why">{item.resume.whyCompany}</p> : null}
-          <dl className="answers" style={{ marginTop: 8 }}>
-            {item.answers.map((a) => (
-              <div key={a.key}>
-                <dt>{a.question}</dt>
-                <dd>{a.answer}</dd>
-              </div>
-            ))}
-          </dl>
-          {item.openQuestions.length ? <p className="muted">Yours to answer: {item.openQuestions.join("; ")}</p> : null}
-        </details>
-      </div>
-      <span className={`chip ${status[0]}`}>{status[1]}</span>
+        <span>
+          {place(item)} · <em className={`state ${tone}`}>{text}</em>
+        </span>
+      </Link>
       <div className="actions">
-        {item.applyUrl ? (
-          <a className="button primary" href={item.applyUrl} target="_blank" rel="noreferrer">
-            Open form
-          </a>
-        ) : null}
-        <form action={submittedAction}>
-          <input type="hidden" name="applicationId" value={item.applicationId!} />
-          <button type="submit">I pressed Submit</button>
-        </form>
-        {mine ? (
-          <form action={handOffAction}>
+        {item.handedToMuse ? (
+          <form action={takeBackAction}>
             <input type="hidden" name="applicationId" value={item.applicationId!} />
-            <button type="submit">Hand to Muse</button>
+            <button className="button">Take back</button>
           </form>
-        ) : null}
+        ) : (
+          <>
+            {item.applyUrl ? (
+              <a className="button primary" href={item.applyUrl} target="_blank" rel="noreferrer">
+                Open form
+              </a>
+            ) : null}
+            <form action={handOffAction}>
+              <input type="hidden" name="applicationId" value={item.applicationId!} />
+              <button className="button">Muse</button>
+            </form>
+          </>
+        )}
       </div>
     </div>
   );
 }
 
-export default async function ApplyPage() {
+/** Everything for one application in one place: the file, the why, the prefilled answers, and the submit button. */
+function Cockpit({ item }: { item: Item }) {
+  const a = ats(item.applyUrl);
+  const r = item.resume;
+  return (
+    <aside className="panel cockpit" aria-label={`${item.company}, ${item.title}`}>
+      <div className="cockpit-head">
+        <div>
+          <small>Execution cockpit{a ? ` · ${a}` : ""}</small>
+          <h2>
+            {item.company} · {item.title}
+          </h2>
+        </div>
+        {item.applyUrl ? (
+          <a className="button primary" href={item.applyUrl} target="_blank" rel="noreferrer">
+            Open {a ?? "form"}
+          </a>
+        ) : null}
+      </div>
+      {r ? (
+        <div className="file">
+          <div>
+            <b>{r.fileName}</b>
+            <small>{r.pdfSha256 ? `SHA-256 ${r.pdfSha256.slice(0, 16)}… · the approved file` : "Not approved yet"}</small>
+          </div>
+          {r.pdfUrl ? (
+            <a className="button" href={r.pdfUrl} target="_blank" rel="noreferrer">
+              Preview PDF
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+      {r?.whyCompany ? (
+        <div className="why-box">
+          <div>
+            <small>Why {item.company}</small>
+            <CopyButton text={r.whyCompany} label="Copy draft" className="link-button" />
+          </div>
+          <p>{r.whyCompany}</p>
+        </div>
+      ) : null}
+      <div className="fields">
+        <div className="fields-head">
+          <small>Prefilled answers</small>
+          <small>
+            {item.answers.length} auto · <span className={item.openQuestions.length ? "amber" : undefined}>{item.openQuestions.length} for you</span>
+          </small>
+        </div>
+        {item.openQuestions.map((q) => (
+          <p key={q} className="open-q">
+            {q}
+          </p>
+        ))}
+        <div className="chips">
+          {item.answers.map((x) => (
+            <CopyButton key={x.key} text={x.answer} label={x.question} />
+          ))}
+        </div>
+        <small className="muted">The extension fills these. Click one to copy it if a form asks in its own words.</small>
+      </div>
+      <div className="cockpit-foot">
+        <small className="muted">Marking it starts the 48-hour receipt watch</small>
+        <form action={submittedAction}>
+          <input type="hidden" name="applicationId" value={item.applicationId!} />
+          <PendingButton label={`I pressed Submit${a ? ` on ${a}` : ""}`} busy="Saving…" className="button primary" />
+        </form>
+      </div>
+    </aside>
+  );
+}
+
+export default async function ApplyPage({ searchParams }: { searchParams: Promise<{ r?: string }> }) {
   const store = reviewStore();
   if (!store)
     return (
@@ -88,83 +144,86 @@ export default async function ApplyPage() {
       </div>
     );
   const db = getSupabase();
-  const [ready, recent] = await Promise.all([store.readyToApply(), db ? recentSubmissions(db) : []]);
+  const [ready, recent, { r }] = await Promise.all([store.readyToApply(), db ? recentSubmissions(db) : [], searchParams]);
   const mine = ready.filter((i) => !i.handedToMuse);
   const muse = ready.filter((i) => i.handedToMuse);
+  const picked = ready.find((i) => i.roleId === r) ?? mine[0] ?? muse[0];
   return (
     <>
-      <TopBar title="Submit sitting">
+      <TopBar title={`Submit · ${mine.length} ready for you`}>
         <span>
           <b>{mine.length}</b> yours · <b>{muse.length}</b> with Muse
         </span>
       </TopBar>
       <div className="page">
-        <p className="lead">
-          On your laptop: open each form and let the extension fill it. Check it, clear any CAPTCHA and press Submit on their site, then mark it here.
-          Or hand it to Muse. Muse never solves a CAPTCHA; if one stops it, press Submit yourself.
+        <p className="notice slim">
+          New Horizon never presses Submit or solves a CAPTCHA. Check every prefilled field, press Submit on their site, then confirm here. Or hand it
+          to Muse.
         </p>
-
-        <section className="panel flush" aria-labelledby="mine">
-          <div className="panel-head">
-            <h2 id="mine">
-              Yours to submit <span className="muted">{mine.length}</span>
-            </h2>
-          </div>
-          {mine.map((i) => (
-            <Row key={i.roleId} item={i} mine />
-          ))}
-          {mine.length === 0 ? (
-            <p className="row muted" style={{ borderTop: 0 }}>
-              Nothing waiting. Approve resumes in Review first.
-            </p>
-          ) : null}
-        </section>
-
-        {muse.length ? (
-          <section className="panel flush" aria-labelledby="muse">
-            <div className="panel-head">
-              <h2 id="muse">
-                With Muse <span className="muted">{muse.length}</span>
-              </h2>
-              <span>Still here means not submitted yet</span>
-            </div>
-            {muse.map((i) => (
-              <Row key={i.roleId} item={i} mine={false} />
-            ))}
-          </section>
-        ) : null}
-
-        {recent.length ? (
-          <section className="panel flush" aria-labelledby="sent">
-            <div className="panel-head">
-              <h2 id="sent">
-                Submitted, last 3 days <span className="muted">{recent.length}</span>
-              </h2>
-              <span>Receipts are matched from your mailbox</span>
-            </div>
-            {recent.map((r, n) => (
-              <div key={n} className="row">
-                <div className="who">
-                  <b>
-                    {r.company}, {r.title}
-                  </b>
-                  <span>
-                    Submitted by {r.submittedBy === "muse" ? "Muse" : "you"},{" "}
-                    {new Date(r.submittedAt).toLocaleDateString("en-US", {
-                      timeZone: "America/Los_Angeles",
-                      weekday: "short",
-                      month: "short",
-                      day: "numeric",
-                    })}
-                  </span>
-                </div>
-                <span className={`chip ${r.confirmedAt ? "tone-good" : "tone-neutral"}`}>
-                  {r.confirmedAt ? "Receipt matched" : "Waiting for receipt"}
-                </span>
+        <div className="workspace submit">
+          <div className="main">
+            <section className="panel flush" aria-labelledby="mine">
+              <div className="panel-head">
+                <h2 id="mine">Yours to submit ({mine.length})</h2>
+                {mine.length > 1 ? (
+                  <form action={handAllToMuseAction}>
+                    <PendingButton label={`Hand all ${mine.length} to Muse`} busy="Handing off…" />
+                  </form>
+                ) : (
+                  <span>Select a row to open it</span>
+                )}
               </div>
-            ))}
-          </section>
-        ) : null}
+              {mine.map((i) => (
+                <Row key={i.roleId} item={i} selected={i === picked} />
+              ))}
+              {mine.length === 0 ? (
+                <p className="row muted">
+                  Nothing waiting. Approve resumes in <Link href="/review">Review</Link> first.
+                </p>
+              ) : null}
+            </section>
+
+            {muse.length ? (
+              <section className="panel flush" aria-labelledby="muse">
+                <div className="panel-head">
+                  <h2 id="muse">With Muse ({muse.length})</h2>
+                  <span>Still here means not submitted yet</span>
+                </div>
+                {muse.map((i) => (
+                  <Row key={i.roleId} item={i} selected={i === picked} />
+                ))}
+              </section>
+            ) : null}
+
+            {recent.length ? (
+              <section className="panel flush" aria-labelledby="sent">
+                <div className="panel-head">
+                  <h2 id="sent">Submitted, last 3 days ({recent.length})</h2>
+                  <span>Receipts are matched from your mailbox</span>
+                </div>
+                {recent.map((x, n) => (
+                  <div key={n} className="row">
+                    <div className="who">
+                      <span>
+                        <b>{x.company}</b> · {x.title} · Submitted by {x.submittedBy === "muse" ? "Muse" : "you"},{" "}
+                        {new Date(x.submittedAt).toLocaleString("en-US", {
+                          timeZone: "America/Los_Angeles",
+                          weekday: "short",
+                          month: "short",
+                          day: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    </div>
+                    <em className={`state ${x.confirmedAt ? "good" : "neutral"}`}>{x.confirmedAt ? "Receipt matched" : "Waiting for receipt"}</em>
+                  </div>
+                ))}
+              </section>
+            ) : null}
+          </div>
+          {picked ? <Cockpit item={picked} /> : null}
+        </div>
       </div>
     </>
   );

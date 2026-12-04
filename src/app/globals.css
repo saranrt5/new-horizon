@@ -737,7 +737,11 @@ table.data tr.current td.key {
   background: var(--border-strong);
   min-height: 2px;
 }
-.bars div:last-child span {
+.bars div:last-child small {
+  color: var(--ink);
+  font-weight: 600;
+}
+.bars div.met span {
   background: var(--teal);
 }
 .bars small {
@@ -1280,4 +1284,308 @@ kbd {
   gap: 8px;
   flex-wrap: wrap;
   align-items: center;
+}
+
+.run-now {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.run-now form {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+/* Submit: rows you select, and the execution cockpit beside them. */
+.workspace.submit > .cockpit {
+  flex: 0 0 440px;
+  position: sticky;
+  top: 64px;
+}
+@media (max-width: 1080px) {
+  .workspace.submit > .cockpit {
+    position: static;
+    flex-basis: auto;
+  }
+}
+.notice.slim {
+  padding: 10px 14px;
+  font-size: 12px;
+}
+.row.pick {
+  border-left: 3px solid transparent;
+}
+.row.pick.selected {
+  border-left-color: var(--teal);
+  background: var(--teal-tint);
+}
+.row.pick .who {
+  color: inherit;
+  text-decoration: none;
+}
+.ats {
+  font: 500 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--ink-2);
+  margin-left: 4px;
+}
+.state {
+  font-style: normal;
+}
+.state.good {
+  color: var(--green);
+}
+.state.ready {
+  color: var(--teal);
+}
+.state.attention {
+  color: var(--amber-ink);
+}
+.state.neutral {
+  color: var(--ink-3);
+}
+.amber {
+  color: var(--amber-ink);
+}
+.cockpit {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cockpit small {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+.cockpit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.cockpit-head small {
+  color: var(--teal);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.cockpit-head h2 {
+  font-size: 15px;
+  margin: 2px 0 0;
+}
+.cockpit .file,
+.cockpit .why-box {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.cockpit .file {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.cockpit .file b {
+  display: block;
+  font: 500 12px/18px ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.cockpit .file small {
+  color: var(--ink-3);
+}
+.cockpit .why-box {
+  background: var(--canvas, var(--bg));
+}
+.cockpit .why-box > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.cockpit .why-box p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 19px;
+}
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.fields-head {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.open-q {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--amber-tint);
+  color: var(--amber-ink);
+  font-size: 12px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip-button,
+.link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--ink-2);
+}
+.chip-button {
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip-button:hover {
+  border-color: var(--teal);
+  color: var(--teal);
+}
+.link-button {
+  border: 0;
+  background: none;
+  color: var(--teal);
+  padding: 0;
+}
+.cockpit-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+/* Review: region tabs and the job post → resume trace. */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.tabs a {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+  text-decoration: none;
+  background: var(--surface);
+}
+.tabs a[aria-current="page"] {
+  border-color: var(--teal);
+  color: var(--teal);
+  font-weight: 600;
+}
+.teal {
+  color: var(--teal);
+  font-weight: 600;
+}
+.good-ink {
+  color: var(--green);
+}
+.trace {
+  margin-top: 12px;
+}
+.trace h3 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--ink-2);
+  margin: 14px 0 6px;
+}
+.bar-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.bar-row b {
+  font-variant-numeric: tabular-nums;
+}
+.bar-row::after {
+  content: "";
+  grid-column: 1 / -1;
+  grid-row: 2;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+}
+.bar-row i {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--teal);
+  z-index: 1;
+}
+.trace .kv {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 12px;
+}
+
+/* Today: spend alert marker on the meter. */
+.meter {
+  position: relative;
+}
+.meter .mark {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: var(--amber-ink);
+}
+.marks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--amber-ink);
+  margin: 4px 0 8px;
+}
+.urgent-ink {
+  color: var(--red);
+}
+
+/* Resumes: filter bar above the table. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.filters select,
+.filters input {
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.filters input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+td.files a {
+  color: var(--teal);
 }

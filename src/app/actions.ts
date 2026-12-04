@@ -6,7 +6,9 @@ import { LIMITS } from "@/lib/settings";
 import { AI_PROVIDERS, type AiProvider } from "@/lib/gemini";
 import { ALERT_EVENTS } from "@/lib/telegram";
 import { getSupabase } from "@/lib/supabase";
-import { tailoringDeps } from "@/lib/tailoring/cron";
+import { productionDeps } from "@/lib/discovery/cron";
+import { runDiscover, runRank } from "@/lib/discovery/pipeline";
+import { submitTailoringNow, tailoringDeps } from "@/lib/tailoring/cron";
 import { runTailorCollect, runTailorSubmit } from "@/lib/tailoring/pipeline";
 
 // The user's own actions. Only the password-protected screens call these; Muse and the extension never do.
@@ -42,6 +44,35 @@ export async function handOffAction(fd: FormData) {
   revalidatePath("/apply");
 }
 
+export async function takeBackAction(fd: FormData) {
+  await store().takeBackFromMuse(field(fd, "applicationId"));
+  revalidatePath("/apply");
+}
+
+/** Submit sitting: hand every application still yours to Muse in one go. */
+export async function handAllToMuseAction() {
+  const s = store();
+  for (const i of await s.readyToApply()) if (!i.handedToMuse && i.applicationId) await s.handOffToMuse(i.applicationId);
+  revalidatePath("/apply");
+}
+
+/** Runs > Run now: the same job the cron runs, now. Rank also starts tailoring, as the 6 AM run does. */
+export async function runNowAction(fd: FormData) {
+  const job = field(fd, "job");
+  const db = getSupabase();
+  if (!db) throw new Error("Database is not configured");
+  if (job === "tailor") return retryTailoringAction();
+  const deps = productionDeps();
+  if (!deps) throw new Error("Database is not configured");
+  if (job === "discover") await logRun(db, "discover", () => runDiscover(deps));
+  else if (job === "rank") {
+    const r = await logRun(db, "rank", () => runRank(deps));
+    if (r.queued > 0) await submitTailoringNow();
+  } else throw new Error(`unknown job ${job}`);
+  revalidatePath("/runs");
+  revalidatePath("/");
+}
+
 /** The Retry now button on Today: the tailoring run, now instead of at the next slot. Roles keep their 2-try limit. */
 export async function retryTailoringAction() {
   const deps = tailoringDeps();
@@ -49,6 +80,7 @@ export async function retryTailoringAction() {
   if (!deps || !db) throw new Error("Database is not configured");
   await logRun(db, "tailor", async () => ({ collected: await runTailorCollect(deps), submitted: await runTailorSubmit(deps) }));
   revalidatePath("/");
+  revalidatePath("/runs");
 }
 
 /** Settings: the daily limits and spend cap. */

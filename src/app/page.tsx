@@ -8,6 +8,7 @@ import { getSupabase } from "@/lib/supabase";
 import { trackingReport } from "@/lib/tracking/supabase";
 import { retryTailoringAction } from "./actions";
 import { GEO } from "./role-card";
+import { PendingButton } from "./pending-button";
 import { TopBar } from "./top-bar";
 
 export const dynamic = "force-dynamic";
@@ -71,6 +72,12 @@ export default async function Today() {
   const weeks = report?.weeks ?? [];
   const thisWeek = weeks.find((w) => String(w.week_start) === monday);
   const table: Week[] = [thisWeek ?? { week_start: monday }, ...weeks.filter((w) => String(w.week_start) < monday)].slice(0, 4);
+  const lastWeek = weeks.find((w) => String(w.week_start) === utcDay(new Date(monday), -7));
+  const iv = n(thisWeek, "interviews") - n(lastWeek, "interviews");
+  // Response rate over the 4 weeks on screen: interviews per application sent.
+  const sent4 = table.reduce((t, w) => t + n(w, "submitted"), 0);
+  const iv4 = table.reduce((t, w) => t + n(w, "interviews"), 0);
+  const waiting = topics.reduce((t, x) => t + x.count, 0);
   const spendPct = spend == null ? 0 : Math.min(100, (spend / cap) * 100);
 
   // Queue by region: every region with a role in today's queue.
@@ -111,6 +118,31 @@ export default async function Today() {
         {!store ? <p className="notice">Database not connected yet, so there is nothing to show.</p> : null}
         <div className="workspace">
           <div className="main">
+            <section className="kpis" aria-label="This week at a glance">
+              <div className="kpi">
+                <h2>Interviews this week</h2>
+                <strong>{n(thisWeek, "interviews")}</strong>
+                <small className={iv > 0 ? "up" : undefined}>{iv === 0 ? "Same as last week" : `${iv > 0 ? "+" : ""}${iv} vs last week`}</small>
+              </div>
+              <div className="kpi">
+                <h2>Submitted this week</h2>
+                <strong>{n(thisWeek, "submitted")}</strong>
+                <small>{n(thisWeek, "confirmed")} receipts matched</small>
+              </div>
+              <div className="kpi">
+                <h2>Response rate, 4 weeks</h2>
+                <strong>{sent4 ? `${((100 * iv4) / sent4).toFixed(1)}%` : "–"}</strong>
+                <small>
+                  {iv4} interviews of {sent4} sent
+                </small>
+              </div>
+              <div className="kpi">
+                <h2>Waiting on you</h2>
+                <strong>{waiting}</strong>
+                <small>{topics.length === 1 ? "1 task" : `${topics.length} tasks`}</small>
+              </div>
+            </section>
+
             <section className="panel flush" aria-labelledby="needs">
               <div className="panel-head">
                 <h2 id="needs">Needs you</h2>
@@ -133,7 +165,7 @@ export default async function Today() {
                       </Link>
                       {t.retry ? (
                         <form action={retryTailoringAction}>
-                          <button className="button danger">Retry now</button>
+                          <PendingButton label="Retry now" busy="Retrying…" className="button danger" />
                         </form>
                       ) : null}
                     </div>
@@ -238,7 +270,12 @@ export default async function Today() {
                 <div className="metric">${spend.toFixed(2)}</div>
                 <div className={`meter${spend >= cap * 0.8 ? " high" : ""}`}>
                   <span style={{ width: `${spendPct}%` }} />
+                  <i className="mark" style={{ left: "80%" }} aria-hidden="true" />
                 </div>
+                <p className="marks">
+                  <span>Alert at ${Math.round(cap * 0.8)}</span>
+                  <span className="urgent-ink">Hard stop ${cap}</span>
+                </p>
                 <dl className="kv">
                   <dt>Claude</dt>
                   <dd>${spend.toFixed(2)}</dd>

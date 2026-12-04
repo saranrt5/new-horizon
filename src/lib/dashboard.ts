@@ -73,7 +73,8 @@ export function hotTopics(queue: Item[], ready: Item[], overdue: Overdue[], spen
     const us = queue.filter((i) => i.geography && isUS(i.geography)).length;
     const lastDay = queue.filter((i) => i.carriedOver).length;
     const waiting = queue.filter((i) => !i.resume).length;
-    const parts = [`${us} US, ${queue.length - us} other regions`];
+    const other = queue.length - us;
+    const parts = [`${us} US, ${other} ${other === 1 ? "other region" : "other regions"}`];
     if (waiting) parts.push(`${waiting} waiting for ${waiting === 1 ? "its resume" : "resumes"}`);
     if (lastDay) parts.push(`${lastDay} on ${lastDay === 1 ? "its" : "their"} last day`);
     parts.push(`about ${queue.length * MINUTES_PER_ROLE} min`);

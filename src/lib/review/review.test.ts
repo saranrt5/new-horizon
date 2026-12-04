@@ -29,7 +29,9 @@ describe("review and apply flow (sample data)", () => {
     expect((await s.readyToApply())[0]).toMatchObject({ codeRequested: true, emailCode: null, handedToMuse: false });
     await s.handOffToMuse(ready[0].applicationId!);
     await expect(s.handOffToMuse(ready[0].applicationId!)).rejects.toThrow(/already handed off/);
-    expect((await s.readyToApply())[0].handedToMuse).toBe(true);
+    await s.takeBackFromMuse(ready[0].applicationId!);
+    expect((await s.readyToApply())[0].handedToMuse).toBe(false);
+    await expect(s.takeBackFromMuse(ready[0].applicationId!)).rejects.toThrow(/not with Muse/);
 
     await s.markSubmitted(ready[0].applicationId!); // the user can still submit it themselves
     expect(await s.readyToApply()).toEqual([]);

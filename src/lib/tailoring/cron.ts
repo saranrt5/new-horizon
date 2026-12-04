@@ -4,6 +4,8 @@ import type { TailorDeps } from "./pipeline";
 import { SupabaseTailoringStore } from "./store-supabase";
 import { aiProvider, geminiFirstTailorer } from "../gemini";
 import { AnthropicBatchTailorer } from "./tailorer";
+import { runTailorSubmit } from "./pipeline";
+import { logRun } from "../runs";
 
 /** Production wiring. Null (and a 503) until Supabase exists. */
 export function tailoringDeps(): TailorDeps | null {
@@ -17,4 +19,12 @@ export function tailoringDeps(): TailorDeps | null {
     store: new SupabaseTailoringStore(db),
     tailorer: claude && geminiFirstTailorer(claude, sendToGemini, aiProvider(db)),
   };
+}
+
+/** Sends today's queued roles for tailoring right away (after rank or from Run now); the next tailor run or Run now collects them. */
+export async function submitTailoringNow() {
+  const deps = tailoringDeps();
+  const db = getSupabase();
+  if (!deps || !db) return null;
+  return logRun(db, "tailor", async () => ({ submitted: await runTailorSubmit(deps) }));
 }

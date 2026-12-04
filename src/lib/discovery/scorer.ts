@@ -36,6 +36,14 @@ export interface Breakdown {
   level: number;
 }
 
+/** The four parts of a fit score, with their maximum points. */
+export const SCORE_PARTS: [keyof Breakdown, string, number][] = [
+  ["required", "Required skills", 50],
+  ["responsibilities", "Responsibilities", 20],
+  ["domain", "Domain match", 15],
+  ["level", "Level and scope", 15],
+];
+
 export interface Usage {
   inputTokens: number;
   cacheWriteTokens: number;

@@ -1,6 +1,159 @@
+import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
+import { GEO } from "../role-card";
 import { TopBar } from "../top-bar";
-import { DEFAULT_SLOTS, readyToTailor, type ResumeSlot } from "@/lib/resume-slots";
+import {
+  DEFAULT_SLOTS,
+  readyToTailor,
+  type ResumeSlot,
+} from "@/lib/resume-slots";
+
+const TABS = [
+  ["tailored", "Tailored resumes"],
+  ["confirm", "Lines to confirm"],
+  ["masters", "Masters"],
+] as const;
+type Tab = (typeof TABS)[number][0];
+
+interface Row {
+  id: string;
+  roleId: string;
+  company: string;
+  title: string;
+  geography: string | null;
+  status: string;
+  created: string;
+  flags: number;
+  fit: number | null;
+  fitAfter: number | null;
+  pdf: string | null;
+  docx: string | null;
+}
+
+/** The newest 100 tailored resumes with their role, fit before and after tailoring, and signed file links. */
+async function loadTailored(): Promise<Row[]> {
+  const db = getSupabase();
+  if (!db) return [];
+  const { data } = await db
+    .from("tailored_resumes")
+    .select(
+      "id, role_id, status, created_at, review_flags, pdf_path, docx_path, roles(company, title, geography)",
+    )
+    .order("created_at", { ascending: false })
+    .limit(100);
+  const rows = (data ?? []) as unknown as {
+    id: string;
+    role_id: string;
+    status: string;
+    created_at: string;
+    review_flags: unknown[] | null;
+    pdf_path: string | null;
+    docx_path: string | null;
+    roles: { company: string; title: string; geography: string | null } | null;
+  }[];
+  const ids = [...new Set(rows.map((r) => r.role_id))];
+  const paths = rows
+    .flatMap((r) => [r.pdf_path, r.docx_path])
+    .filter((p): p is string => !!p);
+  const [{ data: scores }, signed] = await Promise.all([
+    ids.length
+      ? db
+          .from("scores")
+          .select("role_id, stage, score")
+          .in("role_id", ids)
+          .order("created_at", { ascending: false })
+      : { data: [] },
+    paths.length
+      ? db.storage.from("tailored").createSignedUrls(paths, 3600)
+      : { data: [] },
+  ]);
+  const links = new Map(
+    (signed.data ?? [])
+      .filter((x) => x.path && x.signedUrl)
+      .map((x) => [x.path!, x.signedUrl]),
+  );
+  const score = (id: string, stage: string) =>
+    (scores ?? []).find((s) => s.role_id === id && s.stage === stage)?.score ??
+    null;
+  return rows.map((r) => ({
+    id: r.id,
+    roleId: r.role_id,
+    company: r.roles?.company ?? "",
+    title: r.roles?.title ?? "",
+    geography: r.roles?.geography ?? null,
+    status: r.status,
+    created: r.created_at.slice(0, 10),
+    flags: r.review_flags?.length ?? 0,
+    fit: score(r.role_id, "pre_tailor"),
+    fitAfter: score(r.role_id, "post_tailor"),
+    pdf: r.pdf_path ? (links.get(r.pdf_path) ?? null) : null,
+    docx: r.docx_path ? (links.get(r.docx_path) ?? null) : null,
+  }));
+}
+
+const STATUS: Record<string, string> = {
+  draft: "Draft",
+  approved: "Approved",
+  rejected: "Skipped",
+};
+
+function Table({ rows }: { rows: Row[] }) {
+  return (
+    <div className="table-wrap">
+      <table className="data">
+        <thead>
+          <tr>
+            <th scope="col">Company</th>
+            <th scope="col">Role</th>
+            <th scope="col">Region</th>
+            <th scope="col">Fit</th>
+            <th scope="col">Status</th>
+            <th scope="col">Created</th>
+            <th scope="col">Files</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <td>{r.company}</td>
+              <td>
+                <Link href={`/role/${r.roleId}`}>{r.title}</Link>
+                {r.flags ? (
+                  <span className="chip tone-attention">
+                    {" "}
+                    {r.flags} to confirm
+                  </span>
+                ) : null}
+              </td>
+              <td>{GEO[r.geography ?? ""] ?? "Unknown"}</td>
+              <td>
+                {r.fit == null
+                  ? "–"
+                  : r.fitAfter == null
+                    ? r.fit
+                    : `${r.fit} → ${r.fitAfter}`}
+              </td>
+              <td>{STATUS[r.status] ?? r.status}</td>
+              <td>{r.created}</td>
+              <td className="files">
+                {r.pdf ? (
+                  <a href={r.pdf} target="_blank" rel="noreferrer">
+                    PDF
+                  </a>
+                ) : null}{" "}
+                {r.docx ? (
+                  <a href={r.docx} target="_blank" rel="noreferrer">
+                    Word
+                  </a>
+                ) : null}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 export const dynamic = "force-dynamic";
 
@@ -23,29 +176,147 @@ async function loadSlots(): Promise<ResumeSlot[]> {
   }));
 }
 
-export default async function ResumesPage() {
-  const slots = await loadSlots();
+export default async function ResumesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    tab?: string;
+    geo?: string;
+    status?: string;
+    q?: string;
+  }>;
+}) {
+  const sp = await searchParams;
+  const tab: Tab = TABS.some(([k]) => k === sp.tab)
+    ? (sp.tab as Tab)
+    : "tailored";
+  const [slots, all] = await Promise.all([loadSlots(), loadTailored()]);
   const { ready, missing } = readyToTailor(slots);
+  const confirm = all.filter((r) => r.status === "draft" && r.flags > 0);
+  const q = (sp.q ?? "").trim().toLowerCase();
+  const shown = all.filter(
+    (r) =>
+      (!sp.geo || r.geography === sp.geo) &&
+      (!sp.status || r.status === sp.status) &&
+      (!q ||
+        `${r.company} ${r.title} ${GEO[r.geography ?? ""] ?? ""}`
+          .toLowerCase()
+          .includes(q)),
+  );
+  const count = {
+    tailored: all.length,
+    confirm: confirm.length,
+    masters: slots.length,
+  };
   return (
     <>
-      <TopBar title="Resumes" />
+      <TopBar
+        title={
+          confirm.length
+            ? `Resumes · ${confirm.length} with lines to confirm`
+            : "Resumes"
+        }
+      >
+        <span>
+          Files are always named <code>Saran_Ravindranath_Resume.pdf</code>
+        </span>
+      </TopBar>
       <div className="page">
-        <p className="lead">
-          One template sets the layout. Up to three masters hold the facts. Every tailored resume is an extract of the masters, and every bullet
-          points back to its master line.
-        </p>
-        <div className="notice">{ready ? "Ready to tailor." : `Needed before tailoring: ${missing.join(", ")}.`}</div>
-        <div className="grid">
-          {slots.map((s) => (
-            <div className="panel" key={`${s.kind}-${s.slot}`}>
-              <h2>{s.label ?? `${s.kind} ${s.slot}`}</h2>
-              <span className={`chip ${s.isEmpty ? "tone-attention" : "tone-good"}`} style={{ alignSelf: "flex-start" }}>
-                {s.isEmpty ? "empty slot" : "filled"}
-              </span>
-              {s.notes ? <p className="muted">{s.notes}</p> : null}
-            </div>
+        <nav className="tabs" aria-label="Resume views">
+          {TABS.map(([k, label]) => (
+            <Link
+              key={k}
+              href={k === "tailored" ? "/resumes" : `/resumes?tab=${k}`}
+              aria-current={k === tab ? "page" : undefined}
+            >
+              {label} ({count[k]})
+            </Link>
           ))}
-        </div>
+        </nav>
+        {tab === "tailored" ? (
+          <section className="panel flush" aria-label="Tailored resumes">
+            <form className="filters" method="get">
+              <select
+                name="geo"
+                defaultValue={sp.geo ?? ""}
+                aria-label="Region"
+              >
+                <option value="">All regions</option>
+                {Object.entries(GEO).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              <select
+                name="status"
+                defaultValue={sp.status ?? ""}
+                aria-label="Status"
+              >
+                <option value="">All statuses</option>
+                {Object.entries(STATUS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="search"
+                name="q"
+                defaultValue={sp.q ?? ""}
+                placeholder="Search company, role, region"
+                aria-label="Search"
+              />
+              <button className="button">Filter</button>
+            </form>
+            {shown.length ? (
+              <Table rows={shown} />
+            ) : (
+              <p className="row muted">No tailored resumes match.</p>
+            )}
+          </section>
+        ) : null}
+        {tab === "confirm" ? (
+          <section className="panel flush" aria-label="Lines to confirm">
+            <div className="panel-head">
+              <h2>Lines found only in master 1</h2>
+              <Link href="/review">Confirm them in Review</Link>
+            </div>
+            {confirm.length ? (
+              <Table rows={confirm} />
+            ) : (
+              <p className="row muted">Nothing to confirm.</p>
+            )}
+          </section>
+        ) : null}
+        {tab === "masters" ? (
+          <>
+            <p className="lead">
+              One template sets the layout. Up to three masters hold the facts.
+              Every tailored resume is an extract of the masters, and every
+              bullet points back to its master line.
+            </p>
+            <div className="notice">
+              {ready
+                ? "Ready to tailor."
+                : `Needed before tailoring: ${missing.join(", ")}.`}
+            </div>
+            <div className="grid">
+              {slots.map((s) => (
+                <div className="panel" key={`${s.kind}-${s.slot}`}>
+                  <h2>{s.label ?? `${s.kind} ${s.slot}`}</h2>
+                  <span
+                    className={`chip ${s.isEmpty ? "tone-attention" : "tone-good"}`}
+                    style={{ alignSelf: "flex-start" }}
+                  >
+                    {s.isEmpty ? "empty slot" : "filled"}
+                  </span>
+                  {s.notes ? <p className="muted">{s.notes}</p> : null}
+                </div>
+              ))}
+            </div>
+          </>
+        ) : null}
       </div>
     </>
   );

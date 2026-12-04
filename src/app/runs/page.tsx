@@ -1,6 +1,7 @@
 import { describe, isCutOff, type RunRow } from "@/lib/runs";
 import { getSupabase } from "@/lib/supabase";
-import { retryTailoringAction } from "../actions";
+import { runNowAction } from "../actions";
+import { PendingButton } from "../pending-button";
 import { TopBar } from "../top-bar";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +9,11 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const NAME = { discover: "Find new roles", rank: "Rank and queue", tailor: "Tailor resumes" } as const;
+const RUN_NOW = [
+  ["discover", "Find new roles", "Reads the job boards and sends new roles for scoring"],
+  ["rank", "Rank and queue", "Collects finished scores, builds today's queue, starts tailoring"],
+  ["tailor", "Tailor resumes", "Collects finished resumes and sends queued roles that still need one"],
+] as const;
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -22,13 +28,24 @@ export default async function RunsPage() {
     : [];
   return (
     <>
-      <TopBar title="Runs">
-        <form action={retryTailoringAction}>
-          <button className="button">Run tailoring now</button>
-        </form>
-      </TopBar>
+      <TopBar title="Runs" />
       <div className="page">
-        <p className="lead">Every automatic run in the last 14 days, Pacific time. A failed run shows the error it hit.</p>
+        <p className="lead">Every run in the last 14 days, Pacific time. A failed run shows the error it hit.</p>
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Run now</h2>
+            <span>Each takes up to a minute</span>
+          </div>
+          <div className="run-now">
+            {RUN_NOW.map(([job, label, note]) => (
+              <form key={job} action={runNowAction}>
+                <input type="hidden" name="job" value={job} />
+                <PendingButton label={label} />
+                <small className="muted">{note}</small>
+              </form>
+            ))}
+          </div>
+        </section>
         <section className="panel flush">
           <div className="panel-head">
             <h2>Run history</h2>
