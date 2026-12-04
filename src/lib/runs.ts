@@ -47,7 +47,8 @@ export async function logRun<T>(db: SupabaseClient, job: Job, fn: () => Promise<
   );
   if (data) onStart?.(String(data.id));
   const runKey = data ? String(data.id) : new Date().toISOString();
-  await notify(db, runAlerts(job, runKey, null));
+  // Capped so a slow Telegram can't delay the run; an unsent start message goes out with the finish one.
+  await Promise.race([notify(db, runAlerts(job, runKey, null)), new Promise((r) => setTimeout(r, 3_000))]);
   const done = (patch: Record<string, unknown>) =>
     data ? db.from("run_log").update({ ...patch, finished_at: new Date().toISOString() }).eq("id", data.id).then(() => undefined, () => undefined) : undefined;
   try {

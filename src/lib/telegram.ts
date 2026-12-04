@@ -121,6 +121,8 @@ export async function sendTelegram(token: string, chatId: number | string, text:
   const res = await fetchFn(`${API}${token}/sendMessage`, {
     method: "POST",
     headers: { "content-type": "application/json" },
+    // A hung Telegram API must not use up a cron's 60 seconds.
+    signal: AbortSignal.timeout(5_000),
     body: JSON.stringify({
       chat_id: chatId,
       text,
