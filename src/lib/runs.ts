@@ -63,6 +63,8 @@ export interface RunCard {
   /** Set when several Run now presses in a row are shown as one card: how many, and when the last one started. */
   presses?: number;
   until?: Date;
+  /** When the run really started (a scheduled card's `at` is its slot hour). */
+  startedAt?: Date;
 }
 
 const HOUR = 3_600_000;
@@ -114,7 +116,7 @@ export const isCutOff = (r: RunRow, now: Date) => r.ok === null && now.getTime()
 
 /** A recorded run as a card. */
 function cardFor(row: RunRow, now: Date, at: Date, label: string): RunCard {
-  const base = { at, job: row.job, label };
+  const base = { at, job: row.job, label, startedAt: new Date(row.started_at) };
   if (isCutOff(row, now)) return { ...base, status: "failed", detail: "The run was cut off", error: "It stopped before it could record a result (likely the 60-second time limit)" };
   if (row.ok === null) return { ...base, status: "running", detail: "Running now" };
   if (!row.ok) return { ...base, status: "failed", detail: "The run stopped with an error", error: row.error ?? undefined };
