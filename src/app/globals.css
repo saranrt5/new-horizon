@@ -1160,3 +1160,81 @@ kbd {
     display: none;
   }
 }
+
+/* Role detail: header, and the vertical timeline. */
+.role-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.role-head h2 {
+  font-size: 17px;
+  line-height: 24px;
+  margin: 2px 0;
+}
+.role-head .tags {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.vt {
+  list-style: none;
+  margin: 0;
+  padding: 16px 16px 16px 24px;
+}
+.vt li {
+  position: relative;
+  padding: 0 0 14px 18px;
+  border-left: 1px solid var(--border);
+}
+.vt li:last-child {
+  border-left-color: transparent;
+  padding-bottom: 0;
+}
+.vt li::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--green);
+  border: 2px solid var(--surface);
+}
+.vt li.failed::before {
+  background: var(--red);
+}
+.vt li.warn::before {
+  background: var(--amber);
+}
+.vt li.next::before {
+  background: var(--surface);
+  border-color: var(--teal);
+}
+.vt b {
+  display: block;
+  font-weight: 600;
+}
+.vt small {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.vt .err {
+  display: block;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: var(--red-tint);
+  color: var(--red);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.misses {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  color: var(--ink-2);
+}

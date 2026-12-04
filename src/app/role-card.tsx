@@ -35,6 +35,7 @@ export function RoleCard({ item, children, hideResume }: { item: Item; children?
           <a href={item.jdUrl} target="_blank" rel="noreferrer">
             Job post
           </a>
+          <a href={`/role/${item.roleId}`}>Timeline</a>
         </div>
       </div>
 
