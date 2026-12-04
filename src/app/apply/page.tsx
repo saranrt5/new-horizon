@@ -1,5 +1,6 @@
-import { handOffAction, submittedAction } from "../actions";
+import { handAllToMuseAction, handOffAction, submittedAction } from "../actions";
 import { place } from "../role-card";
+import { PendingButton } from "../pending-button";
 import { TopBar } from "../top-bar";
 import { reviewStore } from "@/lib/review/server";
 import type { Item } from "@/lib/review/store";
@@ -109,6 +110,11 @@ export default async function ApplyPage() {
             <h2 id="mine">
               Yours to submit <span className="muted">{mine.length}</span>
             </h2>
+            {mine.length > 1 ? (
+              <form action={handAllToMuseAction}>
+                <PendingButton label={`Hand all ${mine.length} to Muse`} busy="Handing off…" />
+              </form>
+            ) : null}
           </div>
           {mine.map((i) => (
             <Row key={i.roleId} item={i} mine />

@@ -1,7 +1,7 @@
 import type { GoogleGenAI } from "@google/genai";
 import { describe, expect, it } from "vitest";
 import { MockScorer } from "./discovery/scorer";
-import { GEMINI_LITE, GEMINI_HYDROGEN, GEMINI_NEON, PAID_TAG, isPaidBatch, GeminiBatchScorer, GeminiBatchTailorer, GeminiFirstScorer, GeminiFirstTailorer, geminiUsage } from "./gemini";
+import { GEMINI_LITE, GEMINI_HYDROGEN, GEMINI_NEON, PAID_TAG, isPaidBatch, GeminiBatchScorer, GeminiBatchTailorer, GeminiFirstScorer, GeminiFirstTailorer, geminiFirstScorer, geminiUsage } from "./gemini";
 import { bank, goodOutput } from "./tailoring/__fixtures__/fixture";
 import { MockTailorer } from "./tailoring/tailorer";
 
@@ -157,5 +157,20 @@ describe("Gemini first, Claude after", () => {
     };
     await expect(s.submit(req, "fraud")).rejects.toThrow(/Gemini only/);
     expect(claude.submitted).toHaveLength(1);
+  });
+
+  it("keeps Gemini only off Claude even when no Gemini key is set", async () => {
+    const keys = [process.env.GEMINI_API_KEY, process.env.GEMINI_PAID_API_KEY];
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_PAID_API_KEY;
+    try {
+      const claude = new MockScorer();
+      const req = [{ roleId: "r1", company: "A", title: "PM", jdText: "fraud" }];
+      await expect(geminiFirstScorer(claude, async () => "gemini").submit(req, "m")).rejects.toThrow(/no Gemini key/);
+      expect(await geminiFirstScorer(claude, async () => "auto").submit(req, "m")).toBe("mock_batch_1");
+    } finally {
+      if (keys[0]) process.env.GEMINI_API_KEY = keys[0];
+      if (keys[1]) process.env.GEMINI_PAID_API_KEY = keys[1];
+    }
   });
 });

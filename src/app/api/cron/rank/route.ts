@@ -3,6 +3,7 @@ import { runRank } from "@/lib/discovery/pipeline";
 import { monthSpendUsd } from "@/lib/spend";
 import { logRun } from "@/lib/runs";
 import { getSupabase } from "@/lib/supabase";
+import { submitTailoringNow } from "@/lib/tailoring/cron";
 import { cronFailed, notify, overdueAlerts, rankAlerts, spendAlert } from "@/lib/telegram";
 import { trackingReport } from "@/lib/tracking/supabase";
 
@@ -19,6 +20,8 @@ export async function GET(req: Request) {
   const now = new Date();
   try {
     const report = await logRun(db, "rank", () => runRank(deps));
+    // Start tailoring now instead of waiting for the 7 AM run; 7 and 10 AM collect it. A failure here is logged and retried at 7.
+    if (report.queued > 0) await submitTailoringNow().catch((e) => console.error("tailoring after rank failed", e));
     const [spend, cap, tracking] = await Promise.all([
       monthSpendUsd(db, now),
       db.from("app_settings").select("monthly_spend_cap_usd").single().then((r) => Number(r.data?.monthly_spend_cap_usd ?? 90)),

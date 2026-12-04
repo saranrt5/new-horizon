@@ -1281,3 +1281,14 @@ kbd {
   flex-wrap: wrap;
   align-items: center;
 }
+
+.run-now {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.run-now form {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}

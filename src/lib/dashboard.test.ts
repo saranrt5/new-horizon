@@ -12,7 +12,7 @@ describe("Today hot topics", () => {
     expect(t.map((h) => h.key)).toEqual(["receipts", "codes", "review", "submit", "facts"]);
     const review = t.find((h) => h.key === "review")!;
     expect(review.count).toBe(3);
-    expect(review.detail).toBe("2 US, 1 other regions · 1 waiting for its resume · 1 on its last day · about 15 min");
+    expect(review.detail).toBe("2 US, 1 other region · 1 waiting for its resume · 1 on its last day · about 15 min");
     expect(t.find((h) => h.key === "facts")!.count).toBe(1);
   });
 

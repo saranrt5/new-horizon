@@ -264,15 +264,26 @@ const paidAi = () => new GoogleGenAI({ apiKey: process.env.GEMINI_PAID_API_KEY }
 
 /** Paid Neon (GEMINI_PAID_API_KEY), then the free tier (GEMINI_API_KEY), then Claude; each key optional. */
 export function geminiFirstScorer(claude: Scorer, mode: ProviderMode = AUTO): Scorer {
-  let s = claude;
+  let s = noGeminiKeys(claude, mode);
   if (process.env.GEMINI_API_KEY) s = new GeminiFirstScorer(new GeminiBatchScorer(), s, isGeminiBatch, mode);
   if (process.env.GEMINI_PAID_API_KEY) s = new GeminiFirstScorer(new GeminiBatchScorer(paidAi(), [GEMINI_NEON], PAID_TAG), s, isPaidBatch, mode);
   return s;
 }
 
+/** With no Gemini key the chain is Claude alone; Gemini only must still keep batches off Claude. */
+function noGeminiKeys<T extends { submit(...a: never[]): Promise<string> }>(claude: T, mode: ProviderMode): T {
+  if (process.env.GEMINI_API_KEY || process.env.GEMINI_PAID_API_KEY) return claude;
+  return Object.assign(Object.create(claude), {
+    async submit(...a: Parameters<T["submit"]>) {
+      if ((await mode()) === "gemini") throw new Error("The AI provider is set to Gemini only, but no Gemini key is set");
+      return claude.submit(...a);
+    },
+  });
+}
+
 /** Same order for tailoring. sendToGemini false keeps new batches on Claude but still collects Gemini ones. */
 export function geminiFirstTailorer(claude: Tailorer, sendToGemini: boolean, mode: ProviderMode = AUTO): Tailorer {
-  let t = claude;
+  let t = noGeminiKeys(claude, mode);
   if (process.env.GEMINI_API_KEY) t = new GeminiFirstTailorer(new GeminiBatchTailorer(), t, sendToGemini, isGeminiBatch, mode);
   if (process.env.GEMINI_PAID_API_KEY) t = new GeminiFirstTailorer(new GeminiBatchTailorer(paidAi(), [GEMINI_NEON], PAID_TAG), t, sendToGemini, isPaidBatch, mode);
   return t;
