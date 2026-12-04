@@ -1537,3 +1537,25 @@ kbd {
   padding-top: 10px;
   margin-top: 12px;
 }
+
+/* Today: spend alert marker on the meter. */
+.meter {
+  position: relative;
+}
+.meter .mark {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: var(--amber-ink);
+}
+.marks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--amber-ink);
+  margin: 4px 0 8px;
+}
+.urgent-ink {
+  color: var(--red);
+}
