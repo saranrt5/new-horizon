@@ -133,8 +133,8 @@ export async function tailorNowAction(fd?: FormData): Promise<ActionResult> {
       : await logRun(db, "tailor", async () => ({ collected: await runTailorCollect(deps), submitted: await runTailorSubmit(deps) }), (x) => (id = x));
     revalidatePath("/");
     revalidatePath("/runs");
-    // Wait on every batch still out: the one this press sent, plus older ones not finished yet.
-    const pending = Number((summary.collected as { pending?: number } | undefined)?.pending ?? 0) + (!runId && (summary.submitted as { status?: string })?.status === "submitted" ? 1 : 0);
+    // Wait while any job is still pending: batches still running, the one this press sent, and results that failed to save.
+    const pending = (await deps.store.pendingBatchIds()).length;
     if (id && pending > 0) tailorRun = { id, pending };
     return `Tailor resumes: ${describe("tailor", summary).detail}`;
   });
