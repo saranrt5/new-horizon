@@ -73,7 +73,7 @@ export const SAMPLE_BANK: BankRow[] = [
 
 /** Three made-up roles: two with a draft resume, one still being tailored. */
 export function sampleItems(): Item[] {
-  const base = { carriedOver: false, applicationId: null, handedToMuse: false, codeRequested: false, emailCode: null, queueDate: "2026-12-02", fitScoreAfter: null };
+  const base = { carriedOver: false, applicationId: null, handedToMuse: false, codeRequested: false, emailCode: null, queueDate: "2026-12-02", fitScoreAfter: null, breakdown: null, topMisses: [] as string[] };
   const resume = (id: string, why: string, gaps: string[], flags: Flag[]) => ({
     id,
     status: "draft" as const,
@@ -100,6 +100,9 @@ export function sampleItems(): Item[] {
       pay: "USD 207K-244K",
       queueRank: 1,
       fitScore: 89,
+      fitScoreAfter: 92,
+      breakdown: { required: 44, responsibilities: 18, domain: 14, level: 13 },
+      topMisses: ["SQL for ad hoc risk analysis", "Chargeback dispute tooling"],
       resume: resume(
         "res_1",
         "Northwind's post asks for someone to \"own fraud decisioning end to end\", which is the work I led on the payments fraud platform. I want to join because the risk team ships to every merchant.",
@@ -122,6 +125,8 @@ export function sampleItems(): Item[] {
       queueRank: 2,
       carriedOver: true,
       fitScore: 74,
+      breakdown: { required: 36, responsibilities: 15, domain: 11, level: 12 },
+      topMisses: ["Loyalty program P&L ownership"],
       resume: resume("res_2", "Lumen's loyalty program funds rewards with partner brands, as the program I ran did.", [], []),
       answers: us.answers,
       openQuestions: us.open,

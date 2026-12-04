@@ -1,3 +1,4 @@
+import { SCORE_PARTS } from "@/lib/discovery/scorer";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
@@ -11,12 +12,6 @@ const TZ = "America/Los_Angeles";
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-US", { timeZone: TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 // The scorer's four parts and their maximums (src/lib/discovery/scorer.ts).
-const PARTS: [string, string, number][] = [
-  ["required", "Required skills", 50],
-  ["responsibilities", "Responsibilities", 20],
-  ["domain", "Domain", 15],
-  ["level", "Level", 15],
-];
 const STAGE: Record<string, string> = { new: "Waiting to be scored", filtered: "Filtered out", queued: "Queued", carried_over: "Last day in queue", skipped: "Skipped", dropped: "Dropped", closed: "Closed" };
 
 /** One role's whole story: every step with its time and who did it, and what happens next. */
@@ -88,7 +83,7 @@ export default async function RolePage({ params }: { params: Promise<{ id: strin
               </div>
               {score?.breakdown ? (
                 <dl className="kv">
-                  {PARTS.map(([k, label, max]) => (
+                  {SCORE_PARTS.map(([k, label, max]) => (
                     <div key={k} style={{ display: "contents" }}>
                       <dt>{label}</dt>
                       <dd>

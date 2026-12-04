@@ -1,4 +1,5 @@
 import type { Geography } from "../domain";
+import type { Breakdown } from "../discovery/scorer";
 import type { Flag } from "../tailoring/validate";
 
 export type Region = "us" | "canada" | "india" | "singapore" | "uae";
@@ -73,6 +74,9 @@ export interface Item {
   carriedOver: boolean;
   fitScore: number | null;
   fitScoreAfter: number | null;
+  /** The pre-tailoring score by part, and the job-post requirements the masters miss. */
+  breakdown: Breakdown | null;
+  topMisses: string[];
   resume: ResumeView | null;
   answers: FormAnswer[];
   openQuestions: string[];
