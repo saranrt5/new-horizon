@@ -1810,4 +1810,19 @@ a[aria-disabled="true"] {
   .decide button {
     min-height: 44px;
   }
+/* Tailoring in progress: one line above every page until the batch is collected. */
+.busy-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 32px;
+  font-size: 13px;
+  color: var(--ink-2);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.busy-banner a {
+  margin-left: auto;
+  color: var(--teal);
 }
