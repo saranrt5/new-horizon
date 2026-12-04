@@ -97,72 +97,103 @@ const latin1 = (s: string) =>
 
 function draw(bank: SourceBank, o: TailoredOutput, size: number): Promise<{ pdf: Buffer; pages: number }> {
   return new Promise((resolve, reject) => {
-    const margin = 40;
+    // 0.6" margins all round: clean white border, still fits 2 pages.
+    const margin = 43;
     const doc = new PDFDocument({ size: "LETTER", margin, bufferPages: true, info: { Title: `${bank.template.name} - Resume`, Author: bank.template.name } });
     const chunks: Buffer[] = [];
     doc.on("data", (c: Buffer) => chunks.push(c));
     doc.on("error", reject);
     doc.on("end", () => resolve({ pdf: Buffer.concat(chunks), pages: pageCount }));
     const width = doc.page.width - margin * 2;
-    const gap = size * 0.35;
+    const bottom = doc.page.height - margin;
+    const gap = size * 0.4;
+    const rule = (y: number, w = 0.5, color = RULE) => doc.moveTo(margin, y).lineTo(margin + width, y).lineWidth(w).strokeColor(color).stroke();
+    /** Start a new page unless `h` points fit, so no heading, role header or bullet is split or stranded. */
+    const keep = (h: number) => {
+      if (doc.y + h > bottom) doc.addPage();
+    };
+    const lineH = () => doc.currentLineHeight(true);
     doc.fillColor(INK);
 
-    doc.font(BOLD).fontSize(size + 6).text(latin1(bank.template.name), { align: "center" });
-    doc.font(FONT).fontSize(size).text(latin1(o.tagline.text), { align: "center" });
-    doc.fontSize(size - 0.5).text(latin1(bank.template.contactLine), { align: "center" });
+    doc.font(BOLD).fontSize(size + 8).text(latin1(bank.template.name).toUpperCase(), { align: "center", characterSpacing: 1 });
+    doc.font(FONT).fontSize(size + 0.5).text(latin1(o.tagline.text), { align: "center" });
+    doc.fontSize(size - 0.5).fillColor("#444444").text(latin1(bank.template.contactLine), { align: "center" }).fillColor(INK);
+    rule(doc.y + 4, 1, INK);
+    doc.y += 6;
 
     const heading = (title: string) => {
-      doc.moveDown(0.5);
-      doc.font(BOLD).fontSize(size + 1).text(title.toUpperCase());
+      doc.moveDown(0.6);
+      doc.font(BOLD).fontSize(size + 1);
+      keep(lineH() * 3); // the heading plus at least two lines of what follows
+      doc.text(title.toUpperCase(), margin, doc.y, { characterSpacing: 0.5 });
       const y = doc.y + 1;
-      doc.moveTo(margin, y).lineTo(margin + width, y).lineWidth(0.5).strokeColor(RULE).stroke();
+      rule(y);
       doc.y = y + gap;
       doc.font(FONT).fontSize(size);
     };
-    const bullet = (text: string, indent = 10) => {
-      doc.font(FONT).fontSize(size).text(`-  ${latin1(text)}`, margin + indent, doc.y, { width: width - indent, indent: 0, paragraphGap: 1 });
+    const bullet = (text: string, indent = 0) => {
+      doc.font(FONT).fontSize(size);
+      const x = margin + indent + 10;
+      const w = width - indent - 10;
+      const t = latin1(text);
+      keep(doc.heightOfString(t, { width: w }));
+      const y = doc.y;
+      doc.text("\u2022", margin + indent + 2, y, { lineBreak: false });
+      doc.text(t, x, y, { width: w, paragraphGap: 1.5 });
       doc.x = margin;
     };
 
     if (o.summary.length) {
       heading("Professional Summary");
-      doc.text(latin1(o.summary.map((l) => l.text).join(" ")), { align: "justify" });
+      doc.text(latin1(o.summary.map((l) => l.text).join(" ")), margin, doc.y, { width, lineGap: 0.5 });
     }
     if (o.competencies.length) {
       heading("Core Competencies");
       for (const g of o.competencies) {
-        doc.font(BOLD).text(`${latin1(g.group)}: `, { continued: true }).font(FONT).text(latin1(g.items.join(" | ")), { paragraphGap: 1 });
+        doc.font(BOLD).text(`${latin1(g.group)}: `, margin, doc.y, { continued: true, width }).font(FONT).text(latin1(g.items.join(" | ")), { paragraphGap: 1.5 });
       }
     }
     heading("Professional Experience");
     const compact = o.experience.filter((r) => r.compact);
     for (const r of o.experience.filter((x) => !x.compact)) {
+      doc.font(BOLD).fontSize(size);
+      keep(lineH() * 4); // title, location and the first bullet stay together
       const y = doc.y;
-      doc.font(BOLD).fontSize(size).text(latin1(`${r.title} | ${r.employer}`), margin, y, { width: width * 0.78 });
+      const datesW = doc.widthOfString(latin1(r.dates)) + 12;
+      doc.text(latin1(`${r.title} | ${r.employer}`), margin, y, { width: width - datesW });
       const after = doc.y;
-      doc.font(BOLD).text(latin1(r.dates), margin, y, { width, align: "right" });
+      doc.text(latin1(r.dates), margin, y, { width, align: "right" });
       doc.y = Math.max(after, doc.y);
-      doc.x = margin;
-      doc.font(ITALIC).text(latin1(r.location));
-      if (r.scope.text.trim()) doc.font(FONT).text(latin1(r.scope.text));
+      doc.font(ITALIC).fillColor("#444444").text(latin1(r.location), margin, doc.y).fillColor(INK);
+      if (r.scope.text.trim()) doc.font(FONT).text(latin1(r.scope.text), margin, doc.y, { width, paragraphGap: 1.5 });
       for (const s of r.subsections) {
-        if (s.heading) doc.font(BOLD).fontSize(size - 0.5).text(latin1(s.heading), { paragraphGap: 1 });
-        for (const b of s.bullets) bullet(b.text);
+        if (s.heading) {
+          doc.font(BOLD).fontSize(size - 0.5);
+          keep(lineH() * 3);
+          doc.text(latin1(s.heading), margin, doc.y + 2, { paragraphGap: 1 });
+        }
+        for (const b of s.bullets) bullet(b.text, 4);
       }
-      doc.moveDown(0.3);
+      doc.moveDown(0.45);
     }
     if (compact.length) {
       for (const r of compact) {
         const first = r.subsections.flatMap((s) => s.bullets)[0];
-        doc.font(BOLD).fontSize(size).text(latin1(`${r.title} | ${r.employer}`), margin + 10, doc.y, { continued: true, width: width - 10 });
-        doc.font(FONT).text(latin1(`, ${r.location}, ${r.dates}${first ? `: ${first.text}` : ""}`), { paragraphGap: 1 });
+        const head = latin1(`${r.title} | ${r.employer}`);
+        const rest = latin1(`, ${r.location}, ${r.dates}${first ? `: ${first.text}` : ""}`);
+        doc.font(FONT).fontSize(size);
+        keep(doc.heightOfString(head + rest, { width: width - 14 }));
+        const y = doc.y;
+        doc.text("\u2022", margin + 6, y, { lineBreak: false });
+        doc.font(BOLD).text(head, margin + 16, y, { continued: true, width: width - 16 });
+        doc.font(FONT).text(rest, { paragraphGap: 1.5 });
         doc.x = margin;
       }
     }
     const simple = (title: string, lines: Line[]) => {
       if (!lines.length) return;
       heading(title);
-      for (const l of lines) bullet(l.text, 0);
+      for (const l of lines) bullet(l.text);
     };
     simple("Independent Projects", o.projects);
     simple("Education & Certifications", o.education);
@@ -200,12 +231,14 @@ export async function renderDocx(bank: SourceBank, o: TailoredOutput, fontSize =
       alignment: opts.center ? AlignmentType.CENTER : undefined,
       bullet: opts.bullet ? { level: 0 } : undefined,
       spacing: { after: 40 },
+      keepLines: true,
     });
   const heading = (title: string) =>
     new Paragraph({
       children: [run(title.toUpperCase(), { bold: true, size: sz + 2 })],
       border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: "9A9A9A", space: 1 } },
       spacing: { before: 160, after: 60 },
+      keepNext: true,
     });
   const body: Paragraph[] = [
     para([run(bank.template.name, { bold: true, size: sz + 12 })], { center: true }),
@@ -222,10 +255,11 @@ export async function renderDocx(bank: SourceBank, o: TailoredOutput, fontSize =
     body.push(
       new Paragraph({
         children: [run(`${r.title} | ${r.employer}`, { bold: true }), run(`\t${r.dates}`, { bold: true })],
-        tabStops: [{ type: TabStopType.RIGHT, position: 10800 }],
+        tabStops: [{ type: TabStopType.RIGHT, position: 10512 }],
         spacing: { before: 80 },
+        keepNext: true,
       }),
-      para([run(r.location, { italics: true })]),
+      new Paragraph({ children: [run(r.location, { italics: true })], spacing: { after: 40 }, keepNext: true }),
     );
     if (r.scope.text.trim()) body.push(para([run(r.scope.text)]));
     for (const s of r.subsections) {
@@ -246,7 +280,7 @@ export async function renderDocx(bank: SourceBank, o: TailoredOutput, fontSize =
   const doc = new Document({
     creator: bank.template.name,
     title: `${bank.template.name} - Resume`,
-    sections: [{ properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 720, bottom: 720, left: 720, right: 720 } } }, children: body }],
+    sections: [{ properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 864, bottom: 864, left: 864, right: 864 } } }, children: body }],
   });
   return Packer.toBuffer(doc);
 }
