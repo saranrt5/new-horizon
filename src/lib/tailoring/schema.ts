@@ -199,3 +199,11 @@ export function resumeLines(o: TailoredOutput): { path: string; section: string;
   o.tools.forEach((l, i) => out.push({ path: `tools[${i}]`, section: "tools", line: l }));
   return out;
 }
+
+/** The schema is too big for Claude's grammar compiler and Gemini batch ignores it, so the prompt carries it and isTailoredOutput checks the reply. */
+export const TAILOR_SHAPE = `Reply with only one JSON object (no prose, no code fence) that matches this JSON Schema:\n${JSON.stringify(TAILOR_SCHEMA)}`;
+
+/** Parses a JSON reply, tolerating a ```json fence around it. Throws on bad JSON. */
+export function parseJsonReply(text: string): unknown {
+  return JSON.parse(text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
+}

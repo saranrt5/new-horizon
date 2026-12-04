@@ -4,10 +4,10 @@
  * offered, outage), so the work moves to Claude on its own. Batch ids tell the providers apart when results are collected:
  * Gemini names start with "batches/", Claude ids with "msgbatch_".
  */
-import { GoogleGenAI, ThinkingLevel, type BatchJob, type GenerateContentResponse } from "@google/genai";
+import { GoogleGenAI, type BatchJob, type GenerateContentResponse } from "@google/genai";
 import { costUsd, RUBRIC, SCORE_SCHEMA, SCORER_PROMPT_VERSION, toScore, type CollectResult, type ScoreRequest, type ScoreResult, type Scorer, type Usage } from "./discovery/scorer";
 import { jobMessage, RULES } from "./tailoring/prompt";
-import { isTailoredOutput, TAILOR_SCHEMA } from "./tailoring/schema";
+import { isTailoredOutput, parseJsonReply, TAILOR_SHAPE } from "./tailoring/schema";
 import { bankForPrompt, type SourceBank } from "./tailoring/sources";
 import { MAX_OUTPUT_TOKENS, type TailorCollect, type Tailorer, type TailorRequest, type TailorResult } from "./tailoring/tailorer";
 import { TAILOR_PROMPT_VERSION } from "./tailoring/prompt";
@@ -59,14 +59,12 @@ async function submitBatch(
   name: string,
   system: string,
   reqs: { key: string; user: string }[],
-  schema: unknown,
-  thinkingLevel: ThinkingLevel,
   maxOutputTokens: number,
 ): Promise<string> {
   let last: unknown;
   for (const model of models) {
     try {
-      return await createBatch(ai, model, name, system, reqs, schema, thinkingLevel, maxOutputTokens);
+      return await createBatch(ai, model, name, system, reqs, maxOutputTokens);
     } catch (e) {
       last = e;
     }
@@ -80,8 +78,6 @@ async function createBatch(
   name: string,
   system: string,
   reqs: { key: string; user: string }[],
-  schema: unknown,
-  thinkingLevel: ThinkingLevel,
   maxOutputTokens: number,
 ): Promise<string> {
   const job = await ai.batches.create({
@@ -89,11 +85,11 @@ async function createBatch(
     src: reqs.map((r) => ({
       metadata: { key: r.key },
       contents: [{ role: "user", parts: [{ text: r.user }] }],
+      // No responseJsonSchema or thinkingConfig: Batch rejected every item with them as "invalid argument" (12-04)
+      // although live calls take them. The schema rides in the system prompt; the reply is checked after.
       config: {
         systemInstruction: { parts: [{ text: system }] },
         responseMimeType: "application/json",
-        responseJsonSchema: schema,
-        thinkingConfig: { thinkingLevel },
         maxOutputTokens,
       },
     })),
@@ -122,7 +118,7 @@ async function collectBatch(ai: GoogleGenAI, name: string): Promise<{ model?: st
 
 const parse = (t: string | null): unknown => {
   try {
-    return t ? JSON.parse(t) : null;
+    return t ? parseJsonReply(t) : null;
   } catch {
     return null;
   }
@@ -138,9 +134,9 @@ export class GeminiBatchScorer implements Scorer {
   ) {}
 
   submit(requests: ScoreRequest[], mastersText: string): Promise<string> {
-    const system = `${RUBRIC}\n\nMaster resumes (the only evidence):\n\n${mastersText}`;
+    const system = `${RUBRIC}\n\nReply with only one JSON object matching this JSON Schema:\n${JSON.stringify(SCORE_SCHEMA)}\n\nMaster resumes (the only evidence):\n\n${mastersText}`;
     const reqs = requests.map((r) => ({ key: r.roleId, user: `Company: ${r.company}\nTitle: ${r.title}\n\nJob description:\n${r.jdText}` }));
-    return submitBatch(this.ai, this.models, "new-horizon scoring", system, reqs, SCORE_SCHEMA, ThinkingLevel.LOW, 4096).then((n) => this.tag + n);
+    return submitBatch(this.ai, this.models, "new-horizon scoring", system, reqs, 8192).then((n) => this.tag + n); // 8192: room for default thinking, thinkingLevel is no longer sent
   }
 
   async collect(batchId: string): Promise<CollectResult> {
@@ -168,9 +164,9 @@ export class GeminiBatchTailorer implements Tailorer {
   ) {}
 
   submit(requests: TailorRequest[], bank: SourceBank): Promise<string> {
-    const system = `${RULES}\n\nMaster resumes, numbered by line (the only evidence):\n\n${bankForPrompt(bank)}`;
+    const system = `${RULES}\n\n${TAILOR_SHAPE}\n\nMaster resumes, numbered by line (the only evidence):\n\n${bankForPrompt(bank)}`;
     const reqs = requests.map((r) => ({ key: r.roleId, user: jobMessage(r) }));
-    return submitBatch(this.ai, this.models, "new-horizon tailoring", system, reqs, TAILOR_SCHEMA, ThinkingLevel.MEDIUM, MAX_OUTPUT_TOKENS).then((n) => this.tag + n);
+    return submitBatch(this.ai, this.models, "new-horizon tailoring", system, reqs, MAX_OUTPUT_TOKENS).then((n) => this.tag + n);
   }
 
   async collect(batchId: string): Promise<TailorCollect> {

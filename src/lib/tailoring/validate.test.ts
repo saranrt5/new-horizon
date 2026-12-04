@@ -166,3 +166,12 @@ describe("names and titles (resume-tailor claim check)", () => {
   });
 });
 
+
+describe("parseJsonReply", () => {
+  it("reads bare JSON and JSON in a code fence", async () => {
+    const { parseJsonReply } = await import("./schema");
+    expect(parseJsonReply('{"a":1}')).toEqual({ a: 1 });
+    expect(parseJsonReply('```json\n{"a":1}\n```')).toEqual({ a: 1 });
+    expect(() => parseJsonReply("not json")).toThrow();
+  });
+});

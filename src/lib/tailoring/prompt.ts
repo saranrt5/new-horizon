@@ -5,6 +5,7 @@
  * The system prompt and the numbered masters are identical for every role,
  * so they sit in a cached prefix; only the job description changes.
  */
+import { TAILOR_SHAPE } from "./schema";
 import { bankForPrompt, type SourceBank } from "./sources";
 
 export const TAILOR_PROMPT_VERSION = "tailor-v3-skill-aligned";
@@ -31,7 +32,7 @@ Hard rules
 
 export function systemBlocks(bank: SourceBank): { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } }[] {
   return [
-    { type: "text", text: RULES },
+    { type: "text", text: `${RULES}\n\n${TAILOR_SHAPE}` },
     {
       type: "text",
       text: `Master resumes, numbered by line (the only evidence):\n\n${bankForPrompt(bank)}`,
