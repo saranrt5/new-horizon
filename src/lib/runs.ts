@@ -76,14 +76,20 @@ export function describe(job: Job, s: S | null): { detail: string; warn: boolean
   const c = (s.collected ?? {}) as S;
   const sub = (s.submitted ?? {}) as S;
   const bad = num(c.failed) + num(c.invalid);
+  // Resumes that could not be rendered or saved; their jobs stay pending for the next run.
+  const unsaved = Array.isArray(c.errors) ? c.errors.length : 0;
   const parts: string[] = [];
   if (num(c.saved)) parts.push(`${num(c.saved)} resumes ready`);
   if (bad) parts.push(`${bad} failed`);
+  if (unsaved) parts.push(`${unsaved} could not be saved`);
   if (sub.status === "submitted") parts.push(`${num(sub.roles)} sent to tailor`);
   if (sub.status === "skipped" && sub.reason) parts.push(String(sub.reason));
   if (!parts.length) parts.push("Nothing to do");
-  return { detail: parts.join(", "), warn: bad > 0 || sub.status === "skipped" };
+  return { detail: parts.join(", "), warn: bad > 0 || unsaved > 0 || sub.status === "skipped" };
 }
+
+/** Crons stop at 60 seconds, so a run still unfinished after 5 minutes was cut off and never wrote its result. */
+export const isCutOff = (r: RunRow, now: Date) => r.ok === null && now.getTime() - Date.parse(r.started_at) > 5 * 60_000;
 
 /**
  * Today's scheduled runs (the Pacific day: every cron falls on it, 2 to 10 AM) matched to what run_log recorded.
@@ -102,6 +108,7 @@ export function todayRuns(rows: RunRow[], now: Date, loggingSince: Date | null =
       if (now.getTime() >= end) return { at, label, status: "missed", detail: "Did not run" };
       return { at, label, status: "upcoming", detail: now < at ? "Scheduled" : "Starting this hour" };
     }
+    if (isCutOff(row, now)) return { at, label, status: "failed", detail: "The run was cut off", error: "It stopped before it could record a result (likely the 60-second time limit)" };
     if (row.ok === null) return { at, label, status: "running", detail: "Running now" };
     if (!row.ok) return { at, label, status: "failed", detail: "The run stopped with an error", error: row.error ?? undefined };
     const d = describe(job, row.summary);

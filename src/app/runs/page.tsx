@@ -1,4 +1,4 @@
-import { describe, type RunRow } from "@/lib/runs";
+import { describe, isCutOff, type RunRow } from "@/lib/runs";
 import { getSupabase } from "@/lib/supabase";
 import { retryTailoringAction } from "../actions";
 import { TopBar } from "../top-bar";
@@ -14,7 +14,8 @@ const when = (iso: string) =>
 /** Every scheduled run of the last 14 days, what it did, and the error when it failed. */
 export default async function RunsPage() {
   const db = getSupabase();
-  const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
+  const now = new Date();
+  const since = new Date(now.getTime() - 14 * 86_400_000).toISOString();
   const rows: RunRow[] = db
     ? ((await db.from("run_log").select("job, started_at, finished_at, ok, summary, error").gte("started_at", since).order("started_at", { ascending: false }))
         .data ?? [])
@@ -47,8 +48,9 @@ export default async function RunsPage() {
                 <tbody>
                   {rows.map((r) => {
                     const d = r.ok ? describe(r.job, r.summary) : null;
+                    const cut = isCutOff(r, now);
                     const [label, tone] =
-                      r.ok === null ? ["Running", "tone-ready"] : !r.ok ? ["Failed", "tone-urgent"] : d?.warn ? ["Issues", "tone-attention"] : ["Done", "tone-good"];
+                      cut || r.ok === false ? ["Failed", "tone-urgent"] : r.ok === null ? ["Running", "tone-ready"] : d?.warn ? ["Issues", "tone-attention"] : ["Done", "tone-good"];
                     return (
                       <tr key={r.started_at + r.job}>
                         <td>{when(r.started_at)}</td>
@@ -56,7 +58,7 @@ export default async function RunsPage() {
                         <td>
                           <span className={`chip ${tone}`}>{label}</span>
                         </td>
-                        <td className="wrap">{r.ok === false ? <span className="err">{r.error}</span> : d?.detail}</td>
+                        <td className="wrap">{cut ? <span className="err">Cut off before it recorded a result</span> : r.ok === false ? <span className="err">{r.error}</span> : d?.detail}</td>
                       </tr>
                     );
                   })}

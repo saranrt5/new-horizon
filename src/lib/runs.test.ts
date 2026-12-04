@@ -25,7 +25,7 @@ group("run log", () => {
   });
 
   it("shows errors, running and upcoming runs", () => {
-    const early = new Date("2026-12-03T14:30:00Z");
+    const early = new Date("2026-12-03T14:04:00Z");
     const cards = todayRuns([row("discover", 10, false, null, "boom"), row("rank", 14, null)], early);
     expect(cards.map((c) => c.status)).toEqual(["failed", "running", "upcoming", "upcoming"]);
     expect(cards[0].error).toBe("boom");
@@ -34,6 +34,11 @@ group("run log", () => {
   it("keeps showing the Pacific day's runs after midnight UTC", () => {
     const evening = new Date("2026-12-04T02:38:00Z"); // 6:38 PM Pacific, Dec 3
     expect(todayRuns([row("discover", 10, true, { inserted: 1, scoring: { roles: 1 } })], evening)[0].status).toBe("done");
+  });
+
+  it("treats a run cut off by the time limit as failed, and resumes that could not be saved as issues", () => {
+    expect(todayRuns([row("discover", 10, null)], new Date("2026-12-03T14:30:00Z"))[0].status).toBe("failed");
+    expect(describe("tailor", { collected: { saved: 0, failed: 0, invalid: 0, errors: ["a", "b"] }, submitted: {} })).toEqual({ detail: "2 could not be saved", warn: true });
   });
 
   it("flags a skipped tailoring submit", () => {
