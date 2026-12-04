@@ -56,16 +56,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <div className="shell">
           <aside className="side">
             <Link href="/" className="brand">
-              <i aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="m15.5 8.5-2 5-5 2 2-5z" />
-                </svg>
-              </i>
-              <span>
-                New Horizon
-                <small>PM search · US first</small>
-              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a static file; plain img skips the optimizer behind the password check. */}
+              <img src="/logo.png" alt="New Horizon, job application automation" width={184} height={59} />
             </Link>
             <Nav counts={navCounts} />
             {ai ? (

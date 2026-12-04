@@ -104,22 +104,10 @@ table.data td,
   color: var(--ink);
   text-decoration: none;
 }
-.brand i {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: var(--teal-tint);
-  border: 1px solid color-mix(in srgb, var(--teal) 40%, transparent);
-  display: grid;
-  place-items: center;
-  color: var(--teal);
-}
-.brand small {
+.brand img {
   display: block;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 400;
-  color: var(--ink-3);
+  width: 100%;
+  height: auto;
 }
 .nav {
   display: flex;
