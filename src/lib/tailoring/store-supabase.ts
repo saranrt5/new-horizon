@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Geography } from "../domain";
 import { monthSpendUsd } from "../spend";
 import { docxName } from "./render";
-import type { JobPatch, SavedResume, Sources, TailoringSettings, TailoringStore, TailorTask, UsageRow } from "./store";
+import type { JobPatch, SavedResume, Sources, StuckRole, TailoringSettings, TailoringStore, TailorTask, UsageRow } from "./store";
 
 function check<T>(res: { data: T; error: { message: string } | null }, what: string): T {
   if (res.error) throw new Error(`${what}: ${res.error.message}`);
@@ -54,7 +54,8 @@ export class SupabaseTailoringStore implements TailoringStore {
     };
   }
 
-  async rolesToTailor(limit: number, maxAttempts: number): Promise<TailorTask[]> {
+  /** Queued roles with their tries, minus those that already have a resume. */
+  private async openRoles() {
     const roles = check(
       await this.db
         .from("roles")
@@ -76,10 +77,24 @@ export class SupabaseTailoringStore implements TailoringStore {
       "read tailoring jobs",
     ) as { role_id: string; attempt: number; status: string; errors: string[] }[];
     const hasResume = new Set(resumes.map((r) => r.role_id));
+    return roles.filter((r) => !hasResume.has(r.id)).map((r) => ({ ...r, past: jobs.filter((j) => j.role_id === r.id) }));
+  }
+
+  async stuckRoles(maxAttempts: number): Promise<StuckRole[]> {
+    return (await this.openRoles())
+      .filter((r) => r.past.length >= maxAttempts && !r.past.some((j) => j.status === "pending"))
+      .map((r) => ({ roleId: r.id, company: r.company, title: r.title, errors: r.past[r.past.length - 1]?.errors ?? [] }));
+  }
+
+  async clearFailedTries(roleIds: string[]) {
+    if (!roleIds.length) return;
+    check(await this.db.from("tailoring_jobs").delete().in("role_id", roleIds).in("status", ["invalid", "failed"]), "clear failed tries");
+  }
+
+  async rolesToTailor(limit: number, maxAttempts: number): Promise<TailorTask[]> {
     const out: TailorTask[] = [];
-    for (const r of roles) {
-      if (hasResume.has(r.id)) continue;
-      const past = jobs.filter((j) => j.role_id === r.id);
+    for (const r of await this.openRoles()) {
+      const past = r.past;
       if (past.some((j) => j.status === "pending") || past.length >= maxAttempts) continue;
       const last = past[past.length - 1];
       out.push({

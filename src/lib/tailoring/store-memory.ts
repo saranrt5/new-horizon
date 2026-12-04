@@ -1,5 +1,5 @@
 import type { Geography } from "../domain";
-import type { JobPatch, JobStatus, SavedResume, Sources, TailoringSettings, TailoringStore, TailorTask, UsageRow } from "./store";
+import type { JobPatch, JobStatus, SavedResume, Sources, StuckRole, TailoringSettings, TailoringStore, TailorTask, UsageRow } from "./store";
 
 export interface MemRole {
   id: string;
@@ -60,6 +60,20 @@ export class MemoryTailoringStore implements TailoringStore {
           previousErrors: last?.errors.length ? last.errors : undefined,
         };
       });
+  }
+  async stuckRoles(maxAttempts: number): Promise<StuckRole[]> {
+    return this.roles
+      .filter((r) => r.status === "queued" || r.status === "carried_over")
+      .filter((r) => !this.resumes.some((x) => x.roleId === r.id))
+      .sort((a, b) => a.queueRank - b.queueRank)
+      .flatMap((r) => {
+        const past = this.jobs.filter((j) => j.roleId === r.id);
+        if (past.length < maxAttempts || past.some((j) => j.status === "pending")) return [];
+        return [{ roleId: r.id, company: r.company, title: r.title, errors: past[past.length - 1].errors }];
+      });
+  }
+  async clearFailedTries(roleIds: string[]) {
+    this.jobs = this.jobs.filter((j) => !(roleIds.includes(j.roleId) && (j.status === "invalid" || j.status === "failed")));
   }
   async jdText(roleId: string) {
     return this.roles.find((r) => r.id === roleId)?.jdText ?? "";

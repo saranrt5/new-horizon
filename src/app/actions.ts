@@ -9,7 +9,7 @@ import { getSupabase } from "@/lib/supabase";
 import { productionDeps } from "@/lib/discovery/cron";
 import { runDiscover, runRank } from "@/lib/discovery/pipeline";
 import { submitTailoringNow, tailoringDeps } from "@/lib/tailoring/cron";
-import { runTailorCollect, runTailorSubmit } from "@/lib/tailoring/pipeline";
+import { resetStuckRoles, runTailorCollect, runTailorSubmit } from "@/lib/tailoring/pipeline";
 
 // The user's own actions. Only the password-protected screens call these; Muse and the extension never do.
 function store() {
@@ -118,7 +118,7 @@ export async function runNowAction(fd: FormData): Promise<ActionResult> {
 /**
  * Tailor now (Runs and Today's Retry now): collects finished resumes and sends roles that still need one, as one run_log line.
  * The button then calls this again with that line's runId until the batches it waits on are collected; those checks
- * add to the same line instead of logging new ones. Roles keep their 2-try limit; the pipeline itself is unchanged.
+ * add to the same line instead of logging new ones. A press also gives roles that used both tries a fresh start.
  */
 export async function tailorNowAction(fd?: FormData): Promise<ActionResult> {
   let tailorRun: { id: string; pending: number } | undefined;
@@ -130,7 +130,16 @@ export async function tailorNowAction(fd?: FormData): Promise<ActionResult> {
     let id = typeof runId === "string" ? runId : "";
     const summary: Record<string, unknown> = id
       ? await extendTailorRun(db, id, async () => ({ ...(await runTailorCollect(deps)) }))
-      : await logRun(db, "tailor", async () => ({ collected: await runTailorCollect(deps), submitted: await runTailorSubmit(deps) }), (x) => (id = x));
+      : await logRun(
+          db,
+          "tailor",
+          async () => {
+            const collected = await runTailorCollect(deps);
+            const retried = await resetStuckRoles(deps);
+            return { collected, retried, submitted: await runTailorSubmit(deps) };
+          },
+          (x) => (id = x),
+        );
     revalidatePath("/");
     revalidatePath("/runs");
     // Wait while any job is still pending: batches still running, the one this press sent, and results that failed to save.

@@ -76,6 +76,14 @@ export interface UsageRow {
   costUsd: number;
 }
 
+export interface StuckRole {
+  roleId: string;
+  company: string;
+  title: string;
+  /** The last try's grounding errors. */
+  errors: string[];
+}
+
 /** Everything the tailoring runs read or write. Supabase in production, memory in tests. */
 export interface TailoringStore {
   getSettings(): Promise<TailoringSettings>;
@@ -87,6 +95,10 @@ export interface TailoringStore {
    * queue order. Retries carry the previous attempt's errors.
    */
   rolesToTailor(limit: number, maxAttempts: number): Promise<TailorTask[]>;
+  /** Queued roles with no resume and no pending job that have used all `maxAttempts` tries; queue order. */
+  stuckRoles(maxAttempts: number): Promise<StuckRole[]>;
+  /** Deletes these roles' finished failed tries, so the next submit starts them again at attempt 1. */
+  clearFailedTries(roleIds: string[]): Promise<void>;
   jdText(roleId: string): Promise<string>;
   monthToDateSpendUsd(now: Date): Promise<number>;
   /** Records jobs as pending. Refuses (throws) a role and attempt that is already recorded. */

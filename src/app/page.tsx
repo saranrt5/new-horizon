@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Fragment } from "react";
-import { hotTopics, runTopics } from "@/lib/dashboard";
+import { hotTopics, runTopics, stuckTopic } from "@/lib/dashboard";
 import { reviewStore } from "@/lib/review/server";
 import { pacificDay, todayRuns, type RunCard, type RunRow, type RunStatus } from "@/lib/runs";
 import { monthSpendUsd } from "@/lib/spend";
 import { getSupabase } from "@/lib/supabase";
+import { MAX_ATTEMPTS } from "@/lib/tailoring/pipeline";
+import { SupabaseTailoringStore } from "@/lib/tailoring/store-supabase";
 import { trackingReport } from "@/lib/tracking/supabase";
 import { GEO } from "./role-card";
 import { TailorNowButton } from "./action-form";
@@ -39,7 +41,7 @@ export default async function Today() {
   const db = getSupabase();
   const now = new Date();
   const dayStart = new Date(pacificDay(now)).toISOString();
-  const [queue, ready, report, spend, settings, runRows, gemini, firstRun] = await Promise.all([
+  const [queue, ready, report, spend, settings, runRows, gemini, firstRun, stuck] = await Promise.all([
     store ? store.queue() : [],
     store ? store.readyToApply() : [],
     db ? trackingReport(db, 4) : null,
@@ -60,10 +62,11 @@ export default async function Today() {
     db
       ? db.from("run_log").select("started_at").order("started_at").limit(1).then((r) => (r.data?.[0] ? new Date(r.data[0].started_at) : null))
       : null,
+    db ? new SupabaseTailoringStore(db).stuckRoles(MAX_ATTEMPTS).catch(() => []) : [],
   ]);
   const cap = Number(settings.monthly_spend_cap_usd ?? 90);
   const cards = todayRuns(runRows, now, firstRun);
-  const topics = [...runTopics(cards), ...hotTopics(queue, ready, report?.overdue ?? [], spend, cap)];
+  const topics = [...runTopics(cards), ...stuckTopic(stuck), ...hotTopics(queue, ready, report?.overdue ?? [], spend, cap)];
   const mine = ready.filter((i) => !i.handedToMuse).length;
   const next = cards.find((c) => c.status === "upcoming");
 
@@ -189,7 +192,7 @@ export default async function Today() {
               </div>
               <ol className="runs">
                 {[...cards, sitting].map((c, i) => (
-                  <Fragment key={c.label}>
+                  <Fragment key={`${c.label}-${c.at.getTime()}`}>
                     {i === (nowAt === -1 ? cards.length : nowAt) ? (
                       <li className="now-mark" aria-label={`Now, ${time(now)}`}>
                         <span>Now {time(now)}</span>

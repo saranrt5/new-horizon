@@ -110,10 +110,17 @@ export function hotTopics(queue: Item[], ready: Item[], overdue: Overdue[], spen
   return out;
 }
 
-/** Today's runs that failed, did not run, or partly went wrong, as Needs you items. */
+/**
+ * Today's runs that failed, did not run, or partly went wrong, as Needs you items.
+ * A later run of the same job that finished clears the item. Tailoring problems that remain show as
+ * stuck roles instead (see stuckTopic), so a morning failure doesn't linger after a retry fixed it.
+ */
 export function runTopics(cards: RunCard[]): HotTopic[] {
+  const finished = (c: RunCard) => c.status === "done" || (c.status === "warn" && !!c.onlyRoleFailures);
   return cards.flatMap((c, i) => {
     if (c.status !== "failed" && c.status !== "missed" && c.status !== "warn") return [];
+    if (c.onlyRoleFailures) return [];
+    if (cards.some((later) => later.job === c.job && later.at > c.at && finished(later))) return [];
     const what = c.status === "failed" ? "failed" : c.status === "missed" ? "did not run" : "needs a look";
     return [{
       key: `run-${i}`,
@@ -123,7 +130,23 @@ export function runTopics(cards: RunCard[]): HotTopic[] {
       action: "See timeline",
       href: "#timeline",
       tone: c.status === "warn" ? "attention" : "urgent",
-      retry: c.label.startsWith("Tailor"),
+      retry: c.job === "tailor",
     }];
   });
+}
+
+/** Queued roles that used both tailoring tries and still have no resume. Retry now gives them a fresh start. */
+export function stuckTopic(stuck: { company: string; title: string }[]): HotTopic[] {
+  if (!stuck.length) return [];
+  const named = stuck.slice(0, 2).map((s) => `${s.company}, ${s.title}`).join(" · ");
+  return [{
+    key: "stuck",
+    count: stuck.length,
+    title: `${plural(stuck.length, "role")} could not get a resume`,
+    detail: `${stuck.length > 2 ? `${named} and ${stuck.length - 2} more` : named}. Both tries failed the fact check. Retry now tries again.`,
+    action: "See roles",
+    href: "/review",
+    tone: "attention",
+    retry: true,
+  }];
 }

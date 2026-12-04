@@ -37,6 +37,16 @@ export interface SubmitSummary {
   estimatedCostUsd?: number;
 }
 
+/**
+ * Retry now (a person pressed it): roles that used both tries get a fresh start, so the next submit sends them again.
+ * The crons never call this, so failing roles can't spend money on their own. Returns how many were reset.
+ */
+export async function resetStuckRoles(deps: TailorDeps): Promise<number> {
+  const stuck = await deps.store.stuckRoles(MAX_ATTEMPTS);
+  await deps.store.clearFailedTries(stuck.map((s) => s.roleId));
+  return stuck.length;
+}
+
 export async function runTailorSubmit(deps: TailorDeps): Promise<SubmitSummary> {
   const now = deps.now?.() ?? new Date();
   if (!deps.tailorer) return { status: "skipped", reason: "ANTHROPIC_API_KEY is not set" };

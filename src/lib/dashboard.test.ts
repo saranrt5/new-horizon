@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hotTopics, runTopics } from "./dashboard";
+import { hotTopics, runTopics, stuckTopic } from "./dashboard";
 import { sampleItems } from "./review/store-memory";
 
 describe("Today hot topics", () => {
@@ -27,14 +27,38 @@ describe("Today hot topics", () => {
   it("turns failed and missed runs into urgent items, with Retry for tailoring", () => {
     const at = new Date("2026-12-03T15:00:00Z");
     const t = runTopics([
-      { at, label: "Find new roles", status: "done", detail: "168 new roles" },
-      { at, label: "Tailor resumes", status: "warn", detail: "10 failed" },
-      { at, label: "Rank and queue", status: "failed", detail: "", error: "boom" },
+      { at, job: "discover", label: "Find new roles", status: "done", detail: "168 new roles" },
+      { at, job: "tailor", label: "Tailor resumes", status: "failed", detail: "", error: "cut off" },
+      { at, job: "rank", label: "Rank and queue", status: "failed", detail: "", error: "boom" },
     ]);
     expect(t.map((x) => [x.title, x.tone, x.retry])).toEqual([
-      ["Tailor resumes needs a look", "attention", true],
+      ["Tailor resumes failed", "urgent", true],
       ["Rank and queue failed", "urgent", false],
     ]);
     expect(t[1].detail).toBe("boom");
+  });
+
+  it("drops a problem once a later run of the same job finished, and leaves tailoring issues to stuck roles", () => {
+    const t = (h: number) => new Date(`2026-12-04T${h}:00:00Z`);
+    const items = runTopics([
+      { at: t(10), job: "discover", label: "Find new roles", status: "warn", detail: "2 boards not reached" },
+      { at: t(14), job: "rank", label: "Rank and queue", status: "failed", detail: "", error: "boom" },
+      { at: t(15), job: "tailor", label: "Tailor resumes", status: "warn", detail: "10 failed", onlyRoleFailures: true },
+      { at: t(17), job: "tailor", label: "Tailor resumes (Run now)", status: "warn", detail: "2 could not be saved" },
+      { at: t(16), job: "rank", label: "Rank and queue (Run now)", status: "done", detail: "12 scored" },
+    ]);
+    // Role failures show as stuck roles; a resume that could not be saved still needs a look.
+    expect(items.map((x) => x.title)).toEqual(["Find new roles needs a look", "Tailor resumes (Run now) needs a look"]);
+  });
+
+  it("names roles that used both tailoring tries, with Retry", () => {
+    expect(stuckTopic([])).toEqual([]);
+    const [s] = stuckTopic([
+      { company: "Stripe", title: "Staff PM, Agentic Commerce" },
+      { company: "Databricks", title: "Sr. PM, Compute Platform" },
+      { company: "Databricks", title: "Sr. PM, Databricks AI" },
+    ]);
+    expect(s).toMatchObject({ count: 3, title: "3 roles could not get a resume", retry: true });
+    expect(s.detail).toMatch(/^Stripe, Staff PM, Agentic Commerce · Databricks, Sr. PM, Compute Platform and 1 more\./);
   });
 });
