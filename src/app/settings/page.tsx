@@ -1,0 +1,78 @@
+import { getSupabase } from "@/lib/supabase";
+import { LIMITS } from "@/lib/settings";
+import { ALERT_EVENTS } from "@/lib/telegram";
+import { saveAlertsAction, saveLimitsAction } from "../actions";
+import { TopBar } from "../top-bar";
+
+export const dynamic = "force-dynamic";
+
+const ALERT_LABEL: Record<(typeof ALERT_EVENTS)[number], string> = {
+  queue_ready: "Review queue is ready",
+  resumes_ready: "Resumes are ready",
+  code_needed: "A form needs an emailed code",
+  submission: "An application was submitted",
+  tracking: "Employer replies (receipts, interviews)",
+  run_failed: "A run failed or got stuck",
+  spend: "AI spend passed 50, 80 or 100% of the cap",
+};
+
+/** Daily limits, the spend cap, and which Telegram alerts go out. */
+export default async function SettingsPage() {
+  const db = getSupabase();
+  const s = (db ? (await db.from("app_settings").select("*").single()).data : null) as Record<string, unknown> | null;
+  if (!s)
+    return (
+      <div className="page">
+        <p className="notice">Database not connected yet, so there are no settings to show.</p>
+      </div>
+    );
+  const off = new Set((s.alerts_off as string[] | null) ?? []);
+  return (
+    <>
+      <TopBar title="Settings" />
+      <div className="page">
+        <div className="grid">
+          <section className="panel">
+            <div className="panel-head">
+              <h2>Daily limits</h2>
+              <span>Used from the next run</span>
+            </div>
+            <form action={saveLimitsAction} className="settings-form">
+              {LIMITS.map(([k, label, min, max]) => (
+                <label key={k}>
+                  <span>{label}</span>
+                  <input type="number" name={k} min={min} max={max} step={1} defaultValue={Number(s[k])} required />
+                </label>
+              ))}
+              <button className="button primary">Save limits</button>
+            </form>
+          </section>
+          <section className="panel">
+            <div className="panel-head">
+              <h2>Telegram alerts</h2>
+              <span className={`chip ${s.telegram_chat_id ? "tone-good" : "tone-neutral"}`}>{s.telegram_chat_id ? "Connected" : "Not linked"}</span>
+            </div>
+            <p className="muted">@taarssbot · quiet 10 PM to 6 AM Pacific, except email codes.</p>
+            <form action={saveAlertsAction} className="settings-form">
+              {ALERT_EVENTS.map((e) => (
+                <label key={e} className="check">
+                  <input type="checkbox" name={e} defaultChecked={!off.has(e)} />
+                  <span>{ALERT_LABEL[e]}</span>
+                </label>
+              ))}
+              <button className="button primary">Save alerts</button>
+            </form>
+            <p className="actions" style={{ marginTop: 12 }}>
+              <a className="button" href="/api/telegram">
+                Send a test
+              </a>
+              <a className="button" href="/api/telegram?relink=1">
+                Link again
+              </a>
+            </p>
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}

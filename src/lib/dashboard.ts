@@ -1,5 +1,6 @@
 import { isUS } from "./rules";
 import type { Item } from "./review/store";
+import type { RunCard } from "./runs";
 
 export type Tone = "urgent" | "attention" | "ready" | "routine";
 
@@ -12,6 +13,8 @@ export interface HotTopic {
   action: string;
   href: string;
   tone: Tone;
+  /** Show a Retry now button (tailoring) next to the link. */
+  retry?: boolean;
 }
 
 export interface Overdue {
@@ -69,7 +72,9 @@ export function hotTopics(queue: Item[], ready: Item[], overdue: Overdue[], spen
   if (queue.length) {
     const us = queue.filter((i) => i.geography && isUS(i.geography)).length;
     const lastDay = queue.filter((i) => i.carriedOver).length;
+    const waiting = queue.filter((i) => !i.resume).length;
     const parts = [`${us} US, ${queue.length - us} other regions`];
+    if (waiting) parts.push(`${waiting} waiting for ${waiting === 1 ? "its resume" : "resumes"}`);
     if (lastDay) parts.push(`${lastDay} on ${lastDay === 1 ? "its" : "their"} last day`);
     parts.push(`about ${queue.length * MINUTES_PER_ROLE} min`);
     out.push({ key: "review", count: queue.length, title: `Review ${plural(queue.length, "role")}`, detail: parts.join(" · "), action: "Start review", href: "/review", tone: "ready" });
@@ -102,4 +107,22 @@ export function hotTopics(queue: Item[], ready: Item[], overdue: Overdue[], spen
   }
 
   return out;
+}
+
+/** Today's runs that failed, did not run, or partly went wrong, as Needs you items. */
+export function runTopics(cards: RunCard[]): HotTopic[] {
+  return cards.flatMap((c, i) => {
+    if (c.status !== "failed" && c.status !== "missed" && c.status !== "warn") return [];
+    const what = c.status === "failed" ? "failed" : c.status === "missed" ? "did not run" : "needs a look";
+    return [{
+      key: `run-${i}`,
+      count: 1,
+      title: `${c.label} ${what}`,
+      detail: c.error ?? c.detail,
+      action: "See timeline",
+      href: "#timeline",
+      tone: c.status === "warn" ? "attention" : "urgent",
+      retry: c.label.startsWith("Tailor"),
+    }];
+  });
 }

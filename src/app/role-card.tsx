@@ -17,7 +17,7 @@ export const place = (item: Item) =>
   `${item.geography ? GEO[item.geography] : "Unknown place"}${item.locationText ? ` (${item.locationText})` : ""}`;
 
 /** One role, phone first: the decision up top, details folded, the action bar (children) pinned at the bottom. */
-export function RoleCard({ item, children }: { item: Item; children?: React.ReactNode }) {
+export function RoleCard({ item, children, hideResume }: { item: Item; children?: React.ReactNode; hideResume?: boolean }) {
   const r = item.resume;
   const fit = item.fitScore == null ? "not scored" : item.fitScoreAfter == null ? `${item.fitScore}` : `${item.fitScore} → ${item.fitScoreAfter}`;
   return (
@@ -35,6 +35,7 @@ export function RoleCard({ item, children }: { item: Item; children?: React.Reac
           <a href={item.jdUrl} target="_blank" rel="noreferrer">
             Job post
           </a>
+          <a href={`/role/${item.roleId}`}>Timeline</a>
         </div>
       </div>
 
@@ -55,7 +56,7 @@ export function RoleCard({ item, children }: { item: Item; children?: React.Reac
         </p>
       ) : (
         <>
-          <details open>
+          <details open hidden={hideResume}>
             <summary>
               Resume <small>2 pages</small>
             </summary>

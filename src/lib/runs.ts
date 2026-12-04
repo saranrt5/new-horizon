@@ -1,0 +1,117 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+export type Job = "discover" | "rank" | "tailor";
+
+export interface RunRow {
+  job: Job;
+  started_at: string;
+  finished_at: string | null;
+  ok: boolean | null;
+  summary: Record<string, unknown> | null;
+  error: string | null;
+}
+
+/** Runs fn and records it in run_log. Logging never fails the run; fn's own error is rethrown. */
+export async function logRun<T>(db: SupabaseClient, job: Job, fn: () => Promise<T>): Promise<T> {
+  const { data } = await db.from("run_log").insert({ job }).select("id").maybeSingle().then(
+    (r) => r,
+    () => ({ data: null }),
+  );
+  const done = (patch: Record<string, unknown>) =>
+    data ? db.from("run_log").update({ ...patch, finished_at: new Date().toISOString() }).eq("id", data.id).then(() => undefined, () => undefined) : undefined;
+  try {
+    const out = await fn();
+    await done({ ok: true, summary: out });
+    return out;
+  } catch (e) {
+    await done({ ok: false, error: (e instanceof Error ? e.message : String(e)).slice(0, 1000) });
+    throw e;
+  }
+}
+
+/** The daily schedule in vercel.json, in UTC hours. */
+export const SCHEDULE: { utcHour: number; job: Job; label: string }[] = [
+  { utcHour: 10, job: "discover", label: "Find new roles" },
+  { utcHour: 14, job: "rank", label: "Rank and queue" },
+  { utcHour: 15, job: "tailor", label: "Tailor resumes" },
+  { utcHour: 18, job: "tailor", label: "Tailor the rest" },
+];
+
+export type RunStatus = "done" | "warn" | "failed" | "running" | "upcoming" | "missed" | "unrecorded";
+
+export interface RunCard {
+  at: Date;
+  label: string;
+  status: RunStatus;
+  detail: string;
+  error?: string;
+}
+
+const HOUR = 3_600_000;
+
+/** Midnight UTC of today's Pacific date. The crons' UTC hours are added to it. */
+export function pacificDay(now: Date): number {
+  const [m, d, y] = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", year: "numeric", month: "numeric", day: "numeric" }).format(now).split("/").map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+const num = (v: unknown) => (typeof v === "number" ? v : 0);
+type S = Record<string, unknown>;
+
+/** One line of what a run did, from its summary. Also says whether part of it went wrong. */
+export function describe(job: Job, s: S | null): { detail: string; warn: boolean } {
+  if (!s) return { detail: "", warn: false };
+  if (job === "discover") {
+    const scoring = (s.scoring ?? {}) as S;
+    const errs = Array.isArray(s.sourceErrors) ? s.sourceErrors.length : 0;
+    const parts = [`${num(s.inserted)} new roles`, `${num(scoring.roles)} sent for scoring`];
+    if (errs) parts.push(`${errs} ${errs === 1 ? "board" : "boards"} not reached`);
+    return { detail: parts.join(", "), warn: errs > 0 };
+  }
+  if (job === "rank") {
+    const batches = Array.isArray(s.batches) ? (s.batches as S[]) : [];
+    const scored = batches.reduce((t, b) => t + num(b.scored), 0);
+    const pending = batches.some((b) => b.status === "pending");
+    return { detail: `${scored} scored, ${num(s.queued)} queued${pending ? ", a batch still scoring" : ""}`, warn: pending };
+  }
+  const c = (s.collected ?? {}) as S;
+  const sub = (s.submitted ?? {}) as S;
+  const bad = num(c.failed) + num(c.invalid);
+  // Resumes that could not be rendered or saved; their jobs stay pending for the next run.
+  const unsaved = Array.isArray(c.errors) ? c.errors.length : 0;
+  const parts: string[] = [];
+  if (num(c.saved)) parts.push(`${num(c.saved)} resumes ready`);
+  if (bad) parts.push(`${bad} failed`);
+  if (unsaved) parts.push(`${unsaved} could not be saved`);
+  if (sub.status === "submitted") parts.push(`${num(sub.roles)} sent to tailor`);
+  if (sub.status === "skipped" && sub.reason) parts.push(String(sub.reason));
+  if (!parts.length) parts.push("Nothing to do");
+  return { detail: parts.join(", "), warn: bad > 0 || unsaved > 0 || sub.status === "skipped" };
+}
+
+/** Crons stop at 60 seconds, so a run still unfinished after 5 minutes was cut off and never wrote its result. */
+export const isCutOff = (r: RunRow, now: Date) => r.ok === null && now.getTime() - Date.parse(r.started_at) > 5 * 60_000;
+
+/**
+ * Today's scheduled runs (the Pacific day: every cron falls on it, 2 to 10 AM) matched to what run_log recorded.
+ * Vercel Hobby fires a cron within its hour, so a run counts for its slot if it started in that hour.
+ * loggingSince is the first run_log row ever; slots before it show as unrecorded, not missed.
+ */
+export function todayRuns(rows: RunRow[], now: Date, loggingSince: Date | null = null): RunCard[] {
+  const day = pacificDay(now);
+  return SCHEDULE.map(({ utcHour, job, label }) => {
+    const at = new Date(day + utcHour * 3_600_000);
+    const end = at.getTime() + HOUR;
+    const row = rows.find((r) => r.job === job && Date.parse(r.started_at) >= at.getTime() && Date.parse(r.started_at) < end);
+    if (!row) {
+      // Before the run log existed (or before its migration ran), a missing row proves nothing.
+      if (now.getTime() >= end && (!loggingSince || loggingSince > at)) return { at, label, status: "unrecorded", detail: "Ran before the run log started" };
+      if (now.getTime() >= end) return { at, label, status: "missed", detail: "Did not run" };
+      return { at, label, status: "upcoming", detail: now < at ? "Scheduled" : "Starting this hour" };
+    }
+    if (isCutOff(row, now)) return { at, label, status: "failed", detail: "The run was cut off", error: "It stopped before it could record a result (likely the 60-second time limit)" };
+    if (row.ok === null) return { at, label, status: "running", detail: "Running now" };
+    if (!row.ok) return { at, label, status: "failed", detail: "The run stopped with an error", error: row.error ?? undefined };
+    const d = describe(job, row.summary);
+    return { at, label, status: d.warn ? "warn" : "done", detail: d.detail };
+  });
+}

@@ -1,5 +1,6 @@
 import { guardCron } from "@/lib/discovery/cron";
 import { monthSpendUsd } from "@/lib/spend";
+import { logRun } from "@/lib/runs";
 import { getSupabase } from "@/lib/supabase";
 import { tailoringDeps } from "@/lib/tailoring/cron";
 import { runTailorCollect, runTailorSubmit } from "@/lib/tailoring/pipeline";
@@ -21,8 +22,10 @@ export async function GET(req: Request) {
   const db = getSupabase()!;
   const now = new Date();
   try {
-    const collected = await runTailorCollect(deps);
-    const submitted = await runTailorSubmit(deps);
+    const { collected, submitted } = await logRun(db, "tailor", async () => ({
+      collected: await runTailorCollect(deps),
+      submitted: await runTailorSubmit(deps),
+    }));
     const [spend, cap] = await Promise.all([
       monthSpendUsd(db, now),
       db.from("app_settings").select("monthly_spend_cap_usd").single().then((r) => Number(r.data?.monthly_spend_cap_usd ?? 90)),

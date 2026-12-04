@@ -1,6 +1,12 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { reviewStore } from "@/lib/review/server";
+import { logRun } from "@/lib/runs";
+import { LIMITS } from "@/lib/settings";
+import { ALERT_EVENTS } from "@/lib/telegram";
+import { getSupabase } from "@/lib/supabase";
+import { tailoringDeps } from "@/lib/tailoring/cron";
+import { runTailorCollect, runTailorSubmit } from "@/lib/tailoring/pipeline";
 
 // The user's own actions. Only the password-protected screens call these; Muse and the extension never do.
 function store() {
@@ -33,4 +39,41 @@ export async function submittedAction(fd: FormData) {
 export async function handOffAction(fd: FormData) {
   await store().handOffToMuse(field(fd, "applicationId"));
   revalidatePath("/apply");
+}
+
+/** The Retry now button on Today: the tailoring run, now instead of at the next slot. Roles keep their 2-try limit. */
+export async function retryTailoringAction() {
+  const deps = tailoringDeps();
+  const db = getSupabase();
+  if (!deps || !db) throw new Error("Database is not configured");
+  await logRun(db, "tailor", async () => ({ collected: await runTailorCollect(deps), submitted: await runTailorSubmit(deps) }));
+  revalidatePath("/");
+}
+
+/** Settings: the daily limits and spend cap. */
+export async function saveLimitsAction(fd: FormData) {
+  const db = getSupabase();
+  if (!db) throw new Error("Database is not configured");
+  const row: Record<string, number> = {};
+  for (const [k, , min, max] of LIMITS) {
+    const n = Number(fd.get(k));
+    if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${k} must be a whole number from ${min} to ${max}`);
+    row[k] = n;
+  }
+  // The tailoring throttle must stay at or under the cap (database check).
+  const { data } = await db.from("app_settings").select("tailoring_throttle_usd").single();
+  row.tailoring_throttle_usd = Math.min(Number(data?.tailoring_throttle_usd ?? 75), row.monthly_spend_cap_usd);
+  const { error } = await db.from("app_settings").update(row).eq("id", true);
+  if (error) throw new Error(error.message);
+  revalidatePath("/settings");
+}
+
+/** Settings: which Telegram alerts are on. Unticked boxes go into alerts_off. */
+export async function saveAlertsAction(fd: FormData) {
+  const db = getSupabase();
+  if (!db) throw new Error("Database is not configured");
+  const off = ALERT_EVENTS.filter((e) => fd.get(e) !== "on");
+  const { error } = await db.from("app_settings").update({ alerts_off: off }).eq("id", true);
+  if (error) throw new Error(error.message);
+  revalidatePath("/settings");
 }

@@ -1,6 +1,7 @@
 import { guardCron, productionDeps } from "@/lib/discovery/cron";
 import { runRank } from "@/lib/discovery/pipeline";
 import { monthSpendUsd } from "@/lib/spend";
+import { logRun } from "@/lib/runs";
 import { getSupabase } from "@/lib/supabase";
 import { cronFailed, notify, overdueAlerts, rankAlerts, spendAlert } from "@/lib/telegram";
 import { trackingReport } from "@/lib/tracking/supabase";
@@ -17,7 +18,7 @@ export async function GET(req: Request) {
   const db = getSupabase()!;
   const now = new Date();
   try {
-    const report = await runRank(deps);
+    const report = await logRun(db, "rank", () => runRank(deps));
     const [spend, cap, tracking] = await Promise.all([
       monthSpendUsd(db, now),
       db.from("app_settings").select("monthly_spend_cap_usd").single().then((r) => Number(r.data?.monthly_spend_cap_usd ?? 90)),
