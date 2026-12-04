@@ -22,6 +22,8 @@ export interface McpDeps {
   readyToApply: () => Promise<Item[]>;
   /** Weekly funnel and submissions with no receipt after 48 hours. */
   report: () => Promise<Report>;
+  /** Called after a tool succeeds (the route sends Telegram alerts for submits and tracking updates). */
+  onTool?: (name: string, args: Record<string, unknown>) => Promise<void>;
 }
 
 const str = { type: "string" } as const;
@@ -214,7 +216,9 @@ export async function handleMcp(msg: RpcRequest, deps: McpDeps): Promise<object 
     case "tools/call": {
       const name = String(msg.params?.name ?? "");
       try {
-        const out = await callTool(name, (msg.params?.arguments as Args) ?? {}, deps);
+        const args = (msg.params?.arguments as Args) ?? {};
+        const out = await callTool(name, args, deps);
+        await deps.onTool?.(name, args);
         return reply({ content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out });
       } catch (e) {
         // Tool errors go back to Muse as results so it can correct itself.

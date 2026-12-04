@@ -1,5 +1,7 @@
 import { guardCron, productionDeps } from "@/lib/discovery/cron";
 import { runDiscover } from "@/lib/discovery/pipeline";
+import { getSupabase } from "@/lib/supabase";
+import { cronFailed, notify } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -10,5 +12,12 @@ export async function GET(req: Request) {
   if (stop) return stop;
   const deps = productionDeps();
   if (!deps) return Response.json({ error: "Supabase is not configured" }, { status: 503 });
-  return Response.json(await runDiscover(deps));
+  const now = new Date();
+  try {
+    return Response.json(await runDiscover(deps));
+  } catch (e) {
+    // Quiet hours: this waits and goes out with the 6 AM alerts.
+    await notify(getSupabase(), [cronFailed("find new roles", e, now)], now);
+    throw e;
+  }
 }

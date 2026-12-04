@@ -1,4 +1,6 @@
 import { reviewStore } from "@/lib/review/server";
+import { getSupabase } from "@/lib/supabase";
+import { applicationName, notify } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +18,12 @@ export async function POST(req: Request) {
     await store.requestCode(body.applicationId);
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 409 });
+  }
+  const db = getSupabase();
+  const now = new Date();
+  if (db) {
+    const name = await applicationName(db, body.applicationId);
+    await notify(db, [{ event: "code_needed", key: `code:${body.applicationId}:${now.toISOString().slice(0, 16)}`, text: `Code needed: the ${name} form is waiting for an email code.`, path: "/apply" }], now);
   }
   return Response.json({ ok: true });
 }
