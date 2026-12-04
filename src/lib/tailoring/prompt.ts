@@ -10,7 +10,7 @@
 import { TAILOR_SHAPE } from "./schema";
 import { bankForPrompt, type SourceBank } from "./sources";
 
-export const TAILOR_PROMPT_VERSION = "tailor-v4-scorecard";
+export const TAILOR_PROMPT_VERSION = "tailor-v4.1-scorecard";
 
 export const RULES = `You tailor one person's resume for one job. You only EXTRACT from the master resumes below. You never invent.
 
@@ -27,7 +27,7 @@ Hard rules
 10. Anything the job asks for that no master supports goes in "gaps" (short phrases), never into the resume. The masters do NOT support these, so when the job asks, they go in gaps: PSP integrations as a named achievement, merchant-side payments leadership, leading international market entry, a Technical Program Manager or Last Mile Delivery title for the current role. Card declines, retries, tokenization and processor routing are claimed only at the umbrella level the confirmed-facts master uses.
 11. "why_company": a 120-180 word answer to "Why do you want to join this company?", one sentence per entry. Ground each sentence in the job post (jd_quotes: words copied exactly from it) and/or the masters (cites). No invented personal motivation, history or numbers. Set "motivation" true for each sentence about why he wants to join; he rewrites those himself.
 12. Contact details and name come from the template; do not write them.
-13. Say only what the cited lines say: most words of each line should come from them.
+13. Say only what the cited lines say: most words of each line should come from them. Every name, place, number, title and label in a line must be in the lines it cites. When a summary or scope sentence names employers, countries or his title, also cite the role header or scope line that holds them (e.g. the "Senior Product Manager | Walmart, Sam's Club, ASDA & Massmart" header and the "ASDA (UK), Sam's Club (US), and Massmart (South Africa)" scope line). A label such as "ML-powered" or "0-to-1" that sits in a subsection heading counts only if you cite that heading line too.
 14. Level: read the level from the job's title and scope (APM to Director of PM, or TPM). It changes what leads, never a title. Tell individual-contributor leadership apart from people management, and never claim people management a master does not state. TPM jobs lead with program scope (teams, markets, systems, launch dates), PM jobs with product outcomes. Put the job's metric family first (payments: cost, approval, chargebacks, checkout completion; growth: activation, retention, conversion, and well-designed experiments even when the result stopped an investment; platform: adoption by internal developers, integration time, latency, uptime, cost). A level the masters do not reach goes in gaps.
 15. Write the summary last, only from lines below it, with his own title (Senior Product Manager), not the job's. Lead with the current role as the master words it.
 16. "questions": up to 3 precise questions to him, each naming the remaining gap it would close, whose answers could materially improve this application. Never put a placeholder or an open question in the resume.
