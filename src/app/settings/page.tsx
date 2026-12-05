@@ -9,6 +9,7 @@ import { LIMITS } from "@/lib/settings";
 import { ALERT_EVENTS } from "@/lib/telegram";
 import {
   addHiringCafeAction,
+  importHiringCafeCsvAction,
   saveAlertsAction,
   saveDashboardAction,
   saveLimitsAction,
@@ -130,6 +131,18 @@ export default async function SettingsPage() {
                 </small>
               </label>
               <PendingButton label="Add role" busy="Adding…" className="button primary" />
+            </ActionForm>
+            <ActionForm action={importHiringCafeCsvAction} className="settings-form">
+              <label>
+                <span>Or upload a CSV of finds (up to 100 rows)</span>
+                <input type="file" name="csv" accept=".csv,text/csv" required />
+                <small className="muted">
+                  First row is the header. Columns: <b>url</b> (required: the employer&apos;s job link), and <b>company</b>, <b>title</b>,{" "}
+                  <b>location</b>, <b>description</b>. A Greenhouse, Lever or Ashby link is read from the company&apos;s board; any other link
+                  needs company, title, location and description. Every row gets the same rules and priority as a pasted find.
+                </small>
+              </label>
+              <PendingButton label="Upload CSV" busy="Uploading…" className="button primary" />
             </ActionForm>
           </section>
           <section className="panel">

@@ -34,6 +34,10 @@ Two daily Vercel Cron runs (`vercel.json`, times in UTC = 2 AM and 6 AM Pacific 
 `source: "hiringcafe"`): paste the employer's Greenhouse, Lever or Ashby link that HiringCafe's
 Apply button opens. The app reads that job from the employer's public board, tags it
 `hiringcafe` (scored first, queued first), and reads that board every day from then on.
+A CSV of finds (Settings, up to 100 rows, header row; columns `url` required, `company`, `title`,
+`location`, `description` optional, common header variants accepted) runs each row the same way;
+a row whose link is not Greenhouse/Lever/Ashby is accepted when it has company, title, location and
+description. The result lists one line per row.
 
 The fit scorer is Sonnet 5.5 with the pilot rubric (0-100: required 50, responsibilities 20,
 domain 15, level 15) against the filled masters, which sit in a cached system block. Every call's

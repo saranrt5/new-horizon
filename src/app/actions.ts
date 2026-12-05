@@ -8,7 +8,7 @@ import { AI_PROVIDERS, type AiProvider } from "@/lib/gemini";
 import { ALERT_EVENTS, applicationName, linkAndTest, notify, roleName } from "@/lib/telegram";
 import { getSupabase } from "@/lib/supabase";
 import { productionDeps } from "@/lib/discovery/cron";
-import { addHiringCafeFind, runDiscover, runRank } from "@/lib/discovery/pipeline";
+import { addHiringCafeFind, importHiringCafeCsv, runDiscover, runRank } from "@/lib/discovery/pipeline";
 import { submitTailoringNow, tailoringDeps } from "@/lib/tailoring/cron";
 import {
   type CollectSummary,
@@ -343,5 +343,28 @@ export async function addHiringCafeAction(fd: FormData): Promise<ActionResult> {
     if (r.result === "exists") return `${name} is already in the app.`;
     if (r.filtered) return `${name} added, but held back by your rules (${r.filtered.replace(/_/g, " ")}). Its company's board is now read every day.`;
     return `${name} ${r.result === "added" ? "added" : "moved up"}: scored in the next 2 AM run and shown first in the queue. Its company's board is now read every day.`;
+  });
+}
+
+/** A CSV of roles you exported from HiringCafe yourself: each row is added like a pasted find. One line per row in the result. */
+export async function importHiringCafeCsvAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const deps = productionDeps();
+    if (!deps) throw new Error("Database is not configured");
+    const file = fd.get("csv");
+    if (!(file instanceof File) || !file.size) throw new Error("Choose a CSV file");
+    if (file.size > 900_000) throw new Error("CSV is over 900 KB (the upload limit is 1 MB): split it");
+    const rows = await importHiringCafeCsv(deps, await file.text());
+    revalidatePath("/settings");
+    const count = (k: string) => rows.filter((r) => ("error" in r ? "error" : r.filtered ? "held" : r.result) === k).length;
+    const lines = rows.map((r, i) => {
+      const name = r.title ? `${r.title}${r.company ? ` at ${r.company}` : ""}` : r.url;
+      if ("error" in r) return `Row ${i + 2}: skipped, ${r.error}`;
+      if (r.result === "exists") return `Row ${i + 2}: ${name} already in the app`;
+      if (r.filtered) return `Row ${i + 2}: ${name} held back (${r.filtered.replace(/_/g, " ")})`;
+      return `Row ${i + 2}: ${name} ${r.result === "added" ? "added" : "moved up"}`;
+    });
+    const head = `${rows.length} rows: ${count("added")} added, ${count("promoted")} moved up, ${count("exists")} already in, ${count("held")} held back by your rules, ${count("error")} skipped. New ones are scored in the next 2 AM run and shown first.`;
+    return [head, ...lines].join("\n");
   });
 }
