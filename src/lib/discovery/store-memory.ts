@@ -48,6 +48,7 @@ export class MemoryStore implements DiscoveryStore {
     }
     if (found.status !== "new" || found.candidate.source === "hiringcafe") return "exists" as const;
     found.candidate = { ...found.candidate, source: "hiringcafe" };
+    found.discoveredAt = this.clock; // a promoted find counts as fresh again, so it can still be queued
     return "promoted" as const;
   }
   async learnedBoards() {

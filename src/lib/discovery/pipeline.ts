@@ -103,7 +103,9 @@ export async function addHiringCafeFind(deps: Pick<PipelineDeps, "store" | "fetc
   const board = boardFromUrl(jobUrl.trim());
   if (!board) throw new Error("Paste the employer's job link (Greenhouse, Lever or Ashby). HiringCafe's Apply button opens it.");
   const postings = await fetchBoard(deps.fetch, board);
-  const p = postings.find((x) => x.externalId === board.jobId || x.jdUrl.includes(board.jobId));
+  const p =
+    postings.find((x) => x.externalId === board.jobId) ??
+    postings.find((x) => new URL(x.jdUrl).pathname.split("/").includes(board.jobId));
   if (!p) throw new Error(`${board.company} no longer lists that job on its board.`);
   const c = classifyPosting(p);
   if (c.kind === "skip")

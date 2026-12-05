@@ -30,8 +30,10 @@ describe("HiringCafe finds", () => {
     const store = new MemoryStore();
     await addHiringCafeFind({ store, fetch: fakeFetch }, "https://job-boards.greenhouse.io/acme/jobs/1001");
     store.roles[0].candidate.source = "greenhouse";
+    store.roles[0].discoveredAt = new Date(-1);
     expect((await addHiringCafeFind({ store, fetch: fakeFetch }, "https://job-boards.greenhouse.io/acme/jobs/1001")).result).toBe("promoted");
     expect(store.roles[0].candidate.source).toBe("hiringcafe");
+    expect(store.roles[0].discoveredAt.getTime()).toBeGreaterThan(-1);
   });
 
   it("merges learned boards into the daily list once", () => {

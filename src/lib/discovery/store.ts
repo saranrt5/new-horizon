@@ -37,7 +37,7 @@ export interface DiscoveryStore {
   insertRoles(cands: Candidate[]): Promise<void>;
   /**
    * Stores a role the user found on HiringCafe (source 'hiringcafe', added by the user).
-   * A role already stored and still 'new' is re-tagged so it gets the same priority.
+   * A role already stored and still 'new' is re-tagged and counted as found now, so it gets the same priority.
    */
   addFind(c: Candidate): Promise<"added" | "promoted" | "exists">;
   /** Boards of HiringCafe finds, read every day from then on. */

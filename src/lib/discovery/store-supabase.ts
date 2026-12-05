@@ -105,7 +105,7 @@ export class SupabaseStore implements DiscoveryStore {
       return "added" as const;
     }
     if (found.status !== "new" || found.source === "hiringcafe") return "exists" as const;
-    check(await this.db.from("roles").update({ source: "hiringcafe", added_by: "user" }).eq("id", found.id), "tag role");
+    check(await this.db.from("roles").update({ source: "hiringcafe", added_by: "user", discovered_at: new Date().toISOString() }).eq("id", found.id), "tag role");
     return "promoted" as const;
   }
 
