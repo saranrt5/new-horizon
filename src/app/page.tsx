@@ -155,6 +155,7 @@ export default async function Today() {
     ...hotTopics(queue, ready, report?.overdue ?? [], spend, cap),
   ];
   const mine = ready.filter((i) => !i.handedToMuse).length;
+  const withMuse = ready.length - mine;
   const next = cards.find((c) => c.status === "upcoming");
 
   const monday = utcDay(now, -((now.getUTCDay() + 6) % 7));
@@ -204,7 +205,11 @@ export default async function Today() {
     at: now,
     label: "Your submit sitting",
     status: "upcoming",
-    detail: mine ? `${mine} ready to submit` : "Nothing ready yet",
+    detail: withMuse
+      ? `${mine} yours · ${withMuse} with Muse`
+      : mine
+        ? `${mine} ready to submit`
+        : "Nothing ready yet",
   };
   const shown = collapsePresses(cards);
   const nowAt = shown.findIndex((c) => c.at > now);

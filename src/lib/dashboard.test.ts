@@ -11,16 +11,18 @@ describe("Today hot topics", () => {
     const t = hotTopics(queue, [ready], [{ company: "Acme", title: "PM" }], 10, 90);
     expect(t.map((h) => h.key)).toEqual(["receipts", "codes", "review", "submit", "facts"]);
     const review = t.find((h) => h.key === "review")!;
-    expect(review.count).toBe(3);
-    expect(review.detail).toBe("2 US, 1 other region · 1 waiting for its resume · 1 on its last day · about 15 min");
+    // The role still waiting for its resume is not review work.
+    expect(review.count).toBe(2);
+    expect(review.detail).toBe("2 US, 0 other regions · 1 on its last day · about 10 min");
     expect(t.find((h) => h.key === "facts")!.count).toBe(1);
   });
 
-  it("flags spend near the cap and hides roles already handed to Muse", () => {
+  it("flags spend near the cap and lists roles handed to Muse apart from yours", () => {
     const [handed] = sampleItems();
     handed.handedToMuse = true;
     const t = hotTopics([], [handed], [], 75, 90);
-    expect(t.map((h) => h.key)).toEqual(["spend"]);
+    expect(t.map((h) => h.key)).toEqual(["spend", "muse"]);
+    expect(t[1].title).toBe("1 application with Muse, not submitted yet");
     expect(hotTopics([], [], [], null, 90)).toEqual([]);
   });
 
