@@ -136,7 +136,9 @@ async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult
   const report = validateOutput(bank, r.output, await deps.store.jdText(r.roleId), minSupport);
   const errors = report.errors.map((e) => `${e.path}: ${e.message}`);
   if (!report.ok) return { status: "invalid", errors };
-  const pdf = await renderPdf(bank, r.output);
+  // An ungrounded why-company answer is left out of everything saved, not just the answer field.
+  const out = report.dropWhy ? { ...r.output, why_company: [] } : r.output;
+  const pdf = await renderPdf(bank, out);
   if (!pdf.fits) {
     return { status: "invalid", errors: [`too long: ${pdf.pages} pages at the smallest font; cut about ${Math.round(report.wordCount * 0.15)} words`] };
   }
@@ -145,19 +147,19 @@ async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult
     roleId: r.roleId,
     model: r.model,
     promptVersion: deps.tailorer!.promptVersion,
-    output: r.output,
-    markdown: renderMarkdown(bank, r.output, false),
-    markdownTagged: renderMarkdown(bank, r.output, true),
+    output: out,
+    markdown: renderMarkdown(bank, out, false),
+    markdownTagged: renderMarkdown(bank, out, true),
     fileName: bank.template.fileName,
     pdf: pdf.pdf,
-    docx: await renderDocx(bank, r.output, pdf.fontSize),
+    docx: await renderDocx(bank, out, pdf.fontSize),
     pdfSha256: pdf.sha256,
     pageCount: pdf.pages,
     fontSize: pdf.fontSize,
-    gaps: r.output.gaps,
-    whyCompany: report.dropWhy ? "" : whyCompanyText(r.output),
+    gaps: out.gaps,
+    whyCompany: whyCompanyText(out),
     report,
-    lines: toSavedLines(bank, r.output, flagged),
+    lines: toSavedLines(bank, out, flagged),
     costUsd: r.costUsd,
   });
   return { status: "done", tailoredResumeId: id };

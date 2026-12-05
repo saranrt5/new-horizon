@@ -119,6 +119,7 @@ async function main() {
       console.log(`${j.id}: FAILED (${job.previousErrors?.[0]})`);
       continue;
     }
+    if (report.dropWhy) output = { ...output, why_company: [] };
     const pdf = await renderPdf(bank, output);
     if (report.ok && pdf.fits) writeFileSync(join(dir, bank.template.fileName), pdf.pdf);
     writeFileSync(join(dir, "resume-with-sources.md"), renderMarkdown(bank, output, true));
