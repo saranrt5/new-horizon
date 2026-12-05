@@ -1,28 +1,27 @@
-/* New Horizon, from Saran's Stitch design system: Inter, cool gray canvas, white surfaces, 1px borders, no shadows.
-   Deep teal only for primary actions and the current page; red, amber, green only for status. */
+/* New Horizon "Decision Desk" (Saran's Stitch V6, Dec 4): warm off-white pages, white surfaces, 1px borders,
+   a dark green side nav. Deep green only for primary actions and the current page; amber and red only for status. */
 :root {
-  /* v3 (Stitch "New Horizon v3", Dec 4): dark-first slate canvas, one teal accent. */
-  --canvas: #0b0f14;
-  --surface: #121821;
-  --surface-2: #161e29;
-  --border: #1f2733;
-  --border-strong: #2a3544;
-  --ink: #f1f5f9;
-  --ink-2: #a5b1c2;
-  --ink-3: #8391a5;
-  --teal: #14b8a6;
-  --on-teal: #04211d;
-  --teal-tint: rgba(20, 184, 166, 0.12);
-  --red: #f87171;
-  --red-tint: rgba(239, 68, 68, 0.12);
-  --amber: #f59e0b;
-  --amber-ink: #fbbf24;
-  --amber-tint: rgba(245, 158, 11, 0.12);
-  --green: #34d399;
-  --green-tint: rgba(16, 185, 129, 0.12);
-  --gray: #64748b;
-  --radius: 12px;
-  color-scheme: dark;
+  --canvas: #f7f7f2;
+  --surface: #ffffff;
+  --surface-2: #f1f1ea;
+  --border: #d9ddd7;
+  --border-strong: #8c9a97;
+  --ink: #172a28;
+  --ink-2: #4b5e5b;
+  --ink-3: #5f716e;
+  --teal: #145c51;
+  --on-teal: #ffffff;
+  --teal-tint: #e2efea;
+  --red: #b91c1c;
+  --red-tint: #fee2e2;
+  --amber: #b45309;
+  --amber-ink: #78350f;
+  --amber-tint: #fef3c7;
+  --green: #145c51;
+  --green-tint: #e2efea;
+  --gray: #8c9a97;
+  --radius: 6px;
+  color-scheme: light;
 }
 
 * {
@@ -83,8 +82,16 @@ table.data td,
   min-height: 100vh;
 }
 .side {
-  flex: 0 0 232px;
-  background: var(--surface);
+  --surface-2: #243e3b;
+  --border: #28423f;
+  --border-strong: #3a5551;
+  --ink: #f7f7f2;
+  --ink-2: #a3b5b2;
+  --ink-3: #a3b5b2;
+  --teal: #f7f7f2;
+  --teal-tint: #243e3b;
+  flex: 0 0 220px;
+  background: #172a28;
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
@@ -133,7 +140,7 @@ table.data td,
 }
 .nav a[aria-current="page"] {
   background: var(--teal-tint);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--teal) 35%, transparent);
+  box-shadow: none;
   color: var(--teal);
   font-weight: 500;
 }
@@ -924,7 +931,7 @@ table.data tr.current td.key {
     font-size: 10px;
     line-height: 15px;
     background: var(--teal);
-    color: var(--on-teal);
+    color: #172a28;
   }
 }
 
@@ -1652,7 +1659,7 @@ button:disabled,
   color: var(--ink);
   font-size: 14px;
   line-height: 20px;
-  box-shadow: 0 16px 40px rgb(0 0 0 / 0.45);
+  box-shadow: 0 8px 24px rgb(23 42 40 / 0.12);
   animation: toast-in 160ms ease-out;
 }
 .toast > i {
@@ -1722,7 +1729,7 @@ button:disabled,
   align-items: center;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
-  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 -4px 16px rgb(23 42 40 / 0.08);
 }
 .action-bar .keys {
   flex: 2 1 0;

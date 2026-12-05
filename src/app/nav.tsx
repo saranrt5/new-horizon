@@ -7,9 +7,9 @@ import { useEffect } from "react";
 const LINKS = [
   { href: "/", label: "Today", icon: <><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01" /></> },
   { href: "/review", label: "Review", icon: <><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="m9 14 2 2 4-4" /></> },
-  { href: "/apply", label: "Submit", icon: <><path d="M14.5 21.7a.5.5 0 0 0 .9-.1L22 3.6a.5.5 0 0 0-.6-.6L3.4 9.6a.5.5 0 0 0-.1.9l7.5 3.1a2 2 0 0 1 1.1 1.1z" /><path d="m21.9 2.1-10.9 10.9" /></> },
-  { href: "/report", label: "Pipeline", icon: <><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M8 7v7M12 7v4M16 7v9" /></> },
-  { href: "/resumes", label: "Resumes", icon: <><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z" /><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8" /></> },
+  { href: "/apply", label: "Apply", icon: <><path d="M14.5 21.7a.5.5 0 0 0 .9-.1L22 3.6a.5.5 0 0 0-.6-.6L3.4 9.6a.5.5 0 0 0-.1.9l7.5 3.1a2 2 0 0 1 1.1 1.1z" /><path d="m21.9 2.1-10.9 10.9" /></> },
+  { href: "/report", label: "Outcomes", icon: <><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M8 7v7M12 7v4M16 7v9" /></> },
+  { href: "/resumes", label: "Library", icon: <><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z" /><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8" /></> },
   { href: "/runs", label: "Runs", icon: <><circle cx="12" cy="12" r="10" /><path d="m10 8 6 4-6 4z" /></> },
   { href: "/settings", label: "Settings", icon: <><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></> },
 ];

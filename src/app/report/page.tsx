@@ -43,7 +43,7 @@ export default async function PipelinePage() {
   const top = Math.max(1, ...weeks.map((w) => Number(w.interviews)));
   return (
     <>
-      <TopBar title="Pipeline">
+      <TopBar title="Outcomes">
         <span>
           Spend <b>${spend.toFixed(2)}</b> this month
         </span>
