@@ -91,6 +91,7 @@ describe("discover -> score -> rank, end to end", () => {
     setNow("2026-12-01T14:00:00Z");
     await runRank(deps);
     const shown = store.roles.filter((x) => x.status === "queued");
+    shown.forEach((x) => (x.hasResume = true));
     shown[0].reviewed = true; // the user reviewed one
 
     setNow("2026-12-02T14:00:00Z");
@@ -113,6 +114,7 @@ describe("discover -> score -> rank, end to end", () => {
     const fri = await runRank(deps);
     expect(fri).toMatchObject({ date: "2027-03-12", weekday: true });
     expect(fri.queued).toBeGreaterThan(0);
+    store.roles.filter((r) => r.status === "queued").forEach((r) => (r.hasResume = true));
 
     setNow("2027-03-14T14:00:00Z"); // Sunday, the switch day: no queue
     expect(await runRank(deps)).toMatchObject({ weekday: false, queued: 0 });
@@ -124,6 +126,23 @@ describe("discover -> score -> rank, end to end", () => {
 
     setNow("2027-03-16T14:00:00Z"); // Tue: carried once already, so dropped
     expect((await runRank(deps)).dropped).toBe(fri.queued);
+  });
+
+  it("keeps a role with no resume in the queue without using the next day's cap", async () => {
+    const { store, deps, setNow } = setup();
+    await runDiscover(deps);
+    setNow("2026-12-01T14:00:00Z");
+    await runRank(deps);
+    const shown = store.roles.filter((x) => x.status === "queued");
+    shown.slice(1).forEach((x) => (x.hasResume = true));
+    const waiting = shown[0]; // tailoring failed: no resume yet
+
+    for (const iso of ["2026-12-02T14:00:00Z", "2026-12-03T14:00:00Z"]) {
+      setNow(iso);
+      await runRank(deps);
+      expect(waiting).toMatchObject({ status: "queued", queueDate: iso.slice(0, 10) });
+    }
+    expect(store.roles.filter((x) => x.status === "dropped")).toHaveLength(shown.length - 1);
   });
 
   it("waits for a batch that is still running and does not rebuild today's queue twice", async () => {

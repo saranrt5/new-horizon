@@ -207,9 +207,9 @@ export class SupabaseStore implements DiscoveryStore {
       "read fresh roles",
     ) as { id: string; geography: Geography }[];
     const shown = check(
-      await this.db.from("roles").select("id, geography, status").in("status", ["queued", "carried_over"]).lt("queue_date", date),
+      await this.db.from("roles").select("id, geography, status, queue_rank").in("status", ["queued", "carried_over"]).lt("queue_date", date),
       "read shown roles",
-    ) as { id: string; geography: Geography; status: string }[];
+    ) as { id: string; geography: Geography; status: string; queue_rank: number | null }[];
 
     const reviewed = new Set<string>();
     for (const part of chunks(shown.map((r) => r.id))) {
@@ -218,13 +218,23 @@ export class SupabaseStore implements DiscoveryStore {
       }[];
       rows.forEach((r) => reviewed.add(r.role_id));
     }
+    const withResume = new Set<string>();
+    for (const part of chunks(shown.map((r) => r.id))) {
+      const rows = check(await this.db.from("tailored_resumes").select("role_id").in("role_id", part), "read resumes") as {
+        role_id: string;
+      }[];
+      rows.forEach((r) => withResume.add(r.role_id));
+    }
     const scores = await this.scoredRoleIds([...fresh, ...shown].map((r) => r.id));
     const cand = (r: { id: string; geography: Geography }) => ({ roleId: r.id, geography: r.geography, score: scores.get(r.id) ?? 0 });
-    const open = shown.filter((r) => !reviewed.has(r.id));
+    const unreviewed = shown.filter((r) => !reviewed.has(r.id));
+    const open = unreviewed.filter((r) => withResume.has(r.id));
     return {
       fresh: fresh.filter((r) => scores.has(r.id)).map(cand),
       unreviewedYesterday: open.filter((r) => r.status === "queued").map(cand),
       unreviewedCarried: open.filter((r) => r.status === "carried_over").map((r) => r.id),
+      // In their old queue order, so the queue reads the same each day.
+      waitingForResume: unreviewed.filter((r) => !withResume.has(r.id)).sort((a, b) => (a.queue_rank ?? 0) - (b.queue_rank ?? 0)).map((r) => ({ roleId: r.id, carried: r.status === "carried_over" })),
     };
   }
 
