@@ -291,8 +291,8 @@ export default async function Today() {
                     {c.detail}
                   </small>
                   {c.error ? <small className="err">{c.error}</small> : null}
-                  {/* A failed or missed run can be run again right here. */}
-                  {c.job && (c.status === "failed" || c.status === "missed") && !cards.some((x) => x.job === c.job && x.at > c.at && x.status !== "upcoming") ? (
+                  {/* The latest failed or missed run of each job can be run again right here. It stays put while its press runs. */}
+                  {c.job && c === cards.filter((x) => x.job === c.job && (x.status === "failed" || x.status === "missed")).at(-1) ? (
                     c.job === "tailor" ? (
                       <TailorNowButton label="Run now" />
                     ) : (
