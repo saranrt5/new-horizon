@@ -8,6 +8,7 @@ import {
 import { LIMITS } from "@/lib/settings";
 import { ALERT_EVENTS } from "@/lib/telegram";
 import {
+  addHiringCafeAction,
   saveAlertsAction,
   saveDashboardAction,
   saveLimitsAction,
@@ -112,6 +113,23 @@ export default async function SettingsPage() {
                 busy="Saving…"
                 className="button primary"
               />
+            </ActionForm>
+          </section>
+          <section className="panel">
+            <div className="panel-head">
+              <h2>Add a HiringCafe find</h2>
+              <span>Scored and queued first</span>
+            </div>
+            <ActionForm action={addHiringCafeAction} className="settings-form">
+              <label>
+                <span>Employer job link</span>
+                <input type="url" name="url" required placeholder="https://job-boards.greenhouse.io/company/jobs/123" />
+                <small className="muted">
+                  Press Apply on HiringCafe and paste the page it opens (Greenhouse, Lever or Ashby). The app reads the job from that
+                  company&apos;s own board, never from HiringCafe, and adds the board to the daily run.
+                </small>
+              </label>
+              <PendingButton label="Add role" busy="Adding…" className="button primary" />
             </ActionForm>
           </section>
           <section className="panel">

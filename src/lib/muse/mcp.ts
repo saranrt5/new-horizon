@@ -43,7 +43,7 @@ export const TOOLS = [
   },
   {
     name: "add_role",
-    description: "Add a role you found. It is scored and queued by the daily run like any other. The same job URL returns the role already stored.",
+    description: "Add a role you found. It is scored and queued by the daily run like any other. The same job URL returns the role already stored. Set source \"hiringcafe\" for a role found on HiringCafe: it is scored and queued first. Use the employer's job link as jd_url, never a hiringcafe.com link.",
     inputSchema: {
       type: "object",
       properties: {
@@ -55,6 +55,7 @@ export const TOOLS = [
         geography: { type: "string", enum: GEOGRAPHIES },
         role_family: { type: "string", enum: ROLE_FAMILIES },
         jd_text: { type: "string", description: "Full job description text (needed for scoring and tailoring)" },
+        source: { type: "string", enum: ["muse", "hiringcafe"], description: "Where the role was found (default muse)" },
       },
       required: ["company", "title", "jd_url", "jd_text"],
     },
@@ -151,6 +152,7 @@ async function callTool(name: string, args: Args, deps: McpDeps): Promise<unknow
         geography: text(args, "geography", { oneOf: GEOGRAPHIES }) as Geography | undefined,
         roleFamily: text(args, "role_family", { oneOf: ROLE_FAMILIES }) as RoleFamily | undefined,
         jdText: text(args, "jd_text", { required: true, max: 50_000 })!,
+        source: text(args, "source", { oneOf: ["muse", "hiringcafe"] }) as "muse" | "hiringcafe" | undefined,
       });
     case "approve_resume":
       return {

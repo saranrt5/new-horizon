@@ -1,7 +1,8 @@
 import type { Geography, RoleFamily } from "../domain";
 
 export type Ats = "greenhouse" | "lever" | "ashby";
-export type SourceName = Ats | "job_bank";
+/** "hiringcafe": a role the user (or Muse) found on HiringCafe and pasted in; it gets priority. */
+export type SourceName = Ats | "job_bank" | "hiringcafe";
 
 export type PayPeriod = "year" | "month" | "hour";
 

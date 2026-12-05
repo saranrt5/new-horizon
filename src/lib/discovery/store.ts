@@ -1,6 +1,7 @@
 import type { Geography } from "../domain";
 import type { CollectResult, ScoreRequest } from "./scorer";
 import type { QueueInput, QueueOutput, QueueSettings } from "./select";
+import type { Board } from "./boards";
 import type { Candidate } from "./types";
 
 export interface DiscoverySettings extends QueueSettings {
@@ -34,6 +35,13 @@ export interface DiscoveryStore {
   /** Which of these URLs / dedupe keys are already stored. */
   findExisting(jdUrls: string[], dedupeKeys: string[]): Promise<{ urls: Set<string>; keys: Set<string> }>;
   insertRoles(cands: Candidate[]): Promise<void>;
+  /**
+   * Stores a role the user found on HiringCafe (source 'hiringcafe', added by the user).
+   * A role already stored and still 'new' is re-tagged and counted as found now, so it gets the same priority.
+   */
+  addFind(c: Candidate): Promise<"added" | "promoted" | "exists">;
+  /** Boards of HiringCafe finds, read every day from then on. */
+  learnedBoards(): Promise<Board[]>;
   /** Unfiltered 'new' roles with no pre-tailor score and not in a pending batch, best geography first, oldest first. */
   rolesToScore(limit: number): Promise<ScoreTask[]>;
   monthToDateSpendUsd(now: Date): Promise<number>;

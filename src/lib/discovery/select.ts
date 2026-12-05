@@ -24,6 +24,8 @@ export interface RankCandidate {
   roleId: string;
   geography: Geography;
   score: number;
+  /** A HiringCafe find: shown before every other role that passes the fit line. */
+  priority?: boolean;
 }
 
 export interface QueueInput {
@@ -52,9 +54,10 @@ export interface QueueOutput {
   dropped: string[];
 }
 
-/** Within a group: carried-over roles first, then higher score, then geography order. */
+/** Within a group: HiringCafe finds first, then carried-over roles, then higher score, then geography order. */
 function byPriority(a: RankCandidate & { carried: boolean }, b: RankCandidate & { carried: boolean }) {
   return (
+    Number(!!b.priority) - Number(!!a.priority) ||
     Number(b.carried) - Number(a.carried) ||
     b.score - a.score ||
     geographyRank(a.geography) - geographyRank(b.geography) ||
@@ -66,7 +69,7 @@ function byPriority(a: RankCandidate & { carried: boolean }, b: RankCandidate & 
  * Builds one weekday's review queue (approved plan v2 and geography map):
  * - US (Bay Area, Silicon Valley, rest of USA): up to 20, every fit score qualifies.
  * - Each other geography: up to 15, fit score above 65 only.
- * - Hard cap 40 per day, US first, then by score.
+ * - Hard cap 40 per day, HiringCafe finds first, then US, then by score.
  * - A role not reviewed on its day carries over one day, then drops.
  * - A role still waiting for its resume keeps its place after those, outside the caps.
  */
@@ -89,9 +92,9 @@ export function selectDailyQueue(input: QueueInput, s: QueueSettings = DEFAULT_Q
     capped.push(...members.sort(byPriority).slice(0, Math.max(cap, 0)));
   }
 
-  // Daily cap: US first, then carried, then score.
+  // Daily cap: HiringCafe finds first, then US, then carried, then score.
   const ordered = capped.sort(
-    (a, b) => Number(isUS(b.geography)) - Number(isUS(a.geography)) || byPriority(a, b),
+    (a, b) => Number(!!b.priority) - Number(!!a.priority) || Number(isUS(b.geography)) - Number(isUS(a.geography)) || byPriority(a, b),
   );
   const chosen = ordered.slice(0, limit);
   const chosenIds = new Set(chosen.map((c) => c.roleId));

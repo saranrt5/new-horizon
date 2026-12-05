@@ -43,3 +43,40 @@ export const BOARDS: Board[] = [
   { ats: "ashby", token: "mercury", company: "Mercury" },
   { ats: "ashby", token: "notion", company: "Notion" },
 ];
+
+/**
+ * Reads the board behind an employer's job link: job-boards.greenhouse.io/{token}/jobs/{id},
+ * jobs.lever.co/{site}/{id}, jobs.ashbyhq.com/{board}/{id}. Null for any other site.
+ * shortcut: career pages on the company's own domain (?gh_jid=, Workday) are not read; Muse can add those with the JD text.
+ */
+export function boardFromUrl(url: string): (Board & { jobId: string }) | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const [token, a, b] = u.pathname.split("/").filter(Boolean);
+  const host = u.hostname.toLowerCase();
+  let ats: Board["ats"] | null = null;
+  let jobId: string | undefined;
+  if (/^(job-boards|boards)\.(eu\.)?greenhouse\.io$/.test(host) && a === "jobs") [ats, jobId] = ["greenhouse", b];
+  else if (host === "jobs.lever.co" || host === "jobs.eu.lever.co") [ats, jobId] = ["lever", a];
+  else if (host === "jobs.ashbyhq.com") [ats, jobId] = ["ashby", a];
+  if (!ats || !token || !jobId) return null;
+  const known = BOARDS.find((x) => x.ats === ats && x.token.toLowerCase() === token.toLowerCase());
+  return { ats, token: known?.token ?? token, company: known?.company ?? token.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()), jobId };
+}
+
+/** The fixed list plus boards learned from HiringCafe finds, once each. */
+export function mergeBoards(base: Board[], learned: Board[]): Board[] {
+  const seen = new Set(base.map((b) => `${b.ats}:${b.token.toLowerCase()}`));
+  const out = [...base];
+  for (const b of learned) {
+    const k = `${b.ats}:${b.token.toLowerCase()}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(b);
+  }
+  return out;
+}
