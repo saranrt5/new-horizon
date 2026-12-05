@@ -736,15 +736,12 @@ table.data tr.current td.key {
   width: 100%;
   max-width: 40px;
   border-radius: 4px 4px 0 0;
-  background: var(--border-strong);
+  background: var(--teal);
   min-height: 2px;
 }
 .bars div:last-child small {
   color: var(--ink);
   font-weight: 600;
-}
-.bars div.met span {
-  background: var(--teal);
 }
 .bars small {
   color: var(--ink-3);
@@ -1999,4 +1996,17 @@ a[aria-disabled="true"] {
   .cockpit .steps {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Outcomes: three summary tiles, and the receipts tray outlined in amber. */
+.kpis.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 760px) {
+  .kpis.three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.panel.attention {
+  border-color: var(--amber);
 }

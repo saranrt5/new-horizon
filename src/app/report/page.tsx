@@ -19,9 +19,6 @@ const COLS = [
   ["rejections", "Rejections"],
 ] as const;
 
-/** Interviews a week the search aims for (placeholder until Saran sets one). */
-const TARGET = 3;
-
 const day = (d: string, opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }) =>
   new Date(d).toLocaleDateString("en-US", { timeZone: "UTC", ...opts });
 
@@ -41,15 +38,67 @@ export default async function PipelinePage() {
   ]);
   const oldestFirst = [...weeks].reverse();
   const top = Math.max(1, ...weeks.map((w) => Number(w.interviews)));
+  const now = new Date();
+  const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7))).toISOString().slice(0, 10);
+  const thisWeek = Number(weeks.find((w) => String(w.week_start) === monday)?.interviews ?? 0);
+  const last4 = weeks.slice(0, 4);
+  const sum = (k: string) => last4.reduce((t, w) => t + Number(w[k] ?? 0), 0);
+  const [iv4, confirmed4] = [sum("interviews"), sum("confirmed")];
   return (
     <>
-      <TopBar title="Outcomes">
+      <TopBar title="Outcomes · Interviews first">
         <span>
           Spend <b>${spend.toFixed(2)}</b> this month
         </span>
       </TopBar>
       <div className="page">
-        <p className="lead">From roles found to interviews, by week (Monday start). Interviews per week is the number that counts.</p>
+        <section className="kpis three" aria-label="Interviews at a glance">
+          <div className="kpi">
+            <h2>Interviews this week</h2>
+            <strong>{thisWeek}</strong>
+            <small>Week starting Monday</small>
+          </div>
+          <div className="kpi">
+            <h2>Receipt to interview, 4 weeks</h2>
+            <strong>
+              {iv4} / {confirmed4}
+            </strong>
+            <small>{confirmed4 ? `${Math.round((100 * iv4) / confirmed4)}% of applications with a matched receipt` : "No matched receipts yet"}</small>
+          </div>
+          <div className="kpi">
+            <h2>Needs verification</h2>
+            <strong>{overdue.length}</strong>
+            <small>{overdue.length ? "No receipt after 48 hours" : "Every receipt matched"}</small>
+          </div>
+        </section>
+
+        {overdue.length ? (
+          <section className="panel attention" id="receipts" aria-labelledby="receipts-h">
+            <div className="panel-head">
+              <h2 id="receipts-h">
+                Needs verification · {overdue.length} {overdue.length === 1 ? "receipt" : "receipts"} missing
+              </h2>
+              <span>Not counted as confirmed</span>
+            </div>
+            <p className="muted">
+              No confirmation email matched these after 48 hours. Check your inbox and the employer&apos;s site; the application may not have gone
+              through.
+            </p>
+            <div>
+              {overdue.map((o) => (
+                <div key={o.application_id} className="list-row">
+                  <span>
+                    {o.company}, {o.title}
+                  </span>
+                  <span className="muted">
+                    Submitted{" "}
+                    {new Date(o.submitted_at).toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric" })}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         <InterviewBoard cards={board} />
 
@@ -58,12 +107,12 @@ export default async function PipelinePage() {
             <div className="panel-head">
               <h2 id="weeks">Interviews per week</h2>
               <span>
-                Last {weeks.length} weeks · target {TARGET} a week, teal bars reached it
+                Last {weeks.length} weeks, Monday start
               </span>
             </div>
             <div className="bars">
               {oldestFirst.map((w) => (
-                <div key={String(w.week_start)} className={Number(w.interviews) >= TARGET ? "met" : undefined}>
+                <div key={String(w.week_start)}>
                   <b>{String(w.interviews)}</b>
                   <span style={{ height: `${(Number(w.interviews) / top) * 100}%` }} />
                   <small>{day(String(w.week_start))}</small>
@@ -127,30 +176,6 @@ export default async function PipelinePage() {
         </section>
 
         <div className="grid">
-          <section className="panel" id="receipts" aria-labelledby="receipts-h">
-            <h2 id="receipts-h">No receipt after 48 hours</h2>
-            {overdue.length === 0 ? (
-              <p className="muted">Every submission older than 48 hours has a matched receipt email.</p>
-            ) : (
-              <>
-                <p className="notice warn">
-                  No confirmation email matched these. Check your inbox and the employer&apos;s site; the application may not have gone through.
-                </p>
-                <div>
-                  {overdue.map((o) => (
-                    <div key={o.application_id} className="list-row">
-                      <span>
-                        {o.company}, {o.title}
-                      </span>
-                      <span className="muted">
-                        {new Date(o.submitted_at).toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric" })}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </section>
 
           <section className="panel" id="spend" aria-labelledby="spend-h">
             <h2 id="spend-h">AI spend this month</h2>
