@@ -95,17 +95,19 @@ export class SupabaseStore implements DiscoveryStore {
   }
 
   async addFind(c: Candidate) {
-    type Found = { id: string; status: string; source: string } | undefined;
+    type Found = { id: string; status: string; source: string; jd_url: string } | undefined;
     // Same link, or the same role reached through another link (company, title, place).
     const found =
-      (check(await this.db.from("roles").select("id, status, source").eq("jd_url", c.jdUrl).limit(1), "find role") as Found[])[0] ??
-      (check(await this.db.from("roles").select("id, status, source").eq("dedupe_key", dedupeKey(c)).limit(1), "find role") as Found[])[0];
+      (check(await this.db.from("roles").select("id, status, source, jd_url").eq("jd_url", c.jdUrl).limit(1), "find role") as Found[])[0] ??
+      (check(await this.db.from("roles").select("id, status, source, jd_url").eq("dedupe_key", dedupeKey(c)).limit(1), "find role") as Found[])[0];
     if (!found) {
       check(await this.db.from("roles").insert(roleRow(c, "user")), "add role");
       return "added" as const;
     }
     if (found.status !== "new" || found.source === "hiringcafe") return "exists" as const;
-    check(await this.db.from("roles").update({ source: "hiringcafe", added_by: "user", discovered_at: new Date().toISOString() }).eq("id", found.id), "tag role");
+    // Keep the pasted board link when the stored one isn't a board link, so learnedBoards() can read it.
+    const jd_url = boardFromUrl(found.jd_url) ? found.jd_url : c.jdUrl;
+    check(await this.db.from("roles").update({ source: "hiringcafe", added_by: "user", discovered_at: new Date().toISOString(), jd_url }).eq("id", found.id), "tag role");
     return "promoted" as const;
   }
 

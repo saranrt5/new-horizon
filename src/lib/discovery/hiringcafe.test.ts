@@ -36,6 +36,14 @@ describe("HiringCafe finds", () => {
     expect(store.roles[0].discoveredAt.getTime()).toBeGreaterThan(-1);
   });
 
+  it("learns the board when the stored role has a company-page link", async () => {
+    const store = new MemoryStore();
+    await addHiringCafeFind({ store, fetch: fakeFetch }, "https://job-boards.greenhouse.io/acme/jobs/1001");
+    store.roles[0].candidate = { ...store.roles[0].candidate, source: "job_bank", jdUrl: "https://acme.com/careers/1001" };
+    expect((await addHiringCafeFind({ store, fetch: fakeFetch }, "https://job-boards.greenhouse.io/acme/jobs/1001")).result).toBe("promoted");
+    expect(await store.learnedBoards()).toEqual([{ ats: "greenhouse", token: "acme", company: "Acme" }]);
+  });
+
   it("merges learned boards into the daily list once", () => {
     const base = [{ ats: "greenhouse" as const, token: "Stripe", company: "Stripe" }];
     const merged = mergeBoards(base, [
