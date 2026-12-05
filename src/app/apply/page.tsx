@@ -150,7 +150,7 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
   const picked = ready.find((i) => i.roleId === r) ?? mine[0] ?? muse[0];
   return (
     <>
-      <TopBar title={`Submit · ${mine.length} ready for you`}>
+      <TopBar title={`Apply · ${mine.length} ready for you`}>
         <span>
           <b>{mine.length}</b> yours · <b>{muse.length}</b> with Muse
         </span>

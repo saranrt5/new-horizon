@@ -213,8 +213,8 @@ export default async function ResumesPage({
       <TopBar
         title={
           confirm.length
-            ? `Resumes · ${confirm.length} with lines to confirm`
-            : "Resumes"
+            ? `Library · ${confirm.length} with lines to confirm`
+            : "Library"
         }
       >
         <span>
