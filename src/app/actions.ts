@@ -8,7 +8,7 @@ import { AI_PROVIDERS, type AiProvider } from "@/lib/gemini";
 import { ALERT_EVENTS, applicationName, linkAndTest, notify, roleName } from "@/lib/telegram";
 import { getSupabase } from "@/lib/supabase";
 import { productionDeps } from "@/lib/discovery/cron";
-import { runDiscover, runRank } from "@/lib/discovery/pipeline";
+import { addHiringCafeFind, runDiscover, runRank } from "@/lib/discovery/pipeline";
 import { submitTailoringNow, tailoringDeps } from "@/lib/tailoring/cron";
 import {
   type CollectSummary,
@@ -329,5 +329,19 @@ export async function clearQueueAction(fd: FormData): Promise<ActionResult> {
     revalidatePath("/review");
     revalidatePath("/");
     return `Cleared ${ids.length} ${ids.length === 1 ? "role" : "roles"} from the queue. The next queue is built at 6:00 AM Pacific.`;
+  });
+}
+
+/** A role you found on HiringCafe: read from the employer's own board, tagged HiringCafe, scored and queued first. */
+export async function addHiringCafeAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const deps = productionDeps();
+    if (!deps) throw new Error("Database is not configured");
+    const r = await addHiringCafeFind(deps, field(fd, "url"));
+    revalidatePath("/settings");
+    const name = `${r.title} at ${r.company}`;
+    if (r.result === "exists") return `${name} is already in the app.`;
+    if (r.filtered) return `${name} added, but held back by your rules (${r.filtered.replace(/_/g, " ")}). Its company's board is now read every day.`;
+    return `${name} ${r.result === "added" ? "added" : "moved up"}: scored in the next 2 AM run and shown first in the queue. Its company's board is now read every day.`;
   });
 }

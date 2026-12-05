@@ -9,6 +9,8 @@ export interface NewRole {
   geography?: Geography;
   roleFamily?: RoleFamily;
   jdText: string;
+  /** "hiringcafe" when the role was found on HiringCafe: it is scored and queued first. Default "muse". */
+  source?: "muse" | "hiringcafe";
 }
 
 export const TRACKING_STATUSES = ["confirmed", "interview", "offer", "rejected"] as const;

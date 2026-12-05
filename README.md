@@ -20,14 +20,20 @@ Two daily Vercel Cron runs (`vercel.json`, times in UTC = 2 AM and 6 AM Pacific 
 
 1. **`/api/cron/discover`** reads public job feeds only: Greenhouse, Lever and Ashby board APIs
    for the companies in `boards.ts`, plus the Canada Job Bank open-data CSV when
-   `JOB_BANK_CSV_URL` is set. LinkedIn, Indeed, Naukri, Work at a Startup, HiringCafe and the
-   regional boards stay with the user (filing policy). Each posting is kept only if its title is
+   `JOB_BANK_CSV_URL` is set, plus the board of every HiringCafe find (below). LinkedIn, Indeed,
+   Naukri, Work at a Startup, HiringCafe and the regional boards stay with the user (filing policy;
+   HiringCafe's terms allow personal use only, so the app never reads hiringcafe.com). Each posting is kept only if its title is
    one of the 7 target roles and its location is one of the 10 geographies. Kept roles that miss
    the pay floor or rule out sponsorship are stored as `filtered` with the reason; no pay posted is
    kept and flagged. New roles go to the fit scorer as one Message Batch.
 2. **`/api/cron/rank`** collects the batch and, on weekdays, builds the review queue: up to 20 US
-   roles, up to 15 per other geography (fit above 65 only), at most 40 a day, US first then score.
-   A role not reviewed on its day carries over one day, then drops.
+   roles, up to 15 per other geography (fit above 65 only), at most 40 a day, HiringCafe finds
+   first, then US, then score. A role not reviewed on its day carries over one day, then drops.
+
+**HiringCafe finds** (Settings > "Add a HiringCafe find", or Muse's `add_role` with
+`source: "hiringcafe"`): paste the employer's Greenhouse, Lever or Ashby link that HiringCafe's
+Apply button opens. The app reads that job from the employer's public board, tags it
+`hiringcafe` (scored first, queued first), and reads that board every day from then on.
 
 The fit scorer is Sonnet 5.5 with the pilot rubric (0-100: required 50, responsibilities 20,
 domain 15, level 15) against the filled masters, which sit in a cached system block. Every call's

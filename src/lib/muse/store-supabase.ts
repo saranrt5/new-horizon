@@ -54,7 +54,7 @@ export class SupabaseMuseStore implements MuseStore {
       await this.db
         .from("roles")
         .insert({
-          source: "muse",
+          source: r.source ?? "muse",
           added_by: "muse",
           company: r.company,
           title: r.title,

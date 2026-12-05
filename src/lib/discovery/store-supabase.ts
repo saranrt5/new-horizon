@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Geography } from "../domain";
 import { monthSpendUsd } from "../spend";
+import { boardFromUrl } from "./boards";
 import { scoringOrder } from "./classify";
 import { dedupeKey } from "./filters";
 import type { CollectResult } from "./scorer";
@@ -15,6 +16,34 @@ function check<T>(res: { data: T; error: { message: string } | null }, what: str
 
 const chunks = <T,>(xs: T[], n = 200): T[][] =>
   Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+
+function roleRow(c: Candidate, addedBy: "app" | "user" = "app") {
+  return {
+    source: c.source,
+    added_by: addedBy,
+    external_id: c.externalId,
+    company: c.company,
+    title: c.title,
+    role_family: c.roleFamily,
+    geography: c.geography,
+    location_text: c.locationText,
+    remote: c.remote ?? null,
+    ats: c.ats,
+    jd_url: c.jdUrl,
+    apply_url: c.applyUrl ?? null,
+    jd_text: c.jdText,
+    pay_min: c.pay?.min ?? null,
+    pay_max: c.pay?.max ?? null,
+    pay_currency: c.pay?.currency ?? null,
+    pay_period: c.pay?.period ?? null,
+    pay_source_url: c.pay ? c.jdUrl : null,
+    pay_unknown: c.payUnknown,
+    sponsorship_note: c.sponsorshipNote,
+    status: c.filterReason ? "filtered" : "new",
+    filter_reason: c.filterReason,
+    dedupe_key: dedupeKey(c),
+  };
+}
 
 /** Supabase-backed store (server only, service role). Schema: supabase/migrations. */
 export class SupabaseStore implements DiscoveryStore {
@@ -61,33 +90,34 @@ export class SupabaseStore implements DiscoveryStore {
 
   async insertRoles(cands: Candidate[]) {
     for (const part of chunks(cands, 100)) {
-      const rows = part.map((c) => ({
-        source: c.source,
-        added_by: "app",
-        external_id: c.externalId,
-        company: c.company,
-        title: c.title,
-        role_family: c.roleFamily,
-        geography: c.geography,
-        location_text: c.locationText,
-        remote: c.remote ?? null,
-        ats: c.ats,
-        jd_url: c.jdUrl,
-        apply_url: c.applyUrl ?? null,
-        jd_text: c.jdText,
-        pay_min: c.pay?.min ?? null,
-        pay_max: c.pay?.max ?? null,
-        pay_currency: c.pay?.currency ?? null,
-        pay_period: c.pay?.period ?? null,
-        pay_source_url: c.pay ? c.jdUrl : null,
-        pay_unknown: c.payUnknown,
-        sponsorship_note: c.sponsorshipNote,
-        status: c.filterReason ? "filtered" : "new",
-        filter_reason: c.filterReason,
-        dedupe_key: dedupeKey(c),
-      }));
-      check(await this.db.from("roles").upsert(rows, { onConflict: "jd_url", ignoreDuplicates: true }), "insert roles");
+      check(await this.db.from("roles").upsert(part.map((c) => roleRow(c)), { onConflict: "jd_url", ignoreDuplicates: true }), "insert roles");
     }
+  }
+
+  async addFind(c: Candidate) {
+    type Found = { id: string; status: string; source: string } | undefined;
+    // Same link, or the same role reached through another link (company, title, place).
+    const found =
+      (check(await this.db.from("roles").select("id, status, source").eq("jd_url", c.jdUrl).limit(1), "find role") as Found[])[0] ??
+      (check(await this.db.from("roles").select("id, status, source").eq("dedupe_key", dedupeKey(c)).limit(1), "find role") as Found[])[0];
+    if (!found) {
+      check(await this.db.from("roles").insert(roleRow(c, "user")), "add role");
+      return "added" as const;
+    }
+    if (found.status !== "new" || found.source === "hiringcafe") return "exists" as const;
+    check(await this.db.from("roles").update({ source: "hiringcafe", added_by: "user" }).eq("id", found.id), "tag role");
+    return "promoted" as const;
+  }
+
+  async learnedBoards() {
+    const rows = check(await this.db.from("roles").select("jd_url, company").eq("source", "hiringcafe"), "read HiringCafe finds") as {
+      jd_url: string;
+      company: string;
+    }[];
+    return rows.flatMap((r) => {
+      const b = boardFromUrl(r.jd_url);
+      return b ? [{ ats: b.ats, token: b.token, company: r.company }] : [];
+    });
   }
 
   private async scoredRoleIds(ids: string[]): Promise<Map<string, number>> {
@@ -203,13 +233,13 @@ export class SupabaseStore implements DiscoveryStore {
 
   async queueState(date: string, freshSince: Date): Promise<QueueInput> {
     const fresh = check(
-      await this.db.from("roles").select("id, geography").eq("status", "new").gte("discovered_at", freshSince.toISOString()),
+      await this.db.from("roles").select("id, geography, source").eq("status", "new").gte("discovered_at", freshSince.toISOString()),
       "read fresh roles",
-    ) as { id: string; geography: Geography }[];
+    ) as { id: string; geography: Geography; source: string }[];
     const shown = check(
-      await this.db.from("roles").select("id, geography, status, queue_rank").in("status", ["queued", "carried_over"]).lt("queue_date", date),
+      await this.db.from("roles").select("id, geography, status, queue_rank, source").in("status", ["queued", "carried_over"]).lt("queue_date", date),
       "read shown roles",
-    ) as { id: string; geography: Geography; status: string; queue_rank: number | null }[];
+    ) as { id: string; geography: Geography; status: string; queue_rank: number | null; source: string }[];
 
     const reviewed = new Set<string>();
     for (const part of chunks(shown.map((r) => r.id))) {
@@ -226,7 +256,12 @@ export class SupabaseStore implements DiscoveryStore {
       rows.forEach((r) => withResume.add(r.role_id));
     }
     const scores = await this.scoredRoleIds([...fresh, ...shown].map((r) => r.id));
-    const cand = (r: { id: string; geography: Geography }) => ({ roleId: r.id, geography: r.geography, score: scores.get(r.id) ?? 0 });
+    const cand = (r: { id: string; geography: Geography; source: string }) => ({
+      roleId: r.id,
+      geography: r.geography,
+      score: scores.get(r.id) ?? 0,
+      priority: r.source === "hiringcafe",
+    });
     const unreviewed = shown.filter((r) => !reviewed.has(r.id));
     const open = unreviewed.filter((r) => withResume.has(r.id));
     return {

@@ -1,4 +1,4 @@
-import { BOARDS, type Board } from "./boards";
+import { BOARDS, boardFromUrl, mergeBoards, type Board } from "./boards";
 import { classifyPosting, dedupe, dedupeKey } from "./filters";
 import { estimateBatchCost, type Scorer } from "./scorer";
 import { pacificDate, selectDailyQueue } from "./select";
@@ -64,17 +64,20 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R
   return out;
 }
 
+async function fetchBoard(fetchFn: FetchLike, b: Board): Promise<RawPosting[]> {
+  return b.ats === "greenhouse"
+    ? fetchGreenhouse(fetchFn, b.token, b.company)
+    : b.ats === "lever"
+      ? fetchLever(fetchFn, b.token, b.company)
+      : fetchAshby(fetchFn, b.token, b.company);
+}
+
 async function fetchAll(deps: PipelineDeps) {
-  const boards = deps.boards ?? BOARDS;
+  const boards = deps.boards ?? mergeBoards(BOARDS, await deps.store.learnedBoards());
   const errors: DiscoverReport["sourceErrors"] = [];
   const jobs: { name: string; run: () => Promise<RawPosting[]> }[] = boards.map((b) => ({
     name: `${b.ats}:${b.token}`,
-    run: () =>
-      b.ats === "greenhouse"
-        ? fetchGreenhouse(deps.fetch, b.token, b.company)
-        : b.ats === "lever"
-          ? fetchLever(deps.fetch, b.token, b.company)
-          : fetchAshby(deps.fetch, b.token, b.company),
+    run: () => fetchBoard(deps.fetch, b),
   }));
   if (deps.jobBankCsvUrl) {
     const url = deps.jobBankCsvUrl;
@@ -89,6 +92,24 @@ async function fetchAll(deps: PipelineDeps) {
     }
   });
   return { postings: results.flat(), errors };
+}
+
+/**
+ * A role the user found on HiringCafe. HiringCafe's terms allow personal use only (no copying), so the app
+ * never reads HiringCafe: it reads the same job from the employer's public board, which is already allowed,
+ * and from then on reads that whole board every day.
+ */
+export async function addHiringCafeFind(deps: Pick<PipelineDeps, "store" | "fetch">, jobUrl: string): Promise<{ result: "added" | "promoted" | "exists"; company: string; title: string; filtered: string | null }> {
+  const board = boardFromUrl(jobUrl.trim());
+  if (!board) throw new Error("Paste the employer's job link (Greenhouse, Lever or Ashby). HiringCafe's Apply button opens it.");
+  const postings = await fetchBoard(deps.fetch, board);
+  const p = postings.find((x) => x.externalId === board.jobId || x.jdUrl.includes(board.jobId));
+  if (!p) throw new Error(`${board.company} no longer lists that job on its board.`);
+  const c = classifyPosting(p);
+  if (c.kind === "skip")
+    throw new Error(c.reason === "title_not_target" ? `"${p.title}" is not one of the 7 target roles.` : `"${p.title}" is outside the 10 target places.`);
+  const result = await deps.store.addFind({ ...c.candidate, source: "hiringcafe" });
+  return { result, company: p.company, title: p.title, filtered: c.candidate.filterReason };
 }
 
 /** 2 AM run: read feeds, keep target roles, store them, send new ones to the scorer. */

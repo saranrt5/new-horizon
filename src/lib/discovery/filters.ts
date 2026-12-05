@@ -65,7 +65,7 @@ export function classifyPosting(p: RawPosting): Classified {
   if (payCheck === "below_floor") filterReason = "pay_below_floor";
   else if (sponsorshipNote && NEEDS_SPONSORSHIP[geo.geography]) filterReason = "no_sponsorship";
 
-  const ats: Ats | null = p.source === "job_bank" ? null : p.source;
+  const ats: Ats | null = p.source === "job_bank" || p.source === "hiringcafe" ? null : p.source;
   return {
     kind: "candidate",
     candidate: {

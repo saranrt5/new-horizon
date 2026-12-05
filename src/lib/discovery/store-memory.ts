@@ -1,3 +1,4 @@
+import { boardFromUrl } from "./boards";
 import type { Geography } from "../domain";
 import { geographyRank } from "./classify";
 import { dedupeKey } from "./filters";
@@ -38,6 +39,22 @@ export class MemoryStore implements DiscoveryStore {
   }
   async getMastersText() {
     return this.mastersText;
+  }
+  async addFind(c: Candidate) {
+    const found = this.roles.find((r) => r.candidate.jdUrl === c.jdUrl || r.dedupeKey === dedupeKey(c));
+    if (!found) {
+      await this.insertRoles([c]);
+      return "added" as const;
+    }
+    if (found.status !== "new" || found.candidate.source === "hiringcafe") return "exists" as const;
+    found.candidate = { ...found.candidate, source: "hiringcafe" };
+    return "promoted" as const;
+  }
+  async learnedBoards() {
+    return this.roles.flatMap((r) => {
+      const b = r.candidate.source === "hiringcafe" ? boardFromUrl(r.candidate.jdUrl) : null;
+      return b ? [{ ats: b.ats, token: b.token, company: r.candidate.company }] : [];
+    });
   }
   async findExisting(urls: string[], keys: string[]) {
     const u = new Set(this.roles.map((r) => r.candidate.jdUrl).filter((x) => urls.includes(x)));
@@ -115,7 +132,7 @@ export class MemoryStore implements DiscoveryStore {
     }
   }
   async queueState(date: string, freshSince: Date): Promise<QueueInput> {
-    const cand = (r: MemRole) => ({ roleId: r.id, geography: r.candidate.geography, score: r.score ?? 0 });
+    const cand = (r: MemRole) => ({ roleId: r.id, geography: r.candidate.geography, score: r.score ?? 0, priority: r.candidate.source === "hiringcafe" });
     const shown = (r: MemRole) => r.queueDate !== null && r.queueDate < date && !r.reviewed && (r.status === "queued" || r.status === "carried_over");
     const earlier = (r: MemRole) => shown(r) && !!r.hasResume;
     return {
