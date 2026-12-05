@@ -12,7 +12,7 @@ describe("source bank", () => {
     expect(b.preferred.id).toBe("M2");
     expect(b.roles.map((r) => r.employer)).toEqual(["Bigmart Groceries (via Consultco)", "Example Bank (via Outsourceco)", "Parts Online", "Old Bank"]);
     expect(b.roles[0]).toMatchObject({ location: "Springfield, CA", dates: "Sep 2021 - Present", ref: "M2:15-16" });
-    expect(b.template).toMatchObject({ name: "ALEX EXAMPLE", fileName: "Saran_Ravindranath_Resume.pdf", maxPages: 2 });
+    expect(b.template).toMatchObject({ name: "ALEX EXAMPLE", fileName: "Saran_Ravindranath_Resume.pdf", maxPages: 3 });
   });
 
   it("resolves line ranges and line ids, and quotes across wrapped lines", () => {

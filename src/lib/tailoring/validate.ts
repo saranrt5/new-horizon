@@ -377,8 +377,8 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
   if (dropWhy) warnings.push(...whyErrors.map((e) => ({ ...e, message: `${e.message} (why-company answer left out)` })));
   else flags.push(...whyFlags);
 
-  if (wordCount > 900) warnings.push({ code: "long", path: "", message: `${wordCount} words; 2 pages fit about 650-850` });
-  if (wordCount < 450) warnings.push({ code: "short", path: "", message: `${wordCount} words; 2 pages fit about 650-850` });
+  if (wordCount > 1450) warnings.push({ code: "long", path: "", message: `${wordCount} words; 2.5 pages fit about 1,150-1,350` });
+  if (wordCount < 1000) warnings.push({ code: "short", path: "", message: `${wordCount} words; 2.5 pages fit about 1,150-1,350` });
   if (o.why_company.length > 0 && (whyWordCount < 100 || whyWordCount > 200)) {
     warnings.push({ code: "why_length", path: "why_company", message: `${whyWordCount} words; aim for 120-180` });
   }
@@ -403,6 +403,7 @@ export function checkAssessment(a: Assessment): Issue[] {
     for (const k of ["before", "after"] as const) if (!CREDITS.includes(c[k])) bad(`criteria[${i}].${k}`, `${c[k]} is not 0, 25, 50, 75 or 100`);
   });
   if (a.readability.length !== 5) bad("readability", `${a.readability.length} readability checks; use exactly 5`);
+  if (a.content_plan && a.content_plan.length !== 7) bad("content_plan", `${a.content_plan.length} rows; use one per 3A area (7)`);
   a.readability.forEach((r, i) => {
     for (const k of ["before", "after"] as const) if (!(Number.isInteger(r[k]) && r[k] >= 0 && r[k] <= 2)) bad(`readability[${i}].${k}`, `${r[k]} is not 0, 1 or 2`);
   });

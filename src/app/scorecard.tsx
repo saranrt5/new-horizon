@@ -2,6 +2,7 @@ import {
   assessmentTotals,
   type Assessment,
   type KeywordStatus,
+  type LayoutAudit,
 } from "@/lib/tailoring/schema";
 
 const KW: Record<KeywordStatus, string> = {
@@ -15,9 +16,11 @@ const KW: Record<KeywordStatus, string> = {
 export function Scorecard({
   a,
   questions,
+  layout = null,
 }: {
   a: Assessment;
   questions: string[];
+  layout?: LayoutAudit | null;
 }) {
   const t = assessmentTotals(a);
   const sign = t.change > 0 ? "+" : "";
@@ -157,6 +160,47 @@ export function Scorecard({
               <ul>
                 {questions.map((q) => (
                   <li key={q}>{q}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+
+          {a.content_plan?.length ? (
+            <>
+              <h3>Content improvement plan</h3>
+              <div className="table-wrap">
+                <table className="data">
+                  <thead>
+                    <tr>
+                      <th>Area</th>
+                      <th>Weak in the original</th>
+                      <th>Changed</th>
+                      <th>Would strengthen it</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {a.content_plan.map((c) => (
+                      <tr key={c.area}>
+                        <td>{c.area}</td>
+                        <td>{c.weak_in_original}</td>
+                        <td>{c.changed}</td>
+                        <td>{c.would_strengthen}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : null}
+
+          {layout ? (
+            <>
+              <h3>Layout and page count</h3>
+              <ul>
+                {layout.checks.map((c) => (
+                  <li key={c.item} className={c.pass ? undefined : "amber"}>
+                    {c.pass ? "Pass" : "Fail"}: {c.item}. <span className="muted">{c.note}</span>
+                  </li>
                 ))}
               </ul>
             </>
