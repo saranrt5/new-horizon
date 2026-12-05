@@ -1126,9 +1126,10 @@ table.data tr.current td.key {
   color: var(--ink);
   font-weight: 500;
 }
+/* Stitch V6 02: decisions on the left (7/12), the resume on the right (5/12). */
 .review-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   gap: 16px;
   align-items: start;
 }
@@ -1920,5 +1921,27 @@ a[aria-disabled="true"] {
     flex: 1 1 100%;
     min-height: 44px;
     justify-content: center;
+  }
+}
+
+/* Review action bar: Skip quiet on the left, Approve on the right. */
+.decide button.quiet {
+  flex: 0 0 auto;
+  padding: 0 16px;
+  border-color: transparent;
+  background: none;
+  color: var(--ink-2);
+}
+.decide button.quiet:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.action-bar .keys {
+  text-align: right;
+}
+@media (min-width: 1101px) {
+  .review-grid .pdf {
+    position: sticky;
+    top: 88px;
   }
 }

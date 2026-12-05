@@ -192,6 +192,11 @@ export default async function ReviewPage({
         ) : null}
         {item && r ? (
           <div className="review-grid">
+            <div className="sticky">
+              <RoleCard key={item.roleId} item={item} hideResume />
+              <Trace item={item} />
+              <ReviewKeys />
+            </div>
             <section className="pdf" aria-label="Tailored resume">
               <div className="pdf-tools">
                 <span className="muted">{r.fileName} · 2 pages</span>
@@ -228,25 +233,20 @@ export default async function ReviewPage({
                 <p className="notice">No PDF preview in sample mode.</p>
               )}
             </section>
-            <div className="sticky">
-              <RoleCard key={item.roleId} item={item} hideResume />
-              <Trace item={item} />
-              <ReviewKeys />
-            </div>
             <div className="decide action-bar">
-              <span className="keys muted">
-                <kbd>←</kbd> <kbd>→</kbd> move · <kbd>A</kbd> approve ·{" "}
-                <kbd>S</kbd> skip · <kbd>P</kbd> PDF
-              </span>
               <ActionForm action={skipAction}>
                 <input type="hidden" name="roleId" value={item.roleId} />
                 <PendingButton
-                  label="Skip"
+                  label="Skip role"
                   busy="Skipping…"
-                  className=""
+                  className="quiet"
                   data-key="s"
                 />
               </ActionForm>
+              <span className="keys muted">
+                <kbd>←</kbd> <kbd>→</kbd> move · <kbd>A</kbd> approve ·{" "}
+                <kbd>S</kbd> skip · <kbd>P</kbd> PDF · Approval prepares this role only
+              </span>
               {r.status === "draft" && r.pdfSha256 ? (
                 <ActionForm action={approveAction}>
                   <input type="hidden" name="roleId" value={item.roleId} />
