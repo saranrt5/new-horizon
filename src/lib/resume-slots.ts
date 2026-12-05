@@ -7,6 +7,7 @@ export interface ResumeSlot {
   isEmpty: boolean;
   notes?: string | null;
   updatedAt?: string | null;
+  sha?: string | null;
 }
 
 /** The four slots the migration seeds: 1 template + 3 masters, all empty. */

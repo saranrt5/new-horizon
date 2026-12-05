@@ -11,7 +11,7 @@ import {
 const TABS = [
   ["tailored", "Tailored resumes"],
   ["confirm", "Lines to confirm"],
-  ["masters", "Masters"],
+  ["masters", "Sources"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -162,7 +162,7 @@ async function loadSlots(): Promise<ResumeSlot[]> {
   if (!db) return DEFAULT_SLOTS;
   const { data, error } = await db
     .from("resume_sources")
-    .select("kind, slot, label, is_empty, notes, updated_at")
+    .select("kind, slot, label, is_empty, notes, updated_at, content_sha256")
     .order("kind", { ascending: false })
     .order("slot");
   if (error || !data) return DEFAULT_SLOTS;
@@ -173,7 +173,20 @@ async function loadSlots(): Promise<ResumeSlot[]> {
     isEmpty: r.is_empty,
     notes: r.notes,
     updatedAt: r.updated_at,
+    sha: r.content_sha256,
   }));
+}
+
+/** Answer bank size for the Sources list: confirmed answers out of all. */
+async function loadAnswers(): Promise<{ confirmed: number; total: number } | null> {
+  const db = getSupabase();
+  if (!db) return null;
+  const { data } = await db.from("answer_bank").select("status");
+  if (!data) return null;
+  return {
+    confirmed: data.filter((r) => r.status.startsWith("confirmed")).length,
+    total: data.length,
+  };
 }
 
 export default async function ResumesPage({
@@ -190,7 +203,11 @@ export default async function ResumesPage({
   const tab: Tab = TABS.some(([k]) => k === sp.tab)
     ? (sp.tab as Tab)
     : "tailored";
-  const [slots, all] = await Promise.all([loadSlots(), loadTailored()]);
+  const [slots, all, answers] = await Promise.all([
+    loadSlots(),
+    loadTailored(),
+    loadAnswers(),
+  ]);
   const { ready, missing } = readyToTailor(slots);
   const confirm = all.filter((r) => r.status === "draft" && r.flags > 0);
   const q = (sp.q ?? "").trim().toLowerCase();
@@ -301,20 +318,47 @@ export default async function ResumesPage({
                 ? "Ready to tailor."
                 : `Needed before tailoring: ${missing.join(", ")}.`}
             </div>
-            <div className="grid">
-              {slots.map((s) => (
-                <div className="panel" key={`${s.kind}-${s.slot}`}>
-                  <h2>{s.label ?? `${s.kind} ${s.slot}`}</h2>
-                  <span
-                    className={`chip ${s.isEmpty ? "tone-attention" : "tone-good"}`}
-                    style={{ alignSelf: "flex-start" }}
-                  >
-                    {s.isEmpty ? "empty slot" : "filled"}
-                  </span>
-                  {s.notes ? <p className="muted">{s.notes}</p> : null}
-                </div>
-              ))}
-            </div>
+            <section className="panel flush" aria-label="Master resume sources">
+              <div className="panel-head">
+                <h2>Master resume sources</h2>
+                <span className="muted">Tailoring reads only these</span>
+              </div>
+              <ul className="sources">
+                {slots.map((s) => (
+                  <li key={`${s.kind}-${s.slot}`}>
+                    <div>
+                      <b>{s.label ?? `${s.kind} ${s.slot}`}</b>
+                      {s.notes ? <p className="muted">{s.notes}</p> : null}
+                    </div>
+                    <span className="mono muted">
+                      {s.updatedAt ? `Updated ${s.updatedAt.slice(0, 10)}` : ""}
+                      {s.sha ? ` · sha ${s.sha.slice(0, 8)}` : ""}
+                    </span>
+                    <span
+                      className={`chip ${s.isEmpty ? "tone-attention" : "tone-good"}`}
+                    >
+                      {s.isEmpty ? "Empty slot" : "Filled"}
+                    </span>
+                  </li>
+                ))}
+                {answers ? (
+                  <li>
+                    <div>
+                      <b>Answer bank</b>
+                      <p className="muted">Standing answers for application forms.</p>
+                    </div>
+                    <span className="mono muted">
+                      {answers.confirmed} of {answers.total} confirmed
+                    </span>
+                    <span
+                      className={`chip ${answers.confirmed < answers.total ? "tone-attention" : "tone-good"}`}
+                    >
+                      {answers.confirmed < answers.total ? "Open answers" : "Confirmed"}
+                    </span>
+                  </li>
+                ) : null}
+              </ul>
+            </section>
           </>
         ) : null}
       </div>

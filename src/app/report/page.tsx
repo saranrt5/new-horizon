@@ -41,7 +41,9 @@ export default async function PipelinePage() {
   const now = new Date();
   const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7))).toISOString().slice(0, 10);
   const thisWeek = Number(weeks.find((w) => String(w.week_start) === monday)?.interviews ?? 0);
-  const last4 = weeks.slice(0, 4);
+  // The view skips empty weeks, so take the last four calendar weeks by date, not the last four rows.
+  const since = new Date(Date.parse(monday) - 21 * 86_400_000).toISOString().slice(0, 10);
+  const last4 = weeks.filter((w) => String(w.week_start) >= since);
   const sum = (k: string) => last4.reduce((t, w) => t + Number(w[k] ?? 0), 0);
   const [iv4, confirmed4] = [sum("interviews"), sum("confirmed")];
   return (
@@ -59,11 +61,11 @@ export default async function PipelinePage() {
             <small>Week starting Monday</small>
           </div>
           <div className="kpi">
-            <h2>Receipt to interview, 4 weeks</h2>
+            <h2>Interviews / receipts, 4 weeks</h2>
             <strong>
               {iv4} / {confirmed4}
             </strong>
-            <small>{confirmed4 ? `${Math.round((100 * iv4) / confirmed4)}% of applications with a matched receipt` : "No matched receipts yet"}</small>
+            <small>Interviews and matched receipts in the same 4 weeks; not the same applications</small>
           </div>
           <div className="kpi">
             <h2>Needs verification</h2>
