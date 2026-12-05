@@ -4,7 +4,7 @@ import { estimateBatchCost, type Scorer } from "./scorer";
 import { pacificDate, selectDailyQueue } from "./select";
 import { fetchAshby } from "./sources/ashby";
 import { fetchGreenhouse } from "./sources/greenhouse";
-import { fetchJobBank } from "./sources/jobbank";
+import { fetchJobBank, parseCsv } from "./sources/jobbank";
 import { fetchLever } from "./sources/lever";
 import type { DiscoveryStore } from "./store";
 import type { Candidate, FetchLike, RawPosting, SkipReason } from "./types";
@@ -99,19 +99,80 @@ async function fetchAll(deps: PipelineDeps) {
  * never reads HiringCafe: it reads the same job from the employer's public board, which is already allowed,
  * and from then on reads that whole board every day.
  */
-export async function addHiringCafeFind(deps: Pick<PipelineDeps, "store" | "fetch">, jobUrl: string): Promise<{ result: "added" | "promoted" | "exists"; company: string; title: string; filtered: string | null }> {
-  const board = boardFromUrl(jobUrl.trim());
-  if (!board) throw new Error("Paste the employer's job link (Greenhouse, Lever or Ashby). HiringCafe's Apply button opens it.");
-  const postings = await fetchBoard(deps.fetch, board);
-  const p =
-    postings.find((x) => x.externalId === board.jobId) ??
-    postings.find((x) => new URL(x.jdUrl).pathname.split("/").includes(board.jobId));
-  if (!p) throw new Error(`${board.company} no longer lists that job on its board.`);
+export async function addHiringCafeFind(deps: Pick<PipelineDeps, "store" | "fetch">, jobUrl: string, row?: FindRow, boards = new Map<string, Promise<RawPosting[]>>()): Promise<FindResult> {
+  const url = jobUrl.trim();
+  const board = boardFromUrl(url);
+  let p: RawPosting | undefined;
+  if (board) {
+    const key = `${board.ats}:${board.token}`;
+    if (!boards.has(key)) boards.set(key, fetchBoard(deps.fetch, board));
+    const postings = await boards.get(key)!.catch(() => [] as RawPosting[]);
+    p =
+      postings.find((x) => x.externalId === board.jobId) ??
+      postings.find((x) => new URL(x.jdUrl).pathname.split("/").includes(board.jobId));
+  }
+  // No board, or the board no longer lists it: use what the user gave us, if it is enough to score.
+  if (!p && row?.company && row.title && row.jdText) {
+    p = { source: "hiringcafe", externalId: url, company: row.company, title: row.title, locations: row.locations, jdUrl: url, applyUrl: url, jdText: row.jdText };
+  }
+  if (!p) {
+    throw new Error(
+      board
+        ? `${board.company} no longer lists that job on its board.`
+        : row
+          ? "Needs a Greenhouse, Lever or Ashby link, or company, title and job description."
+          : "Paste the employer's job link (Greenhouse, Lever or Ashby). HiringCafe's Apply button opens it.",
+    );
+  }
   const c = classifyPosting(p);
   if (c.kind === "skip")
     throw new Error(c.reason === "title_not_target" ? `"${p.title}" is not one of the 7 target roles.` : `"${p.title}" is outside the 10 target places.`);
   const result = await deps.store.addFind({ ...c.candidate, source: "hiringcafe" });
   return { result, company: p.company, title: p.title, filtered: c.candidate.filterReason };
+}
+
+export interface FindRow {
+  company: string;
+  title: string;
+  locations: string[];
+  jdText: string;
+}
+export type FindResult = { result: "added" | "promoted" | "exists"; company: string; title: string; filtered: string | null };
+
+const CSV_COLUMNS: Record<keyof FindRow | "url", string[]> = {
+  url: ["url", "job url", "job link", "link", "apply url", "apply link", "application url", "job posting url", "posting url"],
+  company: ["company", "company name", "employer", "organization"],
+  title: ["title", "job title", "position", "role", "job"],
+  locations: ["location", "locations", "job location", "city", "workplace"],
+  jdText: ["description", "job description", "jd", "jd text", "details"],
+};
+export const MAX_CSV_ROWS = 100;
+
+/**
+ * Roles Saran exported from HiringCafe himself, one per row. Header names are matched loosely (see CSV_COLUMNS);
+ * only a job link is required. Each row goes through addHiringCafeFind, so it gets the same rules and priority.
+ */
+export async function importHiringCafeCsv(deps: Pick<PipelineDeps, "store" | "fetch">, csv: string) {
+  const [header, ...rows] = parseCsv(csv);
+  const norm = (header ?? []).map((h) => h.toLowerCase().replace(/[_\s]+/g, " ").trim());
+  const col = Object.fromEntries(Object.entries(CSV_COLUMNS).map(([k, names]) => [k, norm.findIndex((h) => names.includes(h))])) as Record<keyof typeof CSV_COLUMNS, number>;
+  if (col.url < 0) throw new Error(`No job link column. Name one column "url" (also read: ${CSV_COLUMNS.url.slice(1, 4).join(", ")}).`);
+  if (rows.length > MAX_CSV_ROWS) throw new Error(`${rows.length} rows: upload at most ${MAX_CSV_ROWS} at a time.`);
+  const get = (r: string[], k: keyof typeof CSV_COLUMNS) => (col[k] >= 0 ? (r[col[k]] ?? "").trim() : "");
+  const boards = new Map<string, Promise<RawPosting[]>>();
+  const seen = new Set<string>();
+  return mapLimit(rows, 4, async (r) => {
+    const url = get(r, "url");
+    if (seen.has(url)) return { url, company: get(r, "company"), title: get(r, "title"), error: "Same link as an earlier row." };
+    seen.add(url);
+    const row: FindRow = { company: get(r, "company"), title: get(r, "title"), locations: get(r, "locations").split(/\s*[;|]\s*/).filter(Boolean), jdText: get(r, "jdText") };
+    try {
+      if (!/^https?:\/\//i.test(url)) throw new Error("No job link (http or https).");
+      return { url, ...(await addHiringCafeFind(deps, url, row, boards)) };
+    } catch (e) {
+      return { url, company: row.company, title: row.title, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
 }
 
 /** 2 AM run: read feeds, keep target roles, store them, send new ones to the scorer. */

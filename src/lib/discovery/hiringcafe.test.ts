@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fakeFetch } from "./__fixtures__/feeds";
 import { boardFromUrl, mergeBoards } from "./boards";
-import { addHiringCafeFind } from "./pipeline";
+import { addHiringCafeFind, importHiringCafeCsv } from "./pipeline";
 import { selectDailyQueue } from "./select";
 import { MemoryStore } from "./store-memory";
 
@@ -54,5 +54,34 @@ describe("HiringCafe finds", () => {
     ];
     const { queue } = selectDailyQueue({ fresh, unreviewedYesterday: [], unreviewedCarried: [], waitingForResume: [] });
     expect(queue.map((q) => q.roleId)).toEqual(["find-blr", "us-high"]);
+  });
+
+  it("imports a CSV: board links, other links with a description, and bad rows, one result per row", async () => {
+    const store = new MemoryStore();
+    const csv = [
+      "Job URL,Company Name,Job Title,Location,Job Description",
+      "https://job-boards.greenhouse.io/acme/jobs/1001,,,,",
+      '"https://careers.example.com/pm-1","Example Co","Senior Product Manager, Payments","Seattle, WA","Own the payments roadmap."',
+      "https://careers.example.com/pm-2,Example Co,Senior Product Manager,Seattle WA,",
+      "https://job-boards.greenhouse.io/acme/jobs/1003,,,,",
+      "https://job-boards.greenhouse.io/acme/jobs/1001,,,,",
+    ].join("\n");
+    const rows = await importHiringCafeCsv({ store, fetch: fakeFetch }, csv);
+    expect(rows.map((r) => ("error" in r ? "error" : r.result))).toEqual(["added", "added", "error", "error", "error"]);
+    expect(rows[2]).toMatchObject({ error: expect.stringMatching(/company, title and job description/) });
+    expect(rows[3]).toMatchObject({ error: expect.stringMatching(/not one of the 7 target roles/) });
+    expect(rows[4]).toMatchObject({ error: "Same link as an earlier row." });
+    expect(store.roles.map((r) => [r.candidate.source, r.candidate.ats, r.candidate.geography]).sort()).toEqual([
+      ["hiringcafe", null, "usa"],
+      ["hiringcafe", "greenhouse", "bay_area"],
+    ]);
+    // Only board links teach a board.
+    expect(await store.learnedBoards()).toHaveLength(1);
+  });
+
+  it("refuses a CSV with no link column or too many rows", async () => {
+    const deps = { store: new MemoryStore(), fetch: fakeFetch };
+    await expect(importHiringCafeCsv(deps, "company,title\nA,B")).rejects.toThrow(/No job link column/);
+    await expect(importHiringCafeCsv(deps, ["url", ...Array(101).fill("https://x.com/1")].join("\n"))).rejects.toThrow(/at most 100/);
   });
 });

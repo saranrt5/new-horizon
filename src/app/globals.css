@@ -1694,6 +1694,9 @@ button:disabled,
 }
 .toast > span {
   flex: 1;
+  white-space: pre-line; /* multi-line results, e.g. one line per CSV row */
+  max-height: 60vh;
+  overflow-y: auto;
 }
 .toast > button {
   height: 18px;
