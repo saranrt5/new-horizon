@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { approveAction, skipAction } from "../actions";
-import { ActionForm, PendingButton } from "../action-form";
+import { ActionForm, PendingButton, TailorNowButton } from "../action-form";
 import { RoleCard } from "../role-card";
 import { ReviewKeys } from "./keys";
 import { TopBar } from "../top-bar";
@@ -8,6 +8,7 @@ import { SCORE_PARTS } from "@/lib/discovery/scorer";
 import { isUS } from "@/lib/rules";
 import { reviewStore } from "@/lib/review/server";
 import type { Item } from "@/lib/review/store";
+import { todayRuns } from "@/lib/runs";
 
 const TABS = [
   ["all", "All"],
@@ -70,6 +71,8 @@ function Trace({ item }: { item: Item }) {
 }
 
 export const dynamic = "force-dynamic";
+// Tailor now runs the tailoring job inside this page's function.
+export const maxDuration = 60;
 
 /** One role at a time: approve or skip, and the next one loads. */
 export default async function ReviewPage({
@@ -105,6 +108,8 @@ export default async function ReviewPage({
   const at_ = (n: number) =>
     `/review?${tab === "all" ? "" : `tab=${tab}&`}i=${n}`;
   const waiting = queue.filter((i) => !i.resume);
+  // Schedule only: the next tailor cron still ahead today.
+  const nextTailor = todayRuns([], new Date()).find((c) => c.job === "tailor" && c.status === "upcoming");
   const r = item?.resume;
   return (
     <>
@@ -169,14 +174,21 @@ export default async function ReviewPage({
           </div>
         ) : null}
         {waiting.length ? (
-          <p className="strip">
+          <div className="strip">
             <b>
               {waiting.length} {waiting.length === 1 ? "role is" : "roles are"}{" "}
               waiting for {waiting.length === 1 ? "its resume" : "resumes"}
             </b>
-            <span>Tailoring runs at 7 and 10 AM Pacific</span>
+            <span>
+              Next automatic try{" "}
+              {nextTailor
+                ? nextTailor.at.toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" })
+                : "tomorrow 7:00 AM"}{" "}
+              Pacific
+            </span>
+            <TailorNowButton label="Tailor now" />
             <Link href="/#timeline">See today&apos;s runs</Link>
-          </p>
+          </div>
         ) : null}
         {item && r ? (
           <div className="review-grid">

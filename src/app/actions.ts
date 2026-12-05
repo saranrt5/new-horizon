@@ -176,6 +176,7 @@ export async function tailorNowAction(fd?: FormData): Promise<ActionResult> {
         );
     revalidatePath("/");
     revalidatePath("/runs");
+    revalidatePath("/review");
     // Wait while any job is still pending: batches still running, the one this press sent, and results that failed to save.
     const pending = (await deps.store.pendingBatchIds()).length;
     if (id && pending > 0) tailorRun = { id, pending };

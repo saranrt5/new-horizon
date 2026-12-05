@@ -135,15 +135,20 @@ export function runTopics(cards: RunCard[]): HotTopic[] {
   });
 }
 
-/** Queued roles that used both tailoring tries and still have no resume. Retry now gives them a fresh start. */
-export function stuckTopic(stuck: { company: string; title: string }[]): HotTopic[] {
-  if (!stuck.length) return [];
-  const named = stuck.slice(0, 2).map((s) => `${s.company}, ${s.title}`).join(" · ");
+/**
+ * Queued roles with no resume and nothing tailoring for them, with Tailor now (named Retry now).
+ * Shown after one failed try too, not only after both: the next tailoring run can be hours away.
+ * `stuck` is how many of them used both tries; the button gives those a fresh start.
+ */
+export function stuckTopic(roles: { company: string; title: string }[], stuck = roles.length): HotTopic[] {
+  if (!roles.length) return [];
+  const named = roles.slice(0, 2).map((s) => `${s.company}, ${s.title}`).join(" · ");
+  const why = stuck === roles.length ? "Both tries failed the fact check." : stuck ? `${stuck} used both tries.` : "The last try failed or none has run yet.";
   return [{
     key: "stuck",
-    count: stuck.length,
-    title: `${plural(stuck.length, "role")} could not get a resume`,
-    detail: `${stuck.length > 2 ? `${named} and ${stuck.length - 2} more` : named}. Both tries failed the fact check. Retry now tries again.`,
+    count: roles.length,
+    title: `${plural(roles.length, "role")} ${roles.length === 1 ? "has" : "have"} no resume yet`,
+    detail: `${roles.length > 2 ? `${named} and ${roles.length - 2} more` : named}. ${why} Retry now tailors them again.`,
     action: "See roles",
     href: "/review",
     tone: "attention",
