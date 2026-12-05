@@ -206,9 +206,11 @@ export async function tailoringState(db: SupabaseClient, roleIds: string[]): Pro
     .in("role_id", roleIds)
     .order("attempt", { ascending: false });
   for (const j of data ?? []) {
+    // Retry retires old failures but keeps counting attempt numbers; show the try within the current round.
+    const live = (data ?? []).filter((x) => x.role_id === j.role_id && x.status !== "retired").length;
     if (out.has(j.role_id)) continue;
     const errs = Array.isArray(j.errors) ? (j.errors as string[]) : [];
-    out.set(j.role_id, { status: j.status, attempt: j.attempt, at: new Date(j.finished_at ?? j.created_at), error: errs[0] });
+    out.set(j.role_id, { status: j.status, attempt: live, at: new Date(j.finished_at ?? j.created_at), error: errs[0] });
   }
   return out;
 }
