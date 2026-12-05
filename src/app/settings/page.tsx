@@ -17,8 +17,11 @@ import {
 import { ActionForm, PendingButton } from "../action-form";
 import { TopBar } from "../top-bar";
 import { RangeField } from "./range-field";
+import { Runs } from "../runs/runs";
 
 export const dynamic = "force-dynamic";
+// Retry now (in Runs) runs the tailoring job inside this page's function.
+export const maxDuration = 60;
 
 const ALERT_LABEL: Record<(typeof ALERT_EVENTS)[number], string> = {
   queue_ready: "Review queue is ready",
@@ -61,7 +64,7 @@ export default async function SettingsPage() {
   const rows = [...shown, ...WIDGET_KEYS.filter((k) => !shown.includes(k))];
   return (
     <>
-      <TopBar title="Settings" />
+      <TopBar title="Settings & runs" />
       <div className="page">
         <div className="grid">
           <section className="panel">
@@ -219,6 +222,8 @@ export default async function SettingsPage() {
             </div>
           </section>
         </div>
+        <h2 className="section-title" id="runs">Runs</h2>
+        <Runs />
       </div>
     </>
   );

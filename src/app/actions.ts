@@ -139,6 +139,7 @@ export async function runNowAction(fd: FormData): Promise<ActionResult> {
       }
     } else throw new Error(`unknown job ${job}`);
     revalidatePath("/runs");
+    revalidatePath("/settings");
     revalidatePath("/");
     return msg;
   });
@@ -180,6 +181,7 @@ export async function tailorNowAction(fd?: FormData): Promise<ActionResult> {
     summary = { ...summary, collected };
     revalidatePath("/");
     revalidatePath("/runs");
+    revalidatePath("/settings");
     revalidatePath("/review");
     // Wait while any job is still pending: batches still running, the one this press sent, and results that failed to save.
     const pending = (await deps.store.pendingBatchIds()).length;

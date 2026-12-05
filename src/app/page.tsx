@@ -291,7 +291,7 @@ export default async function Today() {
             <h2 id="timeline-h">Run health</h2>
             <span>
               Pacific · from real run results ·{" "}
-              <Link href="/runs">All runs</Link>
+              <Link href="/settings#runs">All runs</Link>
             </span>
           </div>
           <ol className="runs">
@@ -554,7 +554,7 @@ export default async function Today() {
                 <h2 id="now-h">Happening now</h2>
                 <span>
                   {busy || running.length ? (
-                    <Link href="/runs">View runs</Link>
+                    <Link href="/settings#runs">View runs</Link>
                   ) : (
                     time(now)
                   )}

@@ -37,7 +37,7 @@ export function ActionForm({
             // Network drop or the function's 60-second limit: the action never answered.
             toast({
               ok: false,
-              message: "No answer from the server. It may have hit the 60-second limit: check Runs before pressing again.",
+              message: "No answer from the server. It may have hit the 60-second limit: check Settings & runs before pressing again.",
             });
           }
         });
