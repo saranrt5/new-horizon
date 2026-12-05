@@ -11,7 +11,7 @@ export const maxDuration = 60;
 
 /**
  * 7 AM and 10 AM Pacific, after the rank run: collect finished tailoring
- * batches (check every line against the masters, render the 2-page PDF),
+ * batches (check every line against the masters, render the PDF),
  * then send queued roles without a resume as a new batch.
  */
 export async function GET(req: Request) {

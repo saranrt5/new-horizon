@@ -12,7 +12,7 @@ export interface ResumeSlot {
 
 /** The four slots the migration seeds: 1 template + 3 masters, all empty. */
 export const DEFAULT_SLOTS: ResumeSlot[] = [
-  { kind: "template", slot: 1, label: "Resume template", isEmpty: true, notes: "Layout only: fonts, section order, margins, 2-page length." },
+  { kind: "template", slot: 1, label: "Resume template", isEmpty: true, notes: "Layout only: fonts, section order, margins, 2.5-page length." },
   { kind: "master", slot: 1, label: "Master 1", isEmpty: true, notes: "Suggested: Product Management." },
   { kind: "master", slot: 2, label: "Master 2", isEmpty: true, notes: "Suggested: Program Management." },
   { kind: "master", slot: 3, label: "Master 3", isEmpty: true, notes: "Optional." },

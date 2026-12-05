@@ -3,7 +3,7 @@
  *   submit  - tailor every queued role that has no resume yet, in one batch,
  *             within the monthly cap ($75 throttle: US only past it; $90 stop);
  *   collect - when the batch ends, check every line against the masters,
- *             render the 2-page PDF and store it for the user's review.
+ *             render the PDF (aiming at 2.5 pages) and store it for the user's review.
  * Nothing here approves a resume or submits an application: the user does both.
  */
 import { US_GEOGRAPHIES } from "../domain";
@@ -149,11 +149,13 @@ async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult
   const errors = report.errors.map((e) => `${e.path}: ${e.message}`);
   if (!report.ok) return { status: "invalid", errors };
   // An ungrounded why-company answer is left out of everything saved, not just the answer field.
-  const out = report.dropWhy ? { ...r.output, why_company: [] } : r.output;
-  const pdf = await renderPdf(bank, out);
+  const draft = report.dropWhy ? { ...r.output, why_company: [] } : r.output;
+  const pdf = await renderPdf(bank, draft);
   if (!pdf.fits) {
-    return { status: "invalid", errors: [`too long: ${pdf.pages} pages at the smallest font; cut about ${Math.round(report.wordCount * 0.15)} words`] };
+    return { status: "invalid", errors: [`too long: ${pdf.layout.pages} pages; the target is 2.5. Cut about ${Math.round(report.wordCount * (1 - 2.5 / pdf.layout.pages))} words per the 3C cut order`] };
   }
+  // Section H travels with the resume so Review can show it.
+  const out = { ...draft, layout: pdf.layout };
   const flagged = new Set(report.flags.map((f) => f.path));
   const id = await deps.store.saveResume({
     roleId: r.roleId,

@@ -59,7 +59,7 @@ export function RoleCard({ item, children, hideResume }: { item: Item; children?
         <>
           <details open hidden={hideResume}>
             <summary>
-              Resume <small>2 pages</small>
+              Resume <small>{r.layout ? `${r.layout.pages} pages` : "2 pages"}</small>
             </summary>
             <div className="inner">
               <div className="actions">
@@ -77,7 +77,7 @@ export function RoleCard({ item, children, hideResume }: { item: Item; children?
               <span className="muted">{r.fileName}</span>
             </div>
           </details>
-          {r.assessment ? <Scorecard a={r.assessment} questions={r.questions ?? []} /> : null}
+          {r.assessment ? <Scorecard a={r.assessment} questions={r.questions ?? []} layout={r.layout ?? null} /> : null}
           <details>
             <summary>
               Gaps <small>{r.gaps.length}</small>

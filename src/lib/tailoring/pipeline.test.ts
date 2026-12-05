@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bank, goodOutput, JD, MASTER_2, MASTERS } from "./__fixtures__/fixture";
 import { importPilotMarkdown } from "./import-md";
 import { MAX_ATTEMPTS, resetStuckRoles, runTailorCollect, runTailorSubmit } from "./pipeline";
-import { docxName, renderDocx, renderMarkdown, renderPdf } from "./render";
+import { docxName, layoutAudit, renderDocx, renderMarkdown, renderPdf } from "./render";
 import { MemoryTailoringStore, type MemRole } from "./store-memory";
 import { estimateTailorCost, MockTailorer, mockOutput, modelFor } from "./tailorer";
 import { validateOutput } from "./validate";
@@ -58,12 +58,25 @@ describe("render", () => {
     expect(renderMarkdown(bank(), goodOutput(), false)).not.toContain("NOT CLAIMED");
   });
 
-  it("renders a PDF within the template's 2 pages", async () => {
+  it("renders a PDF within 3 pages at the 10 pt body and audits it (section H)", async () => {
     const pdf = await renderPdf(bank(), goodOutput());
     expect(pdf.fits).toBe(true);
-    expect(pdf.pages).toBeLessThanOrEqual(2);
+    expect(pdf.fontSize).toBe(10);
+    expect(pdf.pages).toBeLessThanOrEqual(3);
+    // The fixture is short, so the 2.5-page check fails and says to expand.
+    const target = pdf.layout.checks.at(-1)!;
+    expect(target.pass).toBe(false);
+    expect(target.note).toMatch(/under target/);
     expect(pdf.pdf.subarray(0, 5).toString()).toBe("%PDF-");
     expect(pdf.sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("passes the page target only at 2.5 pages", () => {
+    const target = (p: number, f: number) => layoutAudit(p, f).checks.at(-1)!;
+    expect(target(3, 0.5).pass).toBe(true);
+    expect(layoutAudit(3, 0.5).pages).toBe(2.5);
+    expect(target(3, 0.8).note).toMatch(/over target/);
+    expect(target(2, 0.9).note).toMatch(/under target/);
   });
 
   it("writes the same resume as a Word file", async () => {

@@ -124,7 +124,7 @@ export function parseTemplate(text: string): Template {
   const name = lines[0] ?? "";
   const contactLine = lines.find((l) => /@/.test(l)) ?? "";
   if (!name || !contactLine) throw new Error("template needs a name line and a contact line with an email");
-  return { name: norm(name), contactLine: norm(contactLine), sections: SECTIONS, maxPages: 2, fileName: RESUME_FILE_NAME };
+  return { name: norm(name), contactLine: norm(contactLine), sections: SECTIONS, maxPages: 3, fileName: RESUME_FILE_NAME };
 }
 
 export function buildBank(templateText: string, masters: MasterInput[]): SourceBank {

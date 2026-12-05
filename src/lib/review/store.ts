@@ -1,7 +1,7 @@
 import type { Geography } from "../domain";
 import type { Breakdown } from "../discovery/scorer";
 import type { Flag } from "../tailoring/validate";
-import type { Assessment } from "../tailoring/schema";
+import type { Assessment, LayoutAudit } from "../tailoring/schema";
 
 export type Region = "us" | "canada" | "india" | "singapore" | "uae";
 
@@ -60,6 +60,8 @@ export interface ResumeView {
   whyCompany: string;
   /** Before/after scorecard from the tailoring run (none on older resumes). */
   assessment?: Assessment | null;
+  /** Section H: rendered PDF vs the layout spec and 2.5-page target (prompt v2 resumes only). */
+  layout?: LayoutAudit | null;
   /** Follow-up questions, each tied to a remaining gap. */
   questions?: string[];
 }

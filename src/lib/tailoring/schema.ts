@@ -69,6 +69,25 @@ export interface TailoredOutput {
   why_company: WhySentence[];
   /** Before/after review against a frozen scorecard. Optional: older resumes and mocks have none. */
   assessment?: Assessment;
+  /** Section H, added by the app after it renders the PDF (the model never writes it). */
+  layout?: LayoutAudit;
+}
+
+/** Section H: the rendered PDF checked against the 3B layout spec and the 2.5-page target. */
+export interface LayoutAudit {
+  /** e.g. 2.5 = two full pages and page 3 half full. */
+  pages: number;
+  /** How full the last page is, 0-1. */
+  lastPageFill: number;
+  checks: { item: string; pass: boolean; note: string }[];
+}
+
+/** Section G: one row per content-strengthening area (3A). */
+export interface ContentPlanRow {
+  area: string;
+  weak_in_original: string;
+  changed: string;
+  would_strengthen: string;
 }
 
 /** Share of a criterion's weight earned: 0 none, 25 named only, 50 adjacent example, 75 direct at scope, 100 full. */
@@ -125,6 +144,8 @@ export interface Assessment {
   new_concerns: string[];
   biggest_reason: string;
   skim: { qualified_for: string; remembered: string[] };
+  /** Section G (prompt v2). Optional: resumes before v2 have none. */
+  content_plan?: ContentPlanRow[];
 }
 
 const cites = {
@@ -151,11 +172,11 @@ const line = {
 export const TAILOR_SCHEMA = {
   type: "object",
   properties: {
-    tagline: { ...line, description: "Up to 5 items separated by ' | ', from master taglines or competencies." },
+    tagline: { ...line, description: "Headline under the name: his own title from the masters plus the target specialty in master words, items separated by ' | '." },
     summary: { type: "array", description: "3-5 sentences, one per entry.", items: line },
     competencies: {
       type: "array",
-      description: "3-5 groups, most relevant first.",
+      description: "2-3 groups, most relevant first (Core Skills is 3-4 lines with tools).",
       items: {
         type: "object",
         properties: {
@@ -196,7 +217,7 @@ export const TAILOR_SCHEMA = {
     },
     projects: { type: "array", items: line },
     education: { type: "array", items: line },
-    tools: { type: "array", items: line },
+    tools: { type: "array", description: "At most 1 line; shown as the last Core Skills line.", items: line },
     gaps: { type: "array", description: "What the job asks for that no master supports (Not claimed).", items: { type: "string" } },
     questions: {
       type: "array",
@@ -273,6 +294,21 @@ export const TAILOR_SCHEMA = {
         },
         new_concerns: { type: "array", items: { type: "string" } },
         biggest_reason: { type: "string" },
+        content_plan: {
+          type: "array",
+          description: "Section G: exactly 7 rows, one per 3A area in order.",
+          items: {
+            type: "object",
+            properties: {
+              area: { type: "string" },
+              weak_in_original: { type: "string" },
+              changed: { type: "string" },
+              would_strengthen: { type: "string" },
+            },
+            required: ["area", "weak_in_original", "changed", "would_strengthen"],
+            additionalProperties: false,
+          },
+        },
         skim: {
           type: "object",
           properties: { qualified_for: { type: "string" }, remembered: { type: "array", items: { type: "string" } } },

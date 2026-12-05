@@ -231,7 +231,7 @@ export default async function ReviewPage({
             </div>
             <section className="pdf" aria-label="Tailored resume">
               <div className="pdf-tools">
-                <span className="muted">{r.fileName} · 2 pages</span>
+                <span className="muted">{r.fileName} · {r.layout ? `${r.layout.pages} pages` : "2 pages"}</span>
                 <span className="actions">
                   {r.pdfUrl ? (
                     <a
