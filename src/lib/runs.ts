@@ -176,11 +176,43 @@ export function todayRuns(rows: RunRow[], now: Date, loggingSince: Date | null =
   return [...slots, ...presses].sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
-/** Resumes sent for tailoring and not collected yet. Null when there are none. */
-export async function pendingTailoring(db: SupabaseClient): Promise<{ count: number; since: Date } | null> {
-  const { data, error } = await db.from("tailoring_jobs").select("created_at").eq("status", "pending").order("created_at");
+/** Resumes sent for tailoring and not collected yet, plus how many of their batches came back. Null when none are pending. */
+export async function pendingTailoring(
+  db: SupabaseClient,
+): Promise<{ count: number; since: Date; total: number; ready: number; failed: number } | null> {
+  const { data, error } = await db.from("tailoring_jobs").select("created_at, batch_id").eq("status", "pending").order("created_at");
   if (error || !data?.length) return null;
-  return { count: data.length, since: new Date(data[0].created_at) };
+  const batches = [...new Set(data.map((j) => j.batch_id as string))];
+  const { data: all } = await db.from("tailoring_jobs").select("status").in("batch_id", batches);
+  const n = (st: string[]) => (all ?? []).filter((j) => st.includes(j.status)).length;
+  return { count: data.length, since: new Date(data[0].created_at), total: all?.length || data.length, ready: n(["done"]), failed: n(["invalid", "failed"]) };
+}
+
+/** pg_cron calls the collector every 5 minutes while a job is pending (supabase/collect-schedule.sql). */
+export const collectTimes = (now: Date) => {
+  const step = 5 * 60_000;
+  const last = new Date(Math.floor(now.getTime() / step) * step);
+  return { last, next: new Date(last.getTime() + step) };
+};
+
+export type TailorState = { status: string; attempt: number; at: Date; error?: string };
+/** Each role's latest tailoring try, for the Review waiting table. */
+export async function tailoringState(db: SupabaseClient, roleIds: string[]): Promise<Map<string, TailorState>> {
+  const out = new Map<string, TailorState>();
+  if (!roleIds.length) return out;
+  const { data } = await db
+    .from("tailoring_jobs")
+    .select("role_id, status, attempt, created_at, finished_at, errors")
+    .in("role_id", roleIds)
+    .order("attempt", { ascending: false });
+  for (const j of data ?? []) {
+    // Retry retires old failures but keeps counting attempt numbers; show the try within the current round.
+    const live = (data ?? []).filter((x) => x.role_id === j.role_id && x.status !== "retired").length;
+    if (out.has(j.role_id)) continue;
+    const errs = Array.isArray(j.errors) ? (j.errors as string[]) : [];
+    out.set(j.role_id, { status: j.status, attempt: live, at: new Date(j.finished_at ?? j.created_at), error: errs[0] });
+  }
+  return out;
 }
 
 /** Adds a later collect to a tailor run's summary, so Run now's follow-up checks stay on its one run_log line. */
@@ -244,4 +276,14 @@ export async function extendTailorRun(db: SupabaseClient, id: string, collect: (
   if (num(c.saved) + num(c.failed) + num(c.invalid) + (Array.isArray(c.errors) ? c.errors.length : 0) > 0)
     await notify(db, runAlerts("tailor", `${id}:${Date.now()}`, { collected: c }, "update"));
   return summary;
+}
+
+const pt = (d: Date) => d.toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" });
+/** One line for a batch in flight, e.g. "Tailoring 4 resumes · sent 6:04 PM · 0 of 4 ready · checking every 5 min, last 6:10 PM, next ~6:15 PM". */
+export function busyLine(b: NonNullable<Awaited<ReturnType<typeof pendingTailoring>>>, now = new Date()): string {
+  const { last, next } = collectTimes(now);
+  const checked = last > b.since ? `last ${pt(last)}, ` : "";
+  return `Tailoring ${b.count === 1 ? "1 resume" : `${b.count} resumes`} · sent ${pt(b.since)} · ${b.ready} of ${b.total} ready${
+    b.failed ? `, ${b.failed} failed` : ""
+  } · checking every 5 min, ${checked}next ~${pt(next)}`;
 }
