@@ -2017,3 +2017,6 @@ a[aria-disabled="true"] {
 .sources li p { margin: 2px 0 0; font-size: 13px; }
 .mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; }
 @media (max-width: 640px) { .sources li { grid-template-columns: 1fr auto; } .sources li .mono { grid-column: 1 / -1; order: 3; } }
+
+/* Settings & runs (Stitch V6 12) */
+.section-title { margin: 32px 0 12px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 18px; scroll-margin-top: 80px; }

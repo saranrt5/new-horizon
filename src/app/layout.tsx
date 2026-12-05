@@ -82,7 +82,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   Tailoring {busy.count === 1 ? "1 resume" : `${busy.count} resumes`} · sent{" "}
                   {busy.since.toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" })} · collected by the
                   next tailoring run
-                  <Link href="/runs">View</Link>
+                  <Link href="/settings#runs">View</Link>
                   {/* shortcut: only refreshes while the banner shows; a batch a cron sends appears on the next full load. */}
                   <RefreshEvery ms={60_000} />
                 </p>
