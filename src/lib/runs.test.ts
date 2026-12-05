@@ -1,5 +1,6 @@
 import { describe as group, expect, it } from "vitest";
-import { addCollect, collapsePresses, describe, todayRuns, type RunRow } from "./runs";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { addCollect, attachCollect, describe, todayRuns, type RunRow } from "./runs";
 
 const now = new Date("2026-12-03T21:40:00Z"); // 1:40 PM Pacific
 const row = (job: RunRow["job"], hour: number, ok: boolean | null, summary: RunRow["summary"] = null, error: string | null = null): RunRow => ({
@@ -74,6 +75,11 @@ group("run log", () => {
     expect(todayRuns([late], now).length).toBe(4);
   });
 
+  it("names the roles that failed", () => {
+    const s = { collected: { invalid: 1, failed: 1, failedRoles: ["Stripe · GenAI PM", "Databricks · AI PM"] } };
+    expect(describe("tailor", s).detail).toBe("2 failed (Stripe · GenAI PM; Databricks · AI PM)");
+  });
+
   it("adds Run now's follow-up collects to the one tailor line", () => {
     const first = { collected: { saved: 1, failed: 0, pending: 1, errors: [] }, submitted: { status: "submitted", roles: 9 } };
     const merged = addCollect(first, { batches: 1, saved: 8, failed: 1, pending: 0, errors: ["x"] });
@@ -81,18 +87,36 @@ group("run log", () => {
     expect(describe("tailor", first).detail).toBe("1 resumes ready, 1 batch still tailoring, 9 sent to tailor");
     expect(describe("tailor", merged)).toEqual({ detail: "9 resumes ready, 1 failed, 1 could not be saved, 9 sent to tailor", warn: true });
   });
+});
 
-  it("shows back-to-back Run now presses as one card with the latest result", () => {
-    const at = (h: number) => new Date(`2026-12-03T${h}:00:00Z`);
-    const press = (h: number, detail: string) => ({ at: at(h), job: "tailor" as const, label: "Tailor resumes (Run now)", status: "done" as const, detail });
-    const slot = { at: at(18), job: "tailor" as const, label: "Tailor the rest", status: "done" as const, detail: "x" };
-    const out = collapsePresses([press(16, "a"), press(17, "b"), slot, press(19, "c")]);
-    expect(out.map((c) => [c.label, c.detail, c.presses])).toEqual([
-      ["Tailor resumes (Run now)", "b", 2],
-      ["Tailor the rest", "x", undefined],
-      ["Tailor resumes (Run now)", "c", undefined],
-    ]);
-    expect(out[0].at).toEqual(at(16));
-    expect(out[0].until).toEqual(at(17));
+group("attachCollect", () => {
+  it("puts each batch's results on the run line that sent it, the rest on the fallback", async () => {
+    const lines = [
+      { id: 2, summary: { submitted: { batchId: "b2" } } },
+      { id: 1, summary: { submitted: { batchId: "b1" } } },
+    ];
+    const updates: [string, Record<string, unknown>][] = [];
+    // Chainable stand-in for the Supabase client: every call returns the builder; awaiting it gives the rows.
+    const db = {
+      from(table: string) {
+        let cols = "";
+        let upd: Record<string, unknown> | null = null;
+        const q: Record<string, unknown> = {
+          select: (c: string) => ((cols = c), q),
+          update: (u: Record<string, unknown>) => ((upd = u), q),
+          eq: (_k: string, v: unknown) => (upd && updates.push([String(v), upd]), q),
+          then: (res: (x: unknown) => void) =>
+            res({ data: table === "run_log" ? (cols === "summary" ? { summary: null } : lines) : null, error: table === "run_log" ? null : { message: "no table" } }),
+        };
+        for (const m of ["gte", "order", "limit", "single", "is", "upsert"]) q[m] = () => q;
+        return q;
+      },
+    } as unknown as SupabaseClient;
+    const b = (batchId: string, saved: number, failedRoles: string[] = []) => ({ batchId, saved, invalid: failedRoles.length, failed: 0, costUsd: 0, failedRoles });
+    await attachCollect(db, { batches: 2, pending: 0, saved: 3, invalid: 1, failed: 0, costUsd: 0, errors: [], byBatch: [b("b1", 1, ["Stripe · PM"]), b("old", 2)] }, "9");
+    const got = Object.fromEntries(updates.map(([id, u]) => [id, (u.summary as Record<string, Record<string, unknown>>).collected]));
+    expect(got["1"]).toMatchObject({ saved: 1, invalid: 1, failedRoles: ["Stripe · PM"] });
+    expect(got["9"]).toMatchObject({ saved: 2 });
+    expect(got["2"]).toBeUndefined();
   });
 });

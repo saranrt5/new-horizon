@@ -3,7 +3,6 @@ import { Fragment } from "react";
 import { hotTopics, runTopics, stuckTopic } from "@/lib/dashboard";
 import { reviewStore } from "@/lib/review/server";
 import {
-  collapsePresses,
   pacificDay,
   pendingTailoring,
   todayRuns,
@@ -25,7 +24,8 @@ import { interviewBoard } from "@/lib/tracking/board";
 import { trackingReport } from "@/lib/tracking/supabase";
 import { InterviewBoard } from "./interview-board";
 import { GEO } from "./role-card";
-import { TailorNowButton } from "./action-form";
+import { ActionForm, PendingButton, TailorNowButton } from "./action-form";
+import { runNowAction } from "./actions";
 import { RefreshEvery } from "./refresh-every";
 import { TopBar } from "./top-bar";
 
@@ -206,7 +206,7 @@ export default async function Today() {
     status: "upcoming",
     detail: mine ? `${mine} ready to submit` : "Nothing ready yet",
   };
-  const shown = collapsePresses(cards);
+  const shown = cards;
   const nowAt = shown.findIndex((c) => c.at > now);
   const running = cards.filter((c) => c.status === "running");
   const telegram = settings.telegram_chat_id
@@ -258,7 +258,7 @@ export default async function Today() {
             <h2 id="timeline-h">Run health</h2>
             <span>
               Pacific · from real run results ·{" "}
-              <Link href="/runs">Run now</Link>
+              <Link href="/runs">All runs</Link>
             </span>
           </div>
           <ol className="runs">
@@ -272,11 +272,7 @@ export default async function Today() {
                 <li className={`run ${c.status}`}>
                   <p>
                     <span>
-                      {c === sitting
-                        ? "You"
-                        : c.until
-                          ? `${time(c.at)} – ${time(c.until)}`
-                          : time(c.at)}
+                      {c === sitting ? "You" : time(c.at)}
                     </span>
                     <span
                       className={`chip ${c === sitting ? (mine ? "tone-ready" : "tone-neutral") : CHIP[c.status][1]}`}
@@ -289,14 +285,23 @@ export default async function Today() {
                     </span>
                   </p>
                   <b>
-                    {c.presses
-                      ? c.label.replace("(Run now)", `(Run now ×${c.presses})`)
-                      : c.label}
+                    {c.label}
                   </b>
                   <small>
-                    {c.presses ? `Latest: ${c.detail}` : c.detail}
+                    {c.detail}
                   </small>
                   {c.error ? <small className="err">{c.error}</small> : null}
+                  {/* A failed or missed run can be run again right here. */}
+                  {c.job && (c.status === "failed" || c.status === "missed") && !cards.some((x) => x.job === c.job && x.at > c.at && x.status !== "upcoming") ? (
+                    c.job === "tailor" ? (
+                      <TailorNowButton label="Run now" />
+                    ) : (
+                      <ActionForm action={runNowAction}>
+                        <input type="hidden" name="job" value={c.job} />
+                        <PendingButton label="Run now" />
+                      </ActionForm>
+                    )
+                  ) : null}
                 </li>
               </Fragment>
             ))}

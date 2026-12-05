@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { reviewStore } from "@/lib/review/server";
-import { describe, extendTailorRun, logRun } from "@/lib/runs";
+import { attachCollect, describe, logRun } from "@/lib/runs";
 import { PRESETS, WIDGET_KEYS } from "@/lib/dashboard-widgets";
 import { LIMITS } from "@/lib/settings";
 import { AI_PROVIDERS, type AiProvider } from "@/lib/gemini";
@@ -156,24 +156,15 @@ export async function tailorNowAction(fd?: FormData): Promise<ActionResult> {
     if (!deps || !db) throw new Error("Database is not configured");
     const runId = fd?.get("runId");
     let id = typeof runId === "string" ? runId : "";
-    const summary: Record<string, unknown> = id
-      ? await extendTailorRun(db, id, async () => ({
-          ...(await runTailorCollect(deps)),
-        }))
-      : await logRun(
-          db,
-          "tailor",
-          async () => {
-            const collected = await runTailorCollect(deps);
-            const retried = await resetStuckRoles(deps);
-            return {
-              collected,
-              retried,
-              submitted: await runTailorSubmit(deps),
-            };
-          },
-          (x) => (id = x),
-        );
+    // Collect first, so roles whose try just failed can be sent again; each batch's results go on the line that sent it.
+    const collected = await runTailorCollect(deps);
+    let summary: Record<string, unknown> = { collected };
+    if (!id)
+      summary = {
+        collected,
+        ...(await logRun(db, "tailor", async () => ({ retried: await resetStuckRoles(deps), submitted: await runTailorSubmit(deps) }), (x) => (id = x))),
+      };
+    await attachCollect(db, collected, id || undefined);
     revalidatePath("/");
     revalidatePath("/runs");
     // Wait while any job is still pending: batches still running, the one this press sent, and results that failed to save.

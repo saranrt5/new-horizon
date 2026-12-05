@@ -101,6 +101,9 @@ export class MemoryTailoringStore implements TailoringStore {
   async pendingRoleIds(batchId: string) {
     return new Set(this.jobs.filter((j) => j.batchId === batchId && j.status === "pending").map((j) => j.roleId));
   }
+  async roleNames(roleIds: string[]) {
+    return new Map(this.roles.filter((r) => roleIds.includes(r.id)).map((r) => [r.id, `${r.company} · ${r.title}`]));
+  }
   async finishJob(batchId: string, roleId: string, patch: JobPatch) {
     const j = this.jobs.find((x) => x.batchId === batchId && x.roleId === roleId);
     if (!j) throw new Error(`no job ${batchId}/${roleId}`);

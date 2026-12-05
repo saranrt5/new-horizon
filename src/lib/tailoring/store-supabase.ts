@@ -153,6 +153,16 @@ export class SupabaseTailoringStore implements TailoringStore {
     return new Set(rows.map((r) => r.role_id));
   }
 
+  async roleNames(roleIds: string[]) {
+    if (!roleIds.length) return new Map<string, string>();
+    const rows = check(await this.db.from("roles").select("id, company, title").in("id", roleIds), "read role names") as {
+      id: string;
+      company: string;
+      title: string;
+    }[];
+    return new Map(rows.map((r) => [r.id, `${r.company} · ${r.title}`]));
+  }
+
   async finishJob(batchId: string, roleId: string, patch: JobPatch, now: Date) {
     check(
       await this.db
