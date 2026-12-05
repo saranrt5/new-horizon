@@ -116,12 +116,13 @@ describe("daily tailoring run", () => {
     expect(store.jobs.map((j) => j.status)).toEqual(["invalid", "invalid"]);
     expect(await runTailorSubmit(deps)).toMatchObject({ status: "nothing_to_do" });
 
-    // Retry now: the stuck role starts over at attempt 1 and gets a resume once the model gets it right.
+    // Tailor now: the failed tries are kept as retired, and the role gets two fresh tries (attempt 3 onward) with the last errors.
     expect((await store.stuckRoles(MAX_ATTEMPTS)).map((s) => s.roleId)).toEqual(["us1"]);
     expect(await resetStuckRoles(deps)).toBe(1);
     tailorer.breakRoles.delete("us1");
     expect(await runTailorSubmit(deps)).toMatchObject({ status: "submitted", roles: 1 });
-    expect(store.jobs.map((j) => [j.attempt, j.status])).toEqual([[1, "pending"]]);
+    expect(store.jobs.map((j) => [j.attempt, j.status])).toEqual([[1, "retired"], [2, "retired"], [3, "pending"]]);
+    expect(tailorer.submitted[2][0].previousErrors?.join(" ")).toMatch(/led/i);
     expect(await store.stuckRoles(MAX_ATTEMPTS)).toEqual([]); // a pending try is not stuck
     await runTailorCollect(deps);
     expect(store.resumes).toHaveLength(1);

@@ -78,18 +78,27 @@ export class SupabaseTailoringStore implements TailoringStore {
       "read tailoring jobs",
     ) as { role_id: string; attempt: number; status: string; errors: string[] }[];
     const hasResume = new Set(resumes.map((r) => r.role_id));
-    return roles.filter((r) => !hasResume.has(r.id)).map((r) => ({ ...r, past: jobs.filter((j) => j.role_id === r.id) }));
+    return roles
+      .filter((r) => !hasResume.has(r.id))
+      .map((r) => {
+        const all = jobs.filter((j) => j.role_id === r.id);
+        // Retired tries stay for the record but don't count; numbering keeps going so (role_id, attempt) stays unique.
+        return { ...r, past: all.filter((j) => j.status !== "retired"), last: all.at(-1), next: (all.at(-1)?.attempt ?? 0) + 1 };
+      });
   }
 
   async stuckRoles(maxAttempts: number): Promise<StuckRole[]> {
     return (await this.openRoles())
       .filter((r) => r.past.length >= maxAttempts && !r.past.some((j) => j.status === "pending"))
-      .map((r) => ({ roleId: r.id, company: r.company, title: r.title, errors: r.past[r.past.length - 1]?.errors ?? [] }));
+      .map((r) => ({ roleId: r.id, company: r.company, title: r.title, errors: r.last?.errors ?? [] }));
   }
 
   async clearFailedTries(roleIds: string[]) {
     if (!roleIds.length) return;
-    check(await this.db.from("tailoring_jobs").delete().in("role_id", roleIds).in("status", ["invalid", "failed"]), "clear failed tries");
+    check(
+      await this.db.from("tailoring_jobs").update({ status: "retired" }).in("role_id", roleIds).in("status", ["invalid", "failed"]),
+      "retire failed tries",
+    );
   }
 
   async rolesToTailor(limit: number, maxAttempts: number): Promise<TailorTask[]> {
@@ -97,14 +106,14 @@ export class SupabaseTailoringStore implements TailoringStore {
     for (const r of await this.openRoles()) {
       const past = r.past;
       if (past.some((j) => j.status === "pending") || past.length >= maxAttempts) continue;
-      const last = past[past.length - 1];
+      const last = r.last;
       out.push({
         roleId: r.id,
         company: r.company,
         title: r.title,
         jdText: r.jd_text,
         geography: r.geography,
-        attempt: past.length + 1,
+        attempt: r.next,
         previousErrors: last?.errors?.length ? last.errors : undefined,
       });
       if (out.length >= limit) break;
