@@ -44,7 +44,7 @@ export class MemoryTailoringStore implements TailoringStore {
       .filter((r) => r.status === "queued" || r.status === "carried_over")
       .filter((r) => !this.resumes.some((x) => x.roleId === r.id))
       .filter((r) => !this.jobs.some((j) => j.roleId === r.id && j.status === "pending"))
-      .filter((r) => this.jobs.filter((j) => j.roleId === r.id).length < maxAttempts)
+      .filter((r) => this.jobs.filter((j) => j.roleId === r.id && j.status !== "retired").length < maxAttempts)
       .sort((a, b) => a.queueRank - b.queueRank)
       .slice(0, limit)
       .map((r) => {
@@ -56,7 +56,7 @@ export class MemoryTailoringStore implements TailoringStore {
           title: r.title,
           jdText: r.jdText,
           geography: r.geography,
-          attempt: past.length + 1,
+          attempt: (last?.attempt ?? 0) + 1,
           previousErrors: last?.errors.length ? last.errors : undefined,
         };
       });
@@ -68,12 +68,12 @@ export class MemoryTailoringStore implements TailoringStore {
       .sort((a, b) => a.queueRank - b.queueRank)
       .flatMap((r) => {
         const past = this.jobs.filter((j) => j.roleId === r.id);
-        if (past.length < maxAttempts || past.some((j) => j.status === "pending")) return [];
+        if (past.filter((j) => j.status !== "retired").length < maxAttempts || past.some((j) => j.status === "pending")) return [];
         return [{ roleId: r.id, company: r.company, title: r.title, errors: past[past.length - 1].errors }];
       });
   }
   async clearFailedTries(roleIds: string[]) {
-    this.jobs = this.jobs.filter((j) => !(roleIds.includes(j.roleId) && (j.status === "invalid" || j.status === "failed")));
+    for (const j of this.jobs) if (roleIds.includes(j.roleId) && (j.status === "invalid" || j.status === "failed")) j.status = "retired";
   }
   async jdText(roleId: string) {
     return this.roles.find((r) => r.id === roleId)?.jdText ?? "";
@@ -100,6 +100,9 @@ export class MemoryTailoringStore implements TailoringStore {
   }
   async pendingRoleIds(batchId: string) {
     return new Set(this.jobs.filter((j) => j.batchId === batchId && j.status === "pending").map((j) => j.roleId));
+  }
+  async roleNames(roleIds: string[]) {
+    return new Map(this.roles.filter((r) => roleIds.includes(r.id)).map((r) => [r.id, `${r.company} · ${r.title}`]));
   }
   async finishJob(batchId: string, roleId: string, patch: JobPatch) {
     const j = this.jobs.find((x) => x.batchId === batchId && x.roleId === roleId);

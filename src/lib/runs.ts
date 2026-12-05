@@ -82,9 +82,6 @@ export interface RunCard {
   status: RunStatus;
   detail: string;
   error?: string;
-  /** Set when several Run now presses in a row are shown as one card: how many, and when the last one started. */
-  presses?: number;
-  until?: Date;
   /** When the run really started (a scheduled card's `at` is its slot hour). */
   startedAt?: Date;
 }
@@ -123,7 +120,8 @@ export function describe(job: Job, s: S | null): { detail: string; warn: boolean
   const parts: string[] = [];
   if (num(c.saved)) parts.push(`${num(c.saved)} resumes ready`);
   if (num(c.pending)) parts.push(`${num(c.pending)} ${num(c.pending) === 1 ? "batch" : "batches"} still tailoring`);
-  if (bad) parts.push(`${bad} failed`);
+  const names = Array.isArray(c.failedRoles) ? (c.failedRoles as string[]) : [];
+  if (bad) parts.push(`${bad} failed${names.length ? ` (${names.join("; ")})` : ""}`);
   if (unsaved) parts.push(`${unsaved} could not be saved`);
   if (sub.status === "submitted") parts.push(`${num(sub.roles)} sent to tailor`);
   if (sub.status === "skipped" && sub.reason) parts.push(String(sub.reason));
@@ -178,18 +176,6 @@ export function todayRuns(rows: RunRow[], now: Date, loggingSince: Date | null =
   return [...slots, ...presses].sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
-/** For the timeline: back-to-back Run now presses of one job become one card that shows the latest result. */
-export function collapsePresses(cards: RunCard[]): RunCard[] {
-  const out: RunCard[] = [];
-  for (const c of cards) {
-    const prev = out[out.length - 1];
-    if (prev && c.label === prev.label && c.label.endsWith("(Run now)")) {
-      out[out.length - 1] = { ...c, at: prev.at, until: c.at, presses: (prev.presses ?? 1) + 1 };
-    } else out.push(c);
-  }
-  return out;
-}
-
 /** Resumes sent for tailoring and not collected yet. Null when there are none. */
 export async function pendingTailoring(db: SupabaseClient): Promise<{ count: number; since: Date } | null> {
   const { data, error } = await db.from("tailoring_jobs").select("created_at").eq("status", "pending").order("created_at");
@@ -201,11 +187,50 @@ export async function pendingTailoring(db: SupabaseClient): Promise<{ count: num
 export function addCollect(summary: S | null, c: S): S {
   const prev = (summary?.collected ?? {}) as S;
   const sum = (k: string) => num(prev[k]) + num(c[k]);
-  const errors = [...(Array.isArray(prev.errors) ? prev.errors : []), ...(Array.isArray(c.errors) ? c.errors : [])];
+  const list = (k: string) => [...(Array.isArray(prev[k]) ? prev[k] : []), ...(Array.isArray(c[k]) ? c[k] : [])];
   return {
     ...summary,
-    collected: { batches: sum("batches"), saved: sum("saved"), invalid: sum("invalid"), failed: sum("failed"), costUsd: sum("costUsd"), pending: num(c.pending), errors },
+    collected: {
+      batches: sum("batches"),
+      saved: sum("saved"),
+      invalid: sum("invalid"),
+      failed: sum("failed"),
+      costUsd: sum("costUsd"),
+      pending: num(c.pending),
+      errors: list("errors"),
+      failedRoles: list("failedRoles"),
+    },
   };
+}
+
+/**
+ * Adds a collect's results to the tailor run_log lines that sent each batch. Whatever has no sender line
+ * (results that could not be saved, batches from runs older than 14 days) goes to `fallbackId`, else the newest tailor line.
+ */
+export async function attachCollect(db: SupabaseClient, c: CollectSummary, fallbackId?: string): Promise<void> {
+  const { data } = await db
+    .from("run_log")
+    .select("id, summary, started_at")
+    .eq("job", "tailor")
+    .gte("started_at", new Date(Date.now() - 14 * 86_400_000).toISOString())
+    .order("started_at", { ascending: false })
+    .limit(200);
+  const lines = (data ?? []) as { id: string | number; summary: S | null }[];
+  const sender = (batchId: string) => lines.find((l) => ((l.summary?.submitted ?? {}) as S).batchId === batchId)?.id;
+  const target = fallbackId ?? (lines[0] ? String(lines[0].id) : undefined);
+  const groups = new Map<string, S>();
+  const add = (id: string | undefined, part: S) => {
+    if (!id) return;
+    const prev = groups.get(id);
+    groups.set(id, prev ? (addCollect({ collected: prev }, part).collected as S) : part);
+  };
+  for (const b of c.byBatch) add(String(sender(b.batchId) ?? target), { batches: 1, saved: b.saved, invalid: b.invalid, failed: b.failed, costUsd: b.costUsd, failedRoles: b.failedRoles });
+  if (c.errors.length || c.pending) add(target, { errors: c.errors, pending: c.pending });
+  for (const [id, part] of groups) {
+    const has = num(part.saved) + num(part.failed) + num(part.invalid) + (Array.isArray(part.errors) ? part.errors.length : 0);
+    // A line that only learned "still pending" is updated quietly by the pending count alone.
+    if (has || id === fallbackId) await extendTailorRun(db, id, async () => part);
+  }
 }
 
 /** Collects finished tailoring into an existing run_log line. Returns the merged summary. */

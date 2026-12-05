@@ -126,6 +126,18 @@ export interface CollectSummary {
   costUsd: number;
   /** Results that could not be stored this run (they stay pending and are retried). */
   errors: string[];
+  /** Each finished batch's own results, so they can be added to the run that sent it. */
+  byBatch: BatchResult[];
+}
+
+export interface BatchResult {
+  batchId: string;
+  saved: number;
+  invalid: number;
+  failed: number;
+  costUsd: number;
+  /** "Company · Title" of the roles that failed or failed the checks. */
+  failedRoles: string[];
 }
 
 async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult, minSupport: number): Promise<JobPatch> {
@@ -136,7 +148,9 @@ async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult
   const report = validateOutput(bank, r.output, await deps.store.jdText(r.roleId), minSupport);
   const errors = report.errors.map((e) => `${e.path}: ${e.message}`);
   if (!report.ok) return { status: "invalid", errors };
-  const pdf = await renderPdf(bank, r.output);
+  // An ungrounded why-company answer is left out of everything saved, not just the answer field.
+  const out = report.dropWhy ? { ...r.output, why_company: [] } : r.output;
+  const pdf = await renderPdf(bank, out);
   if (!pdf.fits) {
     return { status: "invalid", errors: [`too long: ${pdf.pages} pages at the smallest font; cut about ${Math.round(report.wordCount * 0.15)} words`] };
   }
@@ -145,19 +159,19 @@ async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult
     roleId: r.roleId,
     model: r.model,
     promptVersion: deps.tailorer!.promptVersion,
-    output: r.output,
-    markdown: renderMarkdown(bank, r.output, false),
-    markdownTagged: renderMarkdown(bank, r.output, true),
+    output: out,
+    markdown: renderMarkdown(bank, out, false),
+    markdownTagged: renderMarkdown(bank, out, true),
     fileName: bank.template.fileName,
     pdf: pdf.pdf,
-    docx: await renderDocx(bank, r.output, pdf.fontSize),
+    docx: await renderDocx(bank, out, pdf.fontSize),
     pdfSha256: pdf.sha256,
     pageCount: pdf.pages,
     fontSize: pdf.fontSize,
-    gaps: r.output.gaps,
-    whyCompany: whyCompanyText(r.output),
+    gaps: out.gaps,
+    whyCompany: whyCompanyText(out),
     report,
-    lines: toSavedLines(bank, r.output, flagged),
+    lines: toSavedLines(bank, out, flagged),
     costUsd: r.costUsd,
   });
   return { status: "done", tailoredResumeId: id };
@@ -165,7 +179,7 @@ async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult
 
 export async function runTailorCollect(deps: TailorDeps): Promise<CollectSummary> {
   const now = deps.now?.() ?? new Date();
-  const sum: CollectSummary = { batches: 0, pending: 0, saved: 0, invalid: 0, failed: 0, costUsd: 0, errors: [] };
+  const sum: CollectSummary = { batches: 0, pending: 0, saved: 0, invalid: 0, failed: 0, costUsd: 0, errors: [], byBatch: [] };
   if (!deps.tailorer) return sum;
   const batchIds = await deps.store.pendingBatchIds();
   if (batchIds.length === 0) return sum;
@@ -192,21 +206,34 @@ export async function runTailorCollect(deps: TailorDeps): Promise<CollectSummary
     // A batch that failed as a whole (Gemini can) returns no result for some roles: fail those, so they retry.
     const missing = [...pending].filter((id) => !res.results.some((x) => x.roleId === id));
     const results = [...res.results, ...missing.map((roleId) => ({ roleId, model: "", output: null, error: "no result in the batch", usage: NO_USAGE, costUsd: 0 }))];
+    const b: BatchResult = { batchId, saved: 0, invalid: 0, failed: 0, costUsd: 0, failedRoles: [] };
+    const bad: string[] = [];
     for (const r of results.filter((x) => pending.has(x.roleId))) {
       try {
         const patch = await processResult(deps, bank, r, factCheckMinSupport);
         // Cost is logged in the same step that closes the job, so it is counted once.
         await deps.store.logUsage([{ roleId: r.roleId, model: r.model, usage: r.usage, costUsd: r.costUsd }]);
         await deps.store.finishJob(batchId, r.roleId, patch, now);
-        sum.costUsd += r.costUsd;
-        if (patch.status === "done") sum.saved++;
-        else if (patch.status === "invalid") sum.invalid++;
-        else sum.failed++;
+        b.costUsd += r.costUsd;
+        if (patch.status === "done") b.saved++;
+        else {
+          bad.push(r.roleId);
+          if (patch.status === "invalid") b.invalid++;
+          else b.failed++;
+        }
       } catch (e) {
         // Leave this job pending; the next run picks it up. Other results carry on.
         sum.errors.push(`${r.roleId}: ${(e as Error).message}`);
       }
     }
+    const names = await deps.store.roleNames(bad);
+    b.failedRoles = bad.map((id) => names.get(id) ?? id);
+    b.costUsd = Number(b.costUsd.toFixed(5));
+    sum.saved += b.saved;
+    sum.invalid += b.invalid;
+    sum.failed += b.failed;
+    sum.costUsd += b.costUsd;
+    sum.byBatch.push(b);
   }
   sum.costUsd = Number(sum.costUsd.toFixed(5));
   return sum;

@@ -22,7 +22,7 @@ async function counts(): Promise<Record<string, number>> {
   if (!store) return {};
   try {
     const [queue, ready] = await Promise.all([store.queue(), store.readyToApply()]);
-    return { "/review": queue.length, "/apply": ready.filter((i) => !i.handedToMuse).length };
+    return { "/review": queue.filter((i) => i.resume).length, "/apply": ready.filter((i) => !i.handedToMuse).length };
   } catch {
     return {};
   }
@@ -63,7 +63,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {ai ? (
               <Link href="/report#spend" className="side-foot">
                 <span className="row">
-                  <span className="muted">AI spend</span>
+                  <span className="muted">Claude spend</span>
                   <b className="num">
                     ${ai.used.toFixed(2)} of ${ai.cap}
                   </b>

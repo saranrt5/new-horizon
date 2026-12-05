@@ -102,7 +102,7 @@ describe.skipIf(!hasLocalSupabase)("discovery store on a real Supabase", () => {
     expect(count).toBe(8); // nothing scored twice
   });
 
-  it("carries yesterday's unreviewed roles over and drops them the day after, like the memory store", async () => {
+  it("keeps shown roles that never got a resume, like the memory store", async () => {
     for (const iso of ["2026-12-02T14:00:00Z", "2026-12-03T14:00:00Z"]) {
       now = new Date(iso);
       const a = await runRank(deps(sb, sbScorer));
@@ -110,7 +110,8 @@ describe.skipIf(!hasLocalSupabase)("discovery store on a real Supabase", () => {
       expect(a).toEqual(b);
       expect(await sbSnapshot()).toEqual(memSnapshot());
     }
-    expect(Object.values(await sbSnapshot()).some((r) => r.status === "dropped")).toBe(true);
+    // No resumes in this database, so nothing could be reviewed: nothing is carried over or dropped.
+    expect(Object.values(await sbSnapshot()).some((r) => r.status === "dropped")).toBe(false);
   });
 
   it("lets one discover run go at a time, so scoring is sent once", async () => {

@@ -166,8 +166,11 @@ select pg_temp.expect_error($$update tailored_resumes set docx_path = 'r/v1/Acme
   'a Word file name other than the generic one');
 select pg_temp.expect_error($$update tailored_resumes set page_count = 3 where id = '00000000-0000-0000-0000-0000000000a1'$$,
   'a resume longer than 2 pages');
+-- Attempts may pass 2 (Tailor now retires failed tries), but never 0, and status must be a known one.
 select pg_temp.expect_error($$insert into tailoring_jobs (role_id, batch_id, model, attempt)
-  values ('00000000-0000-0000-0000-000000000001', 'b', 'm', 3)$$, 'a third tailoring attempt');
+  values ('00000000-0000-0000-0000-000000000001', 'b', 'm', 0)$$, 'a tailoring attempt numbered 0');
+select pg_temp.expect_error($$insert into tailoring_jobs (role_id, batch_id, model, attempt, status)
+  values ('00000000-0000-0000-0000-000000000001', 'b', 'm', 3, 'abandoned')$$, 'an unknown tailoring job status');
 select pg_temp.expect_error($$insert into tailoring_jobs (role_id, batch_id, model, attempt, status)
   values ('00000000-0000-0000-0000-000000000001', 'b', 'm', 1, 'done')$$, 'a done job without its resume');
 select pg_temp.expect_error($$update app_settings set daily_tailoring_limit = 500$$, 'a tailoring limit above 100');

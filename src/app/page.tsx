@@ -3,7 +3,6 @@ import { Fragment } from "react";
 import { hotTopics, runTopics, stuckTopic } from "@/lib/dashboard";
 import { reviewStore } from "@/lib/review/server";
 import {
-  collapsePresses,
   pacificDay,
   pendingTailoring,
   todayRuns,
@@ -12,6 +11,7 @@ import {
   type RunStatus,
 } from "@/lib/runs";
 import { isUS } from "@/lib/rules";
+import { GEOGRAPHIES } from "@/lib/domain";
 import {
   dashboardOrder,
   WIDGETS,
@@ -25,7 +25,8 @@ import { interviewBoard } from "@/lib/tracking/board";
 import { trackingReport } from "@/lib/tracking/supabase";
 import { InterviewBoard } from "./interview-board";
 import { GEO } from "./role-card";
-import { TailorNowButton } from "./action-form";
+import { ActionForm, PendingButton, TailorNowButton } from "./action-form";
+import { runNowAction } from "./actions";
 import { RefreshEvery } from "./refresh-every";
 import { TopBar } from "./top-bar";
 
@@ -98,6 +99,7 @@ export default async function Today() {
     stuck,
     board,
     busy,
+    tailoredToday,
   ] = await Promise.all([
     store ? store.queue() : [],
     store ? store.readyToApply() : [],
@@ -146,15 +148,30 @@ export default async function Today() {
       : [],
     db ? interviewBoard(db).catch(() => []) : [],
     db ? pendingTailoring(db).catch(() => null) : null,
+    // Resumes saved today (Pacific). dayStart is midnight UTC, the evening before, so filter by Pacific day too.
+    db
+      ? db
+          .from("tailored_resumes")
+          .select("created_at")
+          .gte("created_at", dayStart)
+          .then(
+            (r) =>
+              (r.data ?? []).filter(
+                (x) => pacificDay(new Date(x.created_at)) === pacificDay(now),
+              ).length,
+          )
+      : 0,
   ]);
   const cap = Number(settings.monthly_spend_cap_usd ?? 90);
   const cards = todayRuns(runRows, now, firstRun);
   const topics = [
     ...runTopics(cards),
-    ...stuckTopic(stuck),
+    // Nothing tailoring: every queued role without a resume needs a press, not only those that used both tries.
+    ...(busy ? stuckTopic(stuck) : stuckTopic(queue.filter((i) => !i.resume), stuck.length)),
     ...hotTopics(queue, ready, report?.overdue ?? [], spend, cap),
   ];
   const mine = ready.filter((i) => !i.handedToMuse).length;
+  const withMuse = ready.length - mine;
   const next = cards.find((c) => c.status === "upcoming");
 
   const monday = utcDay(now, -((now.getUTCDay() + 6) % 7));
@@ -180,11 +197,7 @@ export default async function Today() {
       queue.filter((i) => i.geography && isUS(i.geography)).length,
       limit("us_daily_roles"),
     ],
-    [
-      "Resumes tailored",
-      queue.filter((i) => i.resume).length,
-      limit("daily_tailoring_limit"),
-    ],
+    ["Resumes made today", tailoredToday, limit("daily_review_limit")],
   ];
   const spendPct = spend == null ? 0 : Math.min(100, (spend / cap) * 100);
 
@@ -204,9 +217,13 @@ export default async function Today() {
     at: now,
     label: "Your submit sitting",
     status: "upcoming",
-    detail: mine ? `${mine} ready to submit` : "Nothing ready yet",
+    detail: withMuse
+      ? `${mine} yours · ${withMuse} with Muse`
+      : mine
+        ? `${mine} ready to submit`
+        : "Nothing ready yet",
   };
-  const shown = collapsePresses(cards);
+  const shown = cards;
   const nowAt = shown.findIndex((c) => c.at > now);
   const running = cards.filter((c) => c.status === "running");
   const telegram = settings.telegram_chat_id
@@ -258,7 +275,7 @@ export default async function Today() {
             <h2 id="timeline-h">Run health</h2>
             <span>
               Pacific · from real run results ·{" "}
-              <Link href="/runs">Run now</Link>
+              <Link href="/runs">All runs</Link>
             </span>
           </div>
           <ol className="runs">
@@ -272,11 +289,7 @@ export default async function Today() {
                 <li className={`run ${c.status}`}>
                   <p>
                     <span>
-                      {c === sitting
-                        ? "You"
-                        : c.until
-                          ? `${time(c.at)} – ${time(c.until)}`
-                          : time(c.at)}
+                      {c === sitting ? "You" : time(c.at)}
                     </span>
                     <span
                       className={`chip ${c === sitting ? (mine ? "tone-ready" : "tone-neutral") : CHIP[c.status][1]}`}
@@ -289,14 +302,23 @@ export default async function Today() {
                     </span>
                   </p>
                   <b>
-                    {c.presses
-                      ? c.label.replace("(Run now)", `(Run now ×${c.presses})`)
-                      : c.label}
+                    {c.label}
                   </b>
                   <small>
-                    {c.presses ? `Latest: ${c.detail}` : c.detail}
+                    {c.detail}
                   </small>
                   {c.error ? <small className="err">{c.error}</small> : null}
+                  {/* The latest failed or missed run of each job can be run again right here. It stays put while its press runs. */}
+                  {c.job && c === cards.filter((x) => x.job === c.job && (x.status === "failed" || x.status === "missed")).at(-1) ? (
+                    c.job === "tailor" ? (
+                      <TailorNowButton label="Run now" />
+                    ) : (
+                      <ActionForm action={runNowAction}>
+                        <input type="hidden" name="job" value={c.job} />
+                        <PendingButton label="Run now" />
+                      </ActionForm>
+                    )
+                  ) : null}
                 </li>
               </Fragment>
             ))}
@@ -330,7 +352,7 @@ export default async function Today() {
             <h2 id="regions">Queue by region</h2>
             <span>
               {regions.size
-                ? `${10 - regions.size} regions with no roles today`
+                ? `${GEOGRAPHIES.length - regions.size} regions with no roles today`
                 : "No roles queued today"}
             </span>
           </div>
@@ -367,7 +389,7 @@ export default async function Today() {
           <section className="panel" id="spend">
             <div className="panel-head">
               <h2>
-                AI spend,{" "}
+                Claude spend,{" "}
                 {now.toLocaleDateString("en-US", {
                   timeZone: TZ,
                   month: "long",
@@ -379,6 +401,7 @@ export default async function Today() {
               </span>
             </div>
             <div className="metric">${spend.toFixed(2)}</div>
+            <p className="muted">Claude, counted toward the ${cap} cap</p>
             <div className={`meter${spend >= cap * 0.8 ? " high" : ""}`}>
               <span style={{ width: `${spendPct}%` }} />
               <i className="mark" style={{ left: "80%" }} aria-hidden="true" />
@@ -388,10 +411,12 @@ export default async function Today() {
               <span className="urgent-ink">Hard stop ${cap}</span>
             </p>
             <dl className="kv">
-              <dt>Claude</dt>
+              <dt>Claude, incl. batches still running</dt>
               <dd>${spend.toFixed(2)}</dd>
-              <dt>Gemini</dt>
+              <dt>Gemini, own credits (not in the cap)</dt>
               <dd>${gemini.toFixed(2)}</dd>
+              <dt>All AI this month</dt>
+              <dd>${(spend + gemini).toFixed(2)}</dd>
             </dl>
             <h3>Daily limits</h3>
             {limits.map(([label, used, max]) => (
@@ -484,7 +509,7 @@ export default async function Today() {
           <>
             <span className="sep" aria-hidden="true" />
             <span>
-              Spend <b>${spend.toFixed(2)}</b> / ${cap}
+              Claude <b>${spend.toFixed(2)}</b> / ${cap}
             </span>
           </>
         ) : null}

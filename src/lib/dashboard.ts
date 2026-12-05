@@ -69,16 +69,16 @@ export function hotTopics(queue: Item[], ready: Item[], overdue: Overdue[], spen
     });
   }
 
-  if (queue.length) {
-    const us = queue.filter((i) => i.geography && isUS(i.geography)).length;
-    const lastDay = queue.filter((i) => i.carriedOver).length;
-    const waiting = queue.filter((i) => !i.resume).length;
-    const other = queue.length - us;
+  // Only roles with a resume are review work; roles still waiting for one show as their own item (stuckTopic).
+  const decidable = queue.filter((i) => i.resume);
+  if (decidable.length) {
+    const us = decidable.filter((i) => i.geography && isUS(i.geography)).length;
+    const lastDay = decidable.filter((i) => i.carriedOver).length;
+    const other = decidable.length - us;
     const parts = [`${us} US, ${other} ${other === 1 ? "other region" : "other regions"}`];
-    if (waiting) parts.push(`${waiting} waiting for ${waiting === 1 ? "its resume" : "resumes"}`);
     if (lastDay) parts.push(`${lastDay} on ${lastDay === 1 ? "its" : "their"} last day`);
-    parts.push(`about ${queue.length * MINUTES_PER_ROLE} min`);
-    out.push({ key: "review", count: queue.length, title: `Review ${plural(queue.length, "role")}`, detail: parts.join(" · "), action: "Start review", href: "/review", tone: "ready" });
+    parts.push(`about ${decidable.length * MINUTES_PER_ROLE} min`);
+    out.push({ key: "review", count: decidable.length, title: `Review ${plural(decidable.length, "role")}`, detail: parts.join(" · "), action: "Start review", href: "/review", tone: "ready" });
   }
 
   const mine = ready.filter((i) => !i.handedToMuse);
@@ -94,13 +94,26 @@ export function hotTopics(queue: Item[], ready: Item[], overdue: Overdue[], spen
     });
   }
 
+  const muse = ready.filter((i) => i.handedToMuse);
+  if (muse.length) {
+    out.push({
+      key: "muse",
+      count: muse.length,
+      title: `${plural(muse.length, "application")} with Muse, not submitted yet`,
+      detail: "Muse submits only when you ask it. Ask Muse to submit them, or take them back in Submit.",
+      action: "See them",
+      href: "/apply",
+      tone: "routine",
+    });
+  }
+
   const flagged = queue.filter((i) => i.resume && i.resume.flags.length > 0).length;
   if (flagged) {
     out.push({
       key: "facts",
       count: flagged,
       title: `Confirm facts in ${plural(flagged, "resume")}`,
-      detail: "Lines found only in master 1. Keep them only if true for the role.",
+      detail: "Facts from master 1, or numbers from a line the resume did not cite. Keep them only if true for the role.",
       action: "Confirm",
       href: "/review",
       tone: "routine",
@@ -135,15 +148,20 @@ export function runTopics(cards: RunCard[]): HotTopic[] {
   });
 }
 
-/** Queued roles that used both tailoring tries and still have no resume. Retry now gives them a fresh start. */
-export function stuckTopic(stuck: { company: string; title: string }[]): HotTopic[] {
-  if (!stuck.length) return [];
-  const named = stuck.slice(0, 2).map((s) => `${s.company}, ${s.title}`).join(" · ");
+/**
+ * Queued roles with no resume and nothing tailoring for them, with Tailor now (named Retry now).
+ * Shown after one failed try too, not only after both: the next tailoring run can be hours away.
+ * `stuck` is how many of them used both tries; the button gives those a fresh start.
+ */
+export function stuckTopic(roles: { company: string; title: string }[], stuck = roles.length): HotTopic[] {
+  if (!roles.length) return [];
+  const named = roles.slice(0, 2).map((s) => `${s.company}, ${s.title}`).join(" · ");
+  const why = stuck === roles.length ? "Both tries failed the fact check." : stuck ? `${stuck} used both tries.` : "The last try failed or none has run yet.";
   return [{
     key: "stuck",
-    count: stuck.length,
-    title: `${plural(stuck.length, "role")} could not get a resume`,
-    detail: `${stuck.length > 2 ? `${named} and ${stuck.length - 2} more` : named}. Both tries failed the fact check. Retry now tries again.`,
+    count: roles.length,
+    title: `${plural(roles.length, "role")} ${roles.length === 1 ? "has" : "have"} no resume yet`,
+    detail: `${roles.length > 2 ? `${named} and ${roles.length - 2} more` : named}. ${why} Retry now tailors them again.`,
     action: "See roles",
     href: "/review",
     tone: "attention",

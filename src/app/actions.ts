@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { reviewStore } from "@/lib/review/server";
-import { describe, extendTailorRun, logRun } from "@/lib/runs";
+import { attachCollect, describe, logRun } from "@/lib/runs";
 import { PRESETS, WIDGET_KEYS } from "@/lib/dashboard-widgets";
 import { LIMITS } from "@/lib/settings";
 import { AI_PROVIDERS, type AiProvider } from "@/lib/gemini";
@@ -11,6 +11,7 @@ import { productionDeps } from "@/lib/discovery/cron";
 import { runDiscover, runRank } from "@/lib/discovery/pipeline";
 import { submitTailoringNow, tailoringDeps } from "@/lib/tailoring/cron";
 import {
+  type CollectSummary,
   resetStuckRoles,
   runTailorCollect,
   runTailorSubmit,
@@ -156,26 +157,30 @@ export async function tailorNowAction(fd?: FormData): Promise<ActionResult> {
     if (!deps || !db) throw new Error("Database is not configured");
     const runId = fd?.get("runId");
     let id = typeof runId === "string" ? runId : "";
-    const summary: Record<string, unknown> = id
-      ? await extendTailorRun(db, id, async () => ({
-          ...(await runTailorCollect(deps)),
-        }))
-      : await logRun(
+    // Collect first, so roles whose try just failed can be sent again; each batch's results then go on the line that sent it.
+    // A new press records its line before collecting, so a collect that fails or runs out of time still shows on Run health.
+    let collected: CollectSummary | undefined;
+    let summary: Record<string, unknown> = {};
+    try {
+      if (id) collected = await runTailorCollect(deps);
+      else
+        summary = await logRun(
           db,
           "tailor",
           async () => {
-            const collected = await runTailorCollect(deps);
-            const retried = await resetStuckRoles(deps);
-            return {
-              collected,
-              retried,
-              submitted: await runTailorSubmit(deps),
-            };
+            collected = await runTailorCollect(deps);
+            return { retried: await resetStuckRoles(deps), submitted: await runTailorSubmit(deps) };
           },
           (x) => (id = x),
         );
+    } finally {
+      // Even if sending failed after the collect, the collected resumes still go on their runs.
+      if (collected) await attachCollect(db, collected, id || undefined);
+    }
+    summary = { ...summary, collected };
     revalidatePath("/");
     revalidatePath("/runs");
+    revalidatePath("/review");
     // Wait while any job is still pending: batches still running, the one this press sent, and results that failed to save.
     const pending = (await deps.store.pendingBatchIds()).length;
     if (id && pending > 0) tailorRun = { id, pending };

@@ -5,6 +5,10 @@ import { getSupabase } from "@/lib/supabase";
 import { loadRoleHistory, roleTimeline } from "@/lib/timeline";
 import { GEO } from "../../role-card";
 import { TopBar } from "../../top-bar";
+import { ActionForm, PendingButton, TailorNowButton } from "../../action-form";
+import { skipAction } from "../../actions";
+
+export const maxDuration = 60;
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +32,7 @@ export default async function RolePage({ params }: { params: Promise<{ id: strin
   const score = history.scores.filter((s) => s.stage === "pre_tailor").at(-1);
   const pay = role.pay_min ? `${role.pay_currency ?? ""} ${Math.round(role.pay_min / 1000)}K–${Math.round((role.pay_max ?? role.pay_min) / 1000)}K`.trim() : "pay not posted";
   const reviewable = role.status === "queued" || role.status === "carried_over";
+  const hasResume = history.jobs.some((j) => j.status === "done");
 
   return (
     <>
@@ -52,10 +57,20 @@ export default async function RolePage({ params }: { params: Promise<{ id: strin
             <a className="button" href={role.jd_url} target="_blank" rel="noreferrer">
               Job post
             </a>
-            {reviewable ? (
+            {reviewable && hasResume ? (
               <Link className="button primary" href="/review">
                 Review now
               </Link>
+            ) : null}
+            {reviewable && !hasResume ? (
+              <>
+                {/* Sends every queued role without a resume, not just this one; failed tries are kept and shown below. */}
+                <TailorNowButton label="Tailor now" className="button primary" />
+                <ActionForm action={skipAction}>
+                  <input type="hidden" name="roleId" value={id} />
+                  <PendingButton label="Skip this role" busy="Skipping…" />
+                </ActionForm>
+              </>
             ) : null}
           </div>
         </section>

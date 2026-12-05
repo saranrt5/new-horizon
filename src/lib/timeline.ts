@@ -44,13 +44,13 @@ export function roleTimeline(h: RoleHistory): Step[] {
     steps.push({ at, title: "Queued for review", detail: "At the 6 AM rank run", tone: "done" });
   }
   for (const j of [...h.jobs].sort((a, b) => a.attempt - b.attempt)) {
-    steps.push({ at: j.created_at, title: "Tailoring sent", detail: `Attempt ${j.attempt} of 2 · ${MODEL(j.model)}`, tone: "done" });
+    steps.push({ at: j.created_at, title: "Tailoring sent", detail: `Try ${j.attempt} · ${MODEL(j.model)}`, tone: "done" });
     if (j.status === "done") steps.push({ at: j.finished_at, title: "Resume ready", detail: "Every line checked against the masters", tone: "done" });
     else if (j.status !== "pending")
       steps.push({
         at: j.finished_at,
         title: j.status === "invalid" ? "Tailoring failed the checks" : "Tailoring failed",
-        detail: `Attempt ${j.attempt} of 2`,
+        detail: j.status === "retired" ? `Try ${j.attempt} · set aside by Tailor now` : `Try ${j.attempt}`,
         tone: "failed",
         error: j.errors.join(" · ") || undefined,
       });
@@ -73,7 +73,7 @@ function nextStep(h: RoleHistory): string | null {
   const pending = h.jobs.find((j) => j.status === "pending");
   if (pending) return "Next: the resume is collected at the next tailoring run";
   if (h.jobs.some((j) => j.status === "done")) return "Next: your review";
-  if (h.jobs.length >= 2) return "No tries left: tailoring failed twice";
+  if (h.jobs.filter((j) => j.status !== "retired").length >= 2) return "No tries left: tailoring failed twice. Press Tailor now for two more";
   return "Next: tailoring at 7 or 10 AM Pacific";
 }
 

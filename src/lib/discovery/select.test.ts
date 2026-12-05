@@ -5,7 +5,7 @@ import { pacificDate, selectDailyQueue, type RankCandidate } from "./select";
 const make = (geo: Geography, n: number, score: (i: number) => number, prefix: string = geo): RankCandidate[] =>
   Array.from({ length: n }, (_, i) => ({ roleId: `${prefix}-${String(i).padStart(2, "0")}`, geography: geo, score: score(i) }));
 
-const empty = { unreviewedYesterday: [], unreviewedCarried: [] };
+const empty = { unreviewedYesterday: [], unreviewedCarried: [], waitingForResume: [] };
 
 describe("selectDailyQueue", () => {
   it("takes at most 20 US roles, best scores first, whatever the score", () => {
@@ -51,14 +51,23 @@ describe("selectDailyQueue", () => {
   it("carries an unreviewed role over one day, ahead of new ones, then drops it", () => {
     const yesterday = make("usa", 2, () => 40, "old");
     const fresh = make("usa", 25, () => 95);
-    const day2 = selectDailyQueue({ fresh, unreviewedYesterday: yesterday, unreviewedCarried: [] });
+    const day2 = selectDailyQueue({ fresh, unreviewedYesterday: yesterday, unreviewedCarried: [], waitingForResume: [] });
     expect(day2.queue.slice(0, 2).map((q) => [q.roleId, q.carriedOver])).toEqual([["old-00", true], ["old-01", true]]);
     expect(day2.queue.filter((q) => q.roleId.startsWith("usa"))).toHaveLength(18);
     expect(day2.dropped).toEqual([]);
 
-    const day3 = selectDailyQueue({ fresh: [], unreviewedYesterday: [], unreviewedCarried: ["old-00", "old-01"] });
+    const day3 = selectDailyQueue({ fresh: [], unreviewedYesterday: [], unreviewedCarried: ["old-00", "old-01"], waitingForResume: [] });
     expect(day3.dropped).toEqual(["old-00", "old-01"]);
     expect(day3.queue).toHaveLength(0);
+  });
+
+  it("keeps roles still waiting for a resume, after the capped queue and outside the caps", () => {
+    const fresh = make("usa", 25, () => 95);
+    const waiting = [{ roleId: "wait-0", carried: true }, { roleId: "wait-1", carried: false }];
+    const { queue, dropped } = selectDailyQueue({ ...empty, fresh, waitingForResume: waiting });
+    expect(queue).toHaveLength(22); // 20 US + 2 waiting
+    expect(queue.slice(20).map((q) => [q.roleId, q.rank, q.carriedOver])).toEqual([["wait-0", 21, true], ["wait-1", 22, false]]);
+    expect(dropped).toEqual([]);
   });
 });
 
