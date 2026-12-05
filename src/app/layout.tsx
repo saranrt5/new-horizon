@@ -63,7 +63,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {ai ? (
               <Link href="/report#spend" className="side-foot">
                 <span className="row">
-                  <span className="muted">AI spend</span>
+                  <span className="muted">Claude spend</span>
                   <b className="num">
                     ${ai.used.toFixed(2)} of ${ai.cap}
                   </b>

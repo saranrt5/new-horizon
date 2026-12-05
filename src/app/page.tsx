@@ -12,6 +12,7 @@ import {
   type RunStatus,
 } from "@/lib/runs";
 import { isUS } from "@/lib/rules";
+import { GEOGRAPHIES } from "@/lib/domain";
 import {
   dashboardOrder,
   WIDGETS,
@@ -98,6 +99,7 @@ export default async function Today() {
     stuck,
     board,
     busy,
+    tailoredToday,
   ] = await Promise.all([
     store ? store.queue() : [],
     store ? store.readyToApply() : [],
@@ -146,6 +148,19 @@ export default async function Today() {
       : [],
     db ? interviewBoard(db).catch(() => []) : [],
     db ? pendingTailoring(db).catch(() => null) : null,
+    // Resumes saved today (Pacific). dayStart is midnight UTC, the evening before, so filter by Pacific day too.
+    db
+      ? db
+          .from("tailored_resumes")
+          .select("created_at")
+          .gte("created_at", dayStart)
+          .then(
+            (r) =>
+              (r.data ?? []).filter(
+                (x) => pacificDay(new Date(x.created_at)) === pacificDay(now),
+              ).length,
+          )
+      : 0,
   ]);
   const cap = Number(settings.monthly_spend_cap_usd ?? 90);
   const cards = todayRuns(runRows, now, firstRun);
@@ -182,11 +197,7 @@ export default async function Today() {
       queue.filter((i) => i.geography && isUS(i.geography)).length,
       limit("us_daily_roles"),
     ],
-    [
-      "Resumes tailored",
-      queue.filter((i) => i.resume).length,
-      limit("daily_tailoring_limit"),
-    ],
+    ["Resumes made today", tailoredToday, limit("daily_review_limit")],
   ];
   const spendPct = spend == null ? 0 : Math.min(100, (spend / cap) * 100);
 
@@ -336,7 +347,7 @@ export default async function Today() {
             <h2 id="regions">Queue by region</h2>
             <span>
               {regions.size
-                ? `${10 - regions.size} regions with no roles today`
+                ? `${GEOGRAPHIES.length - regions.size} regions with no roles today`
                 : "No roles queued today"}
             </span>
           </div>
@@ -373,7 +384,7 @@ export default async function Today() {
           <section className="panel" id="spend">
             <div className="panel-head">
               <h2>
-                AI spend,{" "}
+                Claude spend,{" "}
                 {now.toLocaleDateString("en-US", {
                   timeZone: TZ,
                   month: "long",
@@ -385,6 +396,7 @@ export default async function Today() {
               </span>
             </div>
             <div className="metric">${spend.toFixed(2)}</div>
+            <p className="muted">Claude, counted toward the ${cap} cap</p>
             <div className={`meter${spend >= cap * 0.8 ? " high" : ""}`}>
               <span style={{ width: `${spendPct}%` }} />
               <i className="mark" style={{ left: "80%" }} aria-hidden="true" />
@@ -394,10 +406,12 @@ export default async function Today() {
               <span className="urgent-ink">Hard stop ${cap}</span>
             </p>
             <dl className="kv">
-              <dt>Claude</dt>
+              <dt>Claude, incl. batches still running</dt>
               <dd>${spend.toFixed(2)}</dd>
-              <dt>Gemini</dt>
+              <dt>Gemini, own credits (not in the cap)</dt>
               <dd>${gemini.toFixed(2)}</dd>
+              <dt>All AI this month</dt>
+              <dd>${(spend + gemini).toFixed(2)}</dd>
             </dl>
             <h3>Daily limits</h3>
             {limits.map(([label, used, max]) => (
@@ -490,7 +504,7 @@ export default async function Today() {
           <>
             <span className="sep" aria-hidden="true" />
             <span>
-              Spend <b>${spend.toFixed(2)}</b> / ${cap}
+              Claude <b>${spend.toFixed(2)}</b> / ${cap}
             </span>
           </>
         ) : null}
