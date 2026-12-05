@@ -28,7 +28,6 @@ import { GEO } from "./role-card";
 import { ActionForm, PendingButton, TailorNowButton } from "./action-form";
 import { runNowAction } from "./actions";
 import { RefreshEvery } from "./refresh-every";
-import { TopBar } from "./top-bar";
 
 export const dynamic = "force-dynamic";
 // Retry now runs the tailoring job inside this page's function.
@@ -173,6 +172,23 @@ export default async function Today() {
   const mine = ready.filter((i) => !i.handedToMuse).length;
   const withMuse = ready.length - mine;
   const next = cards.find((c) => c.status === "upcoming");
+  // The hero carries review and submit; the list below holds everything else.
+  const decidable = queue.filter((i) => i.resume);
+  const attention = topics.filter((t) => t.key !== "review" && t.key !== "submit");
+  const nextMove = [
+    decidable.length
+      ? `${decidable.length === 1 ? "One role is" : `${decidable.length} roles are`} ready for review`
+      : queue.length
+        ? `${queue.length === 1 ? "One role is" : `${queue.length} roles are`} waiting for a resume`
+        : "No roles to review right now",
+    mine
+      ? `${mine === 1 ? "one approved application is" : `${mine} approved applications are`} waiting in your application sitting`
+      : withMuse
+        ? `Muse holds ${withMuse === 1 ? "one application" : `${withMuse} applications`}`
+        : "",
+  ]
+    .filter(Boolean)
+    .join(", and ") + ".";
 
   const monday = utcDay(now, -((now.getUTCDay() + 6) % 7));
   const weeks = report?.weeks ?? [];
@@ -498,22 +514,6 @@ export default async function Today() {
 
   return (
     <>
-      <TopBar
-        title={`Today · ${now.toLocaleDateString("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric" })}`}
-      >
-        <span className="next">
-          Next run <b>{next ? time(next.at) : "2:00 AM"}</b>{" "}
-          {next ? next.label.toLowerCase() : "find new roles"}
-        </span>
-        {spend != null ? (
-          <>
-            <span className="sep" aria-hidden="true" />
-            <span>
-              Claude <b>${spend.toFixed(2)}</b> / ${cap}
-            </span>
-          </>
-        ) : null}
-      </TopBar>
 
       <div className="page">
         {!store ? (
@@ -521,8 +521,34 @@ export default async function Today() {
             Database not connected yet, so there is nothing to show.
           </p>
         ) : null}
+        <header className="hero">
+          <div className="hero-top">
+            <span>
+              {now.toLocaleDateString("en-US", { timeZone: TZ, weekday: "long", month: "short", day: "numeric" })} PT · Next run{" "}
+              {next ? `${time(next.at)}, ${next.label.toLowerCase()}` : "2:00 AM, find new roles"}
+            </span>
+            <span className="pill">Interviews this week · {n(thisWeek, "interviews")}</span>
+          </div>
+          <h1>Your next move</h1>
+          <p>{nextMove}</p>
+          {decidable.length || mine ? (
+            <div className="hero-actions">
+              {decidable.length ? (
+                <Link className="button primary" href="/review">
+                  Review {decidable.length === 1 ? "1 ready role" : `${decidable.length} ready roles`} →
+                </Link>
+              ) : null}
+              {mine ? (
+                <Link className="button" href="/apply">
+                  Continue application sitting · {mine}
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
+        </header>
         <div className="workspace">
           <div className="main">
+            {busy || running.length ? (
             <section className="panel" aria-labelledby="now-h">
               <div className="panel-head">
                 <h2 id="now-h">Happening now</h2>
@@ -555,33 +581,23 @@ export default async function Today() {
                     </span>
                   </li>
                 ))}
-                {!busy && !running.length ? (
-                  <li>
-                    <i className="dot good" aria-hidden="true" />
-                    <span>
-                      Nothing running.{" "}
-                      {next
-                        ? `Next: ${next.label.toLowerCase()} at ${time(next.at)}.`
-                        : "Next: find new roles at 2:00 AM."}
-                    </span>
-                  </li>
-                ) : null}
               </ul>
               {/* Keeps the widget current while work is in flight. */}
-              {busy || running.length ? <RefreshEvery ms={60_000} /> : null}
+              <RefreshEvery ms={60_000} />
             </section>
+            ) : null}
 
             <section className="panel flush" aria-labelledby="needs">
               <div className="panel-head">
-                <h2 id="needs">Needs you</h2>
+                <h2 id="needs">Needs attention</h2>
                 <span>
                   Pinned ·{" "}
-                  {topics.length === 1 ? "1 item" : `${topics.length} items`} ·
+                  {attention.length === 1 ? "1 item" : `${attention.length} items`} ·
                   most urgent first
                 </span>
               </div>
               <ul className="list stack">
-                {topics.map((t) => (
+                {attention.map((t) => (
                   <li key={t.key}>
                     <div className="what">
                       <i className={`dot ${t.tone}`} aria-hidden="true" />
@@ -607,12 +623,12 @@ export default async function Today() {
                     </div>
                   </li>
                 ))}
-                {topics.length === 0 ? (
+                {attention.length === 0 ? (
                   <li>
                     <div className="what">
                       <i className="dot good" aria-hidden="true" />
                       <div>
-                        <b>Nothing needs you right now</b>
+                        <b>Nothing else needs you</b>
                         <span>
                           The next review queue is built at 6:00 AM Pacific.
                         </span>
@@ -622,6 +638,38 @@ export default async function Today() {
                 ) : null}
               </ul>
             </section>
+
+            {decidable.length ? (
+              <section className="panel flush" aria-labelledby="ready-h">
+                <div className="panel-head">
+                  <h2 id="ready-h">
+                    Showing {Math.min(3, decidable.length)} of {decidable.length} ready{" "}
+                    {decidable.length === 1 ? "role" : "roles"}
+                  </h2>
+                  <span>US first, then fit</span>
+                </div>
+                <ul className="list stack">
+                  {decidable.slice(0, 3).map((r, i) => (
+                    <li key={r.roleId}>
+                      <div className="what">
+                        <div>
+                          <b>
+                            {r.company} · {r.title}
+                          </b>
+                          <span>{[r.locationText ?? GEO[r.geography ?? ""], r.pay ?? "Pay not posted"].filter(Boolean).join(" · ")}</span>
+                        </div>
+                      </div>
+                      <div className="end">
+                        {r.fitScore != null ? <span className="num">Fit {r.fitScore}</span> : null}
+                        <Link className="button" href={`/review?i=${i + 1}`}>
+                          Review
+                        </Link>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
 
             {slot("main")}
           </div>
