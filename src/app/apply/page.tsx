@@ -72,7 +72,7 @@ function Cockpit({ item }: { item: Item }) {
     <aside className="panel cockpit" aria-label={`${item.company}, ${item.title}`}>
       <div className="cockpit-head">
         <div>
-          <small>Execution cockpit{a ? ` · ${a}` : ""}</small>
+          <small>{item.handedToMuse ? "With Muse" : "Ready · You own this step"}{a ? ` · ${a}` : ""}</small>
           <h2>
             {item.company} · {item.title}
           </h2>
@@ -83,6 +83,20 @@ function Cockpit({ item }: { item: Item }) {
           </a>
         ) : null}
       </div>
+      <ol className="steps" aria-label="Steps for this application">
+        <li className="done">
+          <small>Step 1 · Done</small>
+          <b>Review package</b>
+        </li>
+        <li className="cur">
+          <small>Step 2 · Now</small>
+          <b>{item.handedToMuse ? "Muse opens the form" : "Open employer form"}</b>
+        </li>
+        <li>
+          <small>Step 3 · Next</small>
+          <b>Verify receipt</b>
+        </li>
+      </ol>
       {r ? (
         <div className="file">
           <div>
@@ -124,13 +138,28 @@ function Cockpit({ item }: { item: Item }) {
         </div>
         <small className="muted">The extension fills these. Click one to copy it if a form asks in its own words.</small>
       </div>
+      <p className="boundary">
+        Legal disclosures, work-authorization attestations, CAPTCHA and the final Submit on the employer site always stay with you (or Muse, if
+        you hand it over). New Horizon never presses Submit.
+      </p>
       <div className="cockpit-foot">
-        <small className="muted">Marking it starts the 48-hour receipt watch</small>
+        {item.handedToMuse ? (
+          <ActionForm action={takeBackAction}>
+            <input type="hidden" name="applicationId" value={item.applicationId!} />
+            <PendingButton label="Take back from Muse" busy="Taking back…" />
+          </ActionForm>
+        ) : (
+          <ActionForm action={handOffAction}>
+            <input type="hidden" name="applicationId" value={item.applicationId!} />
+            <PendingButton label="Hand this role to Muse" busy="Handing off…" />
+          </ActionForm>
+        )}
         <ActionForm action={submittedAction}>
           <input type="hidden" name="applicationId" value={item.applicationId!} />
-          <PendingButton label={`I pressed Submit${a ? ` on ${a}` : ""}`} busy="Saving…" className="button primary" />
+          <PendingButton label={`I submitted on ${a ?? "the employer site"}`} busy="Saving…" className="button" />
         </ActionForm>
       </div>
+      <small className="muted foot-note">Marking it submitted starts the 48-hour receipt watch; it shows as waiting until the receipt email is matched.</small>
     </aside>
   );
 }
@@ -150,16 +179,12 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
   const picked = ready.find((i) => i.roleId === r) ?? mine[0] ?? muse[0];
   return (
     <>
-      <TopBar title={`Apply · ${mine.length} ready for you`}>
+      <TopBar title={`Application sitting · ${ready.length} approved`}>
         <span>
           <b>{mine.length}</b> yours · <b>{muse.length}</b> with Muse
         </span>
       </TopBar>
       <div className="page">
-        <p className="notice slim">
-          New Horizon never presses Submit or solves a CAPTCHA. Check every prefilled field, press Submit on their site, then confirm here. Or hand it
-          to Muse.
-        </p>
         <div className="workspace submit">
           <div className="main">
             <section className="panel flush" aria-labelledby="mine">
