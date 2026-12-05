@@ -174,7 +174,7 @@ export default async function ReviewPage({
           </div>
         ) : null}
         {waiting.length ? (
-          <p className="strip">
+          <div className="strip">
             <b>
               {waiting.length} {waiting.length === 1 ? "role is" : "roles are"}{" "}
               waiting for {waiting.length === 1 ? "its resume" : "resumes"}
@@ -188,7 +188,7 @@ export default async function ReviewPage({
             </span>
             <TailorNowButton label="Tailor now" />
             <Link href="/#timeline">See today&apos;s runs</Link>
-          </p>
+          </div>
         ) : null}
         {item && r ? (
           <div className="review-grid">
