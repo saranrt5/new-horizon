@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { approveAction, skipAction } from "../actions";
+import { approveAction, clearQueueAction, skipAction } from "../actions";
 import { ActionForm, PendingButton, TailorNowButton } from "../action-form";
-import { RoleCard } from "../role-card";
+import { GEO, RoleCard } from "../role-card";
 import { ReviewKeys } from "./keys";
 import { TopBar } from "../top-bar";
 import { SCORE_PARTS } from "@/lib/discovery/scorer";
@@ -269,6 +269,60 @@ export default async function ReviewPage({
               : "Nothing to review. The next queue is built at 6:00 AM Pacific."}
           </p>
         )}
+        {waiting.length ? (
+          <section className="panel flush" aria-labelledby="waiting-h">
+            <div className="panel-head">
+              <h2 id="waiting-h">Waiting for a resume · {waiting.length}</h2>
+              <span className="muted">Open a role to tailor or skip it on its own</span>
+            </div>
+            <div className="table-wrap">
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th scope="col">Company</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Region</th>
+                    <th scope="col">Fit</th>
+                    <th scope="col">Job post</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {waiting.map((i) => (
+                    <tr key={i.roleId}>
+                      <td>{i.company}</td>
+                      <td>
+                        <Link href={`/role/${i.roleId}`}>{i.title}</Link>
+                        {i.carriedOver ? <span className="chip tone-attention"> carried over</span> : null}
+                      </td>
+                      <td>{GEO[i.geography ?? ""] ?? "Unknown"}</td>
+                      <td>{i.fitScore ?? "–"}</td>
+                      <td>
+                        <a href={i.jdUrl} target="_blank" rel="noreferrer">
+                          Open
+                        </a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ) : null}
+        {queue.length ? (
+          <details className="panel danger">
+            <summary>Clear the queue</summary>
+            <p>
+              Drops every queued or carried-over role you have not approved ({all.length}{" "}
+              {all.length === 1 ? "role" : "roles"}), removes their unfinished tailoring tries, and marks their draft
+              resumes Skipped. Approved roles, applications, interviews, scores and run history stay. The next queue is
+              built at 6:00 AM Pacific.
+            </p>
+            <ActionForm action={clearQueueAction} className="actions">
+              <input name="confirm" placeholder="Type CLEAR" aria-label="Type CLEAR to confirm" autoComplete="off" />
+              <PendingButton label="Clear the queue" busy="Clearing…" className="button danger" />
+            </ActionForm>
+          </details>
+        ) : null}
       </div>
     </>
   );
