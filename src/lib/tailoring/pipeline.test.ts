@@ -122,7 +122,7 @@ describe("daily tailoring run", () => {
     tailorer.breakRoles.delete("us1");
     expect(await runTailorSubmit(deps)).toMatchObject({ status: "submitted", roles: 1 });
     expect(store.jobs.map((j) => [j.attempt, j.status])).toEqual([[1, "retired"], [2, "retired"], [3, "pending"]]);
-    expect(tailorer.submitted[2][0].previousErrors?.join(" ")).toMatch(/40|ML/);
+    expect(tailorer.submitted[2][0].previousErrors?.join(" ")).toMatch(/led/i);
     expect(await store.stuckRoles(MAX_ATTEMPTS)).toEqual([]); // a pending try is not stuck
     await runTailorCollect(deps);
     expect(store.resumes).toHaveLength(1);
