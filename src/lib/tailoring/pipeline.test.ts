@@ -111,7 +111,7 @@ describe("daily tailoring run", () => {
 
     await runTailorSubmit(deps);
     const retry = tailorer.submitted[1][0];
-    expect(retry.previousErrors?.join(" ")).toMatch(/40|ML/);
+    expect(retry.previousErrors?.join(" ")).toMatch(/led/i);
     await runTailorCollect(deps);
     expect(store.jobs.map((j) => j.status)).toEqual(["invalid", "invalid"]);
     expect(await runTailorSubmit(deps)).toMatchObject({ status: "nothing_to_do" });

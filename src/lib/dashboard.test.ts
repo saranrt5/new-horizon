@@ -11,16 +11,18 @@ describe("Today hot topics", () => {
     const t = hotTopics(queue, [ready], [{ company: "Acme", title: "PM" }], 10, 90);
     expect(t.map((h) => h.key)).toEqual(["receipts", "codes", "review", "submit", "facts"]);
     const review = t.find((h) => h.key === "review")!;
-    expect(review.count).toBe(3);
-    expect(review.detail).toBe("2 US, 1 other region · 1 waiting for its resume · 1 on its last day · about 15 min");
+    // The role still waiting for its resume is not review work.
+    expect(review.count).toBe(2);
+    expect(review.detail).toBe("2 US, 0 other regions · 1 on its last day · about 10 min");
     expect(t.find((h) => h.key === "facts")!.count).toBe(1);
   });
 
-  it("flags spend near the cap and hides roles already handed to Muse", () => {
+  it("flags spend near the cap and lists roles handed to Muse apart from yours", () => {
     const [handed] = sampleItems();
     handed.handedToMuse = true;
     const t = hotTopics([], [handed], [], 75, 90);
-    expect(t.map((h) => h.key)).toEqual(["spend"]);
+    expect(t.map((h) => h.key)).toEqual(["spend", "muse"]);
+    expect(t[1].title).toBe("1 application with Muse, not submitted yet");
     expect(hotTopics([], [], [], null, 90)).toEqual([]);
   });
 
@@ -58,7 +60,13 @@ describe("Today hot topics", () => {
       { company: "Databricks", title: "Sr. PM, Compute Platform" },
       { company: "Databricks", title: "Sr. PM, Databricks AI" },
     ]);
-    expect(s).toMatchObject({ count: 3, title: "3 roles could not get a resume", retry: true });
-    expect(s.detail).toMatch(/^Stripe, Staff PM, Agentic Commerce · Databricks, Sr. PM, Compute Platform and 1 more\./);
+    expect(s).toMatchObject({ count: 3, title: "3 roles have no resume yet", retry: true });
+    expect(s.detail).toMatch(/^Stripe, Staff PM, Agentic Commerce · Databricks, Sr. PM, Compute Platform and 1 more\. Both tries failed/);
+  });
+
+  it("offers Retry for roles with one failed try too", () => {
+    const [s] = stuckTopic([{ company: "Stripe", title: "Staff PM" }, { company: "Databricks", title: "Sr. PM" }], 0);
+    expect(s).toMatchObject({ count: 2, retry: true });
+    expect(s.detail).toMatch(/The last try failed or none has run yet\./);
   });
 });

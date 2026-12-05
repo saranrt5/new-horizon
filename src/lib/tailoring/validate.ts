@@ -5,7 +5,8 @@
  *
  * Rules (approved 2026-12-01, see resume-sources in project memory):
  *  - every line cites master lines, and each quote is really in those lines;
- *  - no number, acronym, tool name or "upgrade" word that the cited lines lack;
+ *  - no "upgrade" word the cited lines lack; names may come from any master line, a number from another line is flagged for the user, and one in no master fails;
+ *  - the why-company answer and the scorecard never fail the resume (their problems are warnings; a bad answer is left out);
  *  - master 2 wording wins conflicts (settled conflicts listed below);
  *  - facts found only in master 1 are flagged for the user to confirm;
  *  - master 3 lines carry no numbers and umbrella "(A, B or C)" lines never
@@ -35,6 +36,8 @@ export interface ValidationReport {
   flags: Flag[];
   wordCount: number;
   whyWordCount: number;
+  /** The why-company answer failed its checks: save the resume without it. */
+  dropWhy: boolean;
 }
 
 /** Words that change what a fact claims. Allowed only when the cited lines use them too. */
@@ -170,8 +173,12 @@ interface Pool {
 function checkClaims(path: string, text: string, support: string, errors: Issue[], pool: Pool): string[] {
   const needsConfirm: string[] = [];
   const supNums = new Set(numbersIn(support));
+  // A number from another master line (the model cited a neighbour) goes to the user to confirm; one in no master fails.
+  const poolNums = new Set(numbersIn(`${pool.solid}\n${pool.sole}`));
   for (const n of numbersIn(text)) {
-    if (!supNums.has(n)) errors.push({ code: "number_not_in_source", path, message: `"${n}" does not appear in the cited lines` });
+    if (supNums.has(n)) continue;
+    if (poolNums.has(n)) needsConfirm.push(n);
+    else errors.push({ code: "number_not_in_source", path, message: `"${n}" does not appear in any master` });
   }
   const supLower = norm(support).toLowerCase();
   // Cited lines first, then any confirmed master, then a master whose sole facts need confirming.
@@ -281,7 +288,7 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
     if (resolved.every((r) => r.master.flagSoleFacts)) {
       flags.push({ path, text: line.text, reason: `only in ${resolved[0].master.id}: confirm before using` });
     } else if (soleNums.length > 0 || borrowed.length > 0) {
-      flags.push({ path, text: line.text, reason: `${[...soleNums, ...borrowed].join(", ")} found only in a master that needs confirmation` });
+      flags.push({ path, text: line.text, reason: `${[...soleNums, ...borrowed].join(", ")}: not in the cited lines, or only in a master that needs confirmation` });
     }
   }
 
@@ -345,33 +352,41 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
 
   // "Why this company": each sentence grounded in the job post or the masters.
   let whyWordCount = 0;
+  // The answer isn't on the PDF: its problems leave the answer out instead of failing the resume.
+  const whyErrors: Issue[] = [];
+  const whyFlags: Flag[] = [];
   o.why_company.forEach((s, i) => {
     const path = `why_company[${i}]`;
     whyWordCount += words(s.text);
     if (s.jd_quotes.length + s.cites.length === 0) {
-      errors.push({ code: "why_ungrounded", path, message: "sentence quotes neither the job post nor a master" });
+      whyErrors.push({ code: "why_ungrounded", path, message: "sentence quotes neither the job post nor a master" });
       return;
     }
-    const resolved = checkCites(bank, path, s.cites, errors);
+    const resolved = checkCites(bank, path, s.cites, whyErrors);
     s.jd_quotes.forEach((q, j) => {
       if (norm(q).length < 4 || !quoteIn(q, jdText)) {
-        errors.push({ code: "quote_not_in_jd", path: `${path}.jd_quotes[${j}]`, message: `"${q}" is not in the job description` });
+        whyErrors.push({ code: "quote_not_in_jd", path: `${path}.jd_quotes[${j}]`, message: `"${q}" is not in the job description` });
       }
     });
     // The job post is support here: naming the employer and its products is the point of this answer.
-    const borrowed = checkClaims(path, s.text, [jdText, ...resolved.map((r) => r.text)].join(" \n "), errors, pool);
-    if (borrowed.length > 0) flags.push({ path, text: s.text, reason: `${borrowed.join(", ")} found only in a master that needs confirmation` });
+    const borrowed = checkClaims(path, s.text, [jdText, ...resolved.map((r) => r.text)].join(" \n "), whyErrors, pool);
+    if (borrowed.length > 0) whyFlags.push({ path, text: s.text, reason: `${borrowed.join(", ")} found only in a master that needs confirmation` });
   });
+
+  const dropWhy = whyErrors.length > 0;
+  if (dropWhy) warnings.push(...whyErrors.map((e) => ({ ...e, message: `${e.message} (why-company answer left out)` })));
+  else flags.push(...whyFlags);
 
   if (wordCount > 900) warnings.push({ code: "long", path: "", message: `${wordCount} words; 2 pages fit about 650-850` });
   if (wordCount < 450) warnings.push({ code: "short", path: "", message: `${wordCount} words; 2 pages fit about 650-850` });
   if (o.why_company.length > 0 && (whyWordCount < 100 || whyWordCount > 200)) {
     warnings.push({ code: "why_length", path: "why_company", message: `${whyWordCount} words; aim for 120-180` });
   }
-  if (o.assessment) errors.push(...checkAssessment(o.assessment));
+  // The scorecard is notes about the resume, not the resume: its arithmetic never blocks one.
+  if (o.assessment) warnings.push(...checkAssessment(o.assessment));
   if (o.summary.length < 2) warnings.push({ code: "short_summary", path: "summary", message: "summary under 2 sentences" });
 
-  return { ok: errors.length === 0, errors, warnings, flags, wordCount, whyWordCount };
+  return { ok: errors.length === 0, errors, warnings, flags, wordCount, whyWordCount, dropWhy };
 }
 
 const CREDITS = [0, 25, 50, 75, 100];

@@ -52,7 +52,7 @@ describe("grounding checks", () => {
 
   it("rejects numbers, names and stronger claims the cited lines do not have", () => {
     const o = goodOutput();
-    o.experience[0].subsections[0].bullets[0].text += " across 12 markets";
+    o.experience[0].subsections[0].bullets[0].text += " across 37 markets";
     o.experience[1].subsections[0].bullets[0].text = "Automated purchase-order creation across SAP, Coupa and ServiceNow for $9M in annual savings";
     o.experience[2].subsections[0].bullets[0].text = "Led an ML redesign of checkout as a single page, lifting conversion 11%";
     const c = codes(o);
@@ -121,9 +121,12 @@ describe("grounding checks", () => {
     const o = goodOutput();
     o.why_company.push({ text: "I have always loved Acme Pay.", jd_quotes: [], cites: [], motivation: true });
     o.why_company.push({ text: "Acme Pay is the market leader.", jd_quotes: ["the market leader in payments"], cites: [], motivation: false });
-    const c = codes(o);
-    expect(c).toContain("why_ungrounded");
-    expect(c).toContain("quote_not_in_jd");
+    // The answer is left out; the resume itself still passes.
+    const rep = validateOutput(bank(), o, JD);
+    expect(rep.errors).toEqual([]);
+    expect(rep.dropWhy).toBe(true);
+    expect(rep.warnings.map((w) => w.code)).toEqual(expect.arrayContaining(["why_ungrounded", "quote_not_in_jd"]));
+    expect(validateOutput(bank(), goodOutput(), JD).dropWhy).toBe(false);
   });
 });
 
@@ -174,13 +177,15 @@ describe("names and titles (resume-tailor claim check)", () => {
     expect(msgs.join(" ")).toMatch(/Kubernetes.*Product Director|Product Director.*Kubernetes/);
   });
 
-  it("accepts a name the masters have on another line, but not a number", () => {
+  it("accepts a name the masters have on another line; a number from another line goes to confirmation", () => {
     const o = goodOutput();
     o.experience[1].subsections[0].bullets[0].text = "Automated purchase-order creation across SAP and CyberSource for $9M in annual savings";
     o.experience[2].subsections[0].bullets[0].text += " across 40 markets";
-    const errs = validateOutput(bank(), o, JD).errors;
-    expect(errs.filter((e) => e.code === "name_not_in_source")).toEqual([]);
-    expect(errs.map((e) => e.message).join(" ")).toMatch(/"40"/);
+    const rep = validateOutput(bank(), o, JD);
+    expect(rep.errors).toEqual([]);
+    expect(rep.flags.map((f) => f.reason).join(" ")).toMatch(/40/);
+    o.experience[2].subsections[0].bullets[0].text += " and 37 countries";
+    expect(validateOutput(bank(), o, JD).errors.map((e) => e.message).join(" ")).toMatch(/"37" does not appear in any master/);
   });
 
   it("flags a name found only in master 1 for confirmation", () => {
@@ -277,7 +282,7 @@ describe("scorecard", () => {
     expect(codes({ ...goodOutput(), assessment: a() })).not.toContain("scorecard");
   });
 
-  it("rejects weights that do not sum to 90, off-step credit and bad readability", () => {
+  it("warns on weights that do not sum to 90, off-step credit and bad readability", () => {
     const x = a();
     x.criteria[0].weight = 35;
     x.criteria[1].after = 60 as never;
@@ -294,6 +299,8 @@ describe("scorecard", () => {
     y.criteria[2].weight = -5;
     y.criteria[3].weight = 35;
     expect(checkAssessment(y).map((i) => i.message).join(" | ")).toMatch(/weight -5;.*weight 0;|weight 0;.*weight -5;/);
-    expect(codes({ ...goodOutput(), assessment: x })).toContain("scorecard");
+    // A warning, never a reason to throw the resume away.
+    expect(codes({ ...goodOutput(), assessment: x })).not.toContain("scorecard");
+    expect(validateOutput(bank(), { ...goodOutput(), assessment: x }, JD).warnings.map((w) => w.code)).toContain("scorecard");
   });
 });

@@ -18,6 +18,8 @@ export interface MemRole {
   queueRank: number | null;
   /** Stands in for "an application exists for this role" (the review screen's output). */
   reviewed: boolean;
+  /** Stands in for "a tailored resume exists for this role". */
+  hasResume?: boolean;
 }
 
 /** In-memory store with the same rules as the Supabase store. For tests and dry runs. */
@@ -114,13 +116,15 @@ export class MemoryStore implements DiscoveryStore {
   }
   async queueState(date: string, freshSince: Date): Promise<QueueInput> {
     const cand = (r: MemRole) => ({ roleId: r.id, geography: r.candidate.geography, score: r.score ?? 0 });
-    const earlier = (r: MemRole) => r.queueDate !== null && r.queueDate < date && !r.reviewed;
+    const shown = (r: MemRole) => r.queueDate !== null && r.queueDate < date && !r.reviewed && (r.status === "queued" || r.status === "carried_over");
+    const earlier = (r: MemRole) => shown(r) && !!r.hasResume;
     return {
       fresh: this.roles
         .filter((r) => r.status === "new" && r.score !== null && r.discoveredAt >= freshSince)
         .map(cand),
       unreviewedYesterday: this.roles.filter((r) => r.status === "queued" && earlier(r)).map(cand),
       unreviewedCarried: this.roles.filter((r) => r.status === "carried_over" && earlier(r)).map((r) => r.id),
+      waitingForResume: this.roles.filter((r) => shown(r) && !r.hasResume).sort((a, b) => (a.queueRank ?? 0) - (b.queueRank ?? 0)).map((r) => ({ roleId: r.id, carried: r.status === "carried_over" })),
     };
   }
   async hasQueue(date: string) {

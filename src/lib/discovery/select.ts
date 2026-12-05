@@ -33,6 +33,12 @@ export interface QueueInput {
   unreviewedYesterday: RankCandidate[];
   /** Already carried over once and still not reviewed: dropped. */
   unreviewedCarried: string[];
+  /**
+   * Shown but still without a resume, so they could not be reviewed: they stay in the queue, outside the
+   * daily cap, and keep their status (a day without a resume doesn't count toward carry-over).
+   * shortcut: a role that never gets a resume stays until it is skipped; add an age limit if they pile up.
+   */
+  waitingForResume: { roleId: string; carried: boolean }[];
 }
 
 export interface QueueEntry {
@@ -62,6 +68,7 @@ function byPriority(a: RankCandidate & { carried: boolean }, b: RankCandidate & 
  * - Each other geography: up to 15, fit score above 65 only.
  * - Hard cap 40 per day, US first, then by score.
  * - A role not reviewed on its day carries over one day, then drops.
+ * - A role still waiting for its resume keeps its place after those, outside the caps.
  */
 export function selectDailyQueue(input: QueueInput, s: QueueSettings = DEFAULT_QUEUE_SETTINGS): QueueOutput {
   const limit = Math.min(Math.max(s.dailyReviewLimit, 0), 40);
@@ -94,7 +101,7 @@ export function selectDailyQueue(input: QueueInput, s: QueueSettings = DEFAULT_Q
     ...input.unreviewedYesterday.map((c) => c.roleId).filter((id) => !chosenIds.has(id)),
   ];
   return {
-    queue: chosen.map((c, i) => ({ roleId: c.roleId, rank: i + 1, carriedOver: c.carried })),
+    queue: [...chosen, ...input.waitingForResume].map((c, i) => ({ roleId: c.roleId, rank: i + 1, carriedOver: c.carried })),
     dropped,
   };
 }
