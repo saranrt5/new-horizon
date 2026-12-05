@@ -313,7 +313,7 @@ export default async function ReviewPage({
             <summary>Clear the queue</summary>
             <p>
               Drops every queued or carried-over role you have not approved ({all.length}{" "}
-              {all.length === 1 ? "role" : "roles"}), removes their unfinished tailoring tries, and marks their draft
+              {all.length === 1 ? "role" : "roles"}), removes their failed tailoring tries, and marks their draft
               resumes Skipped. Approved roles, applications, interviews, scores and run history stay. The next queue is
               built at 6:00 AM Pacific.
             </p>
