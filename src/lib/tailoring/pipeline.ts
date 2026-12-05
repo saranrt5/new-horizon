@@ -155,7 +155,7 @@ async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult
     pageCount: pdf.pages,
     fontSize: pdf.fontSize,
     gaps: r.output.gaps,
-    whyCompany: whyCompanyText(r.output),
+    whyCompany: report.dropWhy ? "" : whyCompanyText(r.output),
     report,
     lines: toSavedLines(bank, r.output, flagged),
     costUsd: r.costUsd,

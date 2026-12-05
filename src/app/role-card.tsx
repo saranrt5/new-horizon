@@ -42,7 +42,7 @@ export function RoleCard({ item, children, hideResume }: { item: Item; children?
 
       {r && r.flags.length > 0 ? (
         <div className="flag">
-          <strong>Only in master 1. Keep it only if it&apos;s true for this role:</strong>
+          <strong>Confirm: only in master 1, or a number from a line the resume didn&apos;t cite. Keep it only if it&apos;s true for this role:</strong>
           <ul>
             {r.flags.map((f) => (
               <li key={f.path}>{f.text}</li>

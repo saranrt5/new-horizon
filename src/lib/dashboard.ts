@@ -100,7 +100,7 @@ export function hotTopics(queue: Item[], ready: Item[], overdue: Overdue[], spen
       key: "facts",
       count: flagged,
       title: `Confirm facts in ${plural(flagged, "resume")}`,
-      detail: "Lines found only in master 1. Keep them only if true for the role.",
+      detail: "Facts from master 1, or numbers from a line the resume did not cite. Keep them only if true for the role.",
       action: "Confirm",
       href: "/review",
       tone: "routine",
