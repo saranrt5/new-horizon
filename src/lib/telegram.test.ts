@@ -20,7 +20,7 @@ describe("telegram alerts", () => {
   });
 
   it("reports failed resumes per tailor collect", () => {
-    const a = tailorAlerts({ batches: 1, pending: 0, saved: 1, invalid: 1, failed: 9, costUsd: 0, errors: [] }, "2026-12-03T15");
+    const a = tailorAlerts({ batches: 1, pending: 0, saved: 1, invalid: 1, failed: 9, costUsd: 0, errors: [], byBatch: [] }, "2026-12-03T15");
     expect(a.map((x) => x.event)).toEqual(["run_failed"]);
     expect(a[0].text).toContain("Tailoring failed for 10 roles (9 errored, 1 failed the checks)");
   });

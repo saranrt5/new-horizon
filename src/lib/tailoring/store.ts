@@ -113,6 +113,8 @@ export interface TailoringStore {
   pendingBatchIds(): Promise<string[]>;
   /** Roles of this batch whose job is still pending (a rerun skips the ones already finished). */
   pendingRoleIds(batchId: string): Promise<Set<string>>;
+  /** "Company · Title" for each role id, for run summaries. */
+  roleNames(roleIds: string[]): Promise<Map<string, string>>;
   finishJob(batchId: string, roleId: string, patch: JobPatch, now: Date): Promise<void>;
   /** The newest tailored resume of a role, if any. */
   resumeIdFor(roleId: string): Promise<string | null>;
