@@ -151,7 +151,8 @@ export default async function Today() {
   const cards = todayRuns(runRows, now, firstRun);
   const topics = [
     ...runTopics(cards),
-    ...stuckTopic(stuck),
+    // Nothing tailoring: every queued role without a resume needs a press, not only those that used both tries.
+    ...(busy ? stuckTopic(stuck) : stuckTopic(queue.filter((i) => !i.resume), stuck.length)),
     ...hotTopics(queue, ready, report?.overdue ?? [], spend, cap),
   ];
   const mine = ready.filter((i) => !i.handedToMuse).length;

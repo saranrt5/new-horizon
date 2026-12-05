@@ -53,7 +53,7 @@ export function RoleCard({ item, children, hideResume }: { item: Item; children?
 
       {!r ? (
         <p className="notice" style={{ margin: "0 16px 16px" }}>
-          Resume not ready yet. Tailoring runs at 7 and 10 AM Pacific.
+          Resume not ready yet. Tailor now on Review sends it, or the next tailoring run does.
         </p>
       ) : (
         <>

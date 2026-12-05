@@ -58,7 +58,13 @@ describe("Today hot topics", () => {
       { company: "Databricks", title: "Sr. PM, Compute Platform" },
       { company: "Databricks", title: "Sr. PM, Databricks AI" },
     ]);
-    expect(s).toMatchObject({ count: 3, title: "3 roles could not get a resume", retry: true });
-    expect(s.detail).toMatch(/^Stripe, Staff PM, Agentic Commerce · Databricks, Sr. PM, Compute Platform and 1 more\./);
+    expect(s).toMatchObject({ count: 3, title: "3 roles have no resume yet", retry: true });
+    expect(s.detail).toMatch(/^Stripe, Staff PM, Agentic Commerce · Databricks, Sr. PM, Compute Platform and 1 more\. Both tries failed/);
+  });
+
+  it("offers Retry for roles with one failed try too", () => {
+    const [s] = stuckTopic([{ company: "Stripe", title: "Staff PM" }, { company: "Databricks", title: "Sr. PM" }], 0);
+    expect(s).toMatchObject({ count: 2, retry: true });
+    expect(s.detail).toMatch(/The last try failed or none has run yet\./);
   });
 });
