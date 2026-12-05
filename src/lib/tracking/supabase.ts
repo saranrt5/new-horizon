@@ -78,3 +78,61 @@ export async function recentSubmissions(db: SupabaseClient, days = 3): Promise<R
     confirmedAt: r.confirmed_at,
   }));
 }
+
+export interface InterviewRow {
+  applicationId: string;
+  roleId: string;
+  company: string;
+  title: string;
+  jdUrl: string;
+  at: string;
+  resumePdf: string | null;
+  /** Gmail message id of the matched receipt, when one was matched. */
+  receiptMailId: string | null;
+  /** Everything recorded for the application, oldest first: status changes with their notes (receipt subject, interview notes). */
+  events: { at: string; actor: string; to: string; note: string | null }[];
+}
+
+/** Applications that moved to interview since `since`, with the role, the resume sent, and the application's event trail. */
+export async function interviewsSince(db: SupabaseClient, since: string): Promise<InterviewRow[]> {
+  const hits = check(
+    await db.from("application_events").select("application_id, created_at").eq("to_status", "interview").gte("created_at", since).order("created_at", { ascending: false }),
+    "read interview events",
+  ) as { application_id: string; created_at: string }[];
+  const ids = [...new Set(hits.map((h) => h.application_id))];
+  if (!ids.length) return [];
+  const [apps, events] = await Promise.all([
+    db.from("applications").select("id, role_id, confirmation_ref, roles(company, title, jd_url), tailored_resumes(pdf_path)").in("id", ids),
+    db.from("application_events").select("application_id, created_at, actor, to_status, note").in("application_id", ids).order("created_at"),
+  ]);
+  const rows = check(apps, "read interview applications") as unknown as {
+    id: string;
+    role_id: string;
+    confirmation_ref: string | null;
+    roles: { company: string; title: string; jd_url: string } | null;
+    tailored_resumes: { pdf_path: string | null } | null;
+  }[];
+  const evs = check(events, "read application events") as { application_id: string; created_at: string; actor: string; to_status: string; note: string | null }[];
+  const paths = rows.map((r) => r.tailored_resumes?.pdf_path).filter((p): p is string => !!p);
+  const signed = paths.length ? (await db.storage.from("tailored").createSignedUrls(paths, 3600)).data ?? [] : [];
+  const link = new Map(signed.filter((s) => s.path && s.signedUrl).map((s) => [s.path!, s.signedUrl]));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return ids.flatMap((id) => {
+    const r = byId.get(id);
+    if (!r) return [];
+    const pdf = r.tailored_resumes?.pdf_path;
+    return [
+      {
+        applicationId: id,
+        roleId: r.role_id,
+        company: r.roles?.company ?? "",
+        title: r.roles?.title ?? "",
+        jdUrl: r.roles?.jd_url ?? "",
+        at: hits.find((h) => h.application_id === id)!.created_at,
+        resumePdf: pdf ? (link.get(pdf) ?? null) : null,
+        receiptMailId: r.confirmation_ref?.startsWith("gmail:") ? r.confirmation_ref.slice(6) : null,
+        events: evs.filter((e) => e.application_id === id).map((e) => ({ at: e.created_at, actor: e.actor, to: e.to_status, note: e.note })),
+      },
+    ];
+  });
+}

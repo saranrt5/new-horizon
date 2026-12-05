@@ -1,7 +1,7 @@
 import { monthSpendUsd } from "@/lib/spend";
 import { getSupabase } from "@/lib/supabase";
 import { interviewBoard } from "@/lib/tracking/board";
-import { trackingReport } from "@/lib/tracking/supabase";
+import { interviewsSince, trackingReport } from "@/lib/tracking/supabase";
 import { InterviewBoard } from "../interview-board";
 import Link from "next/link";
 import { TopBar } from "../top-bar";
@@ -22,7 +22,8 @@ const COLS = [
 const day = (d: string, opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }) =>
   new Date(d).toLocaleDateString("en-US", { timeZone: "UTC", ...opts });
 
-export default async function PipelinePage() {
+export default async function PipelinePage({ searchParams }: { searchParams: Promise<{ iv?: string }> }) {
+  const { iv } = await searchParams;
   const db = getSupabase();
   if (!db)
     return (
@@ -40,6 +41,7 @@ export default async function PipelinePage() {
   const top = Math.max(1, ...weeks.map((w) => Number(w.interviews)));
   const now = new Date();
   const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7))).toISOString().slice(0, 10);
+  const interviews = iv ? await interviewsSince(db, `${monday}T00:00:00Z`) : null;
   const thisWeek = Number(weeks.find((w) => String(w.week_start) === monday)?.interviews ?? 0);
   // The view skips empty weeks, so take the last four calendar weeks by date, not the last four rows.
   const since = new Date(Date.parse(monday) - 21 * 86_400_000).toISOString().slice(0, 10);
@@ -55,11 +57,11 @@ export default async function PipelinePage() {
       </TopBar>
       <div className="page">
         <section className="kpis three" aria-label="Interviews at a glance">
-          <div className="kpi">
+          <Link className="kpi link" href={iv ? "/report" : "/report?iv=week#iv"} aria-expanded={!!iv}>
             <h2>Interviews this week</h2>
             <strong>{thisWeek}</strong>
-            <small>Week starting Monday</small>
-          </div>
+            <small>Week starting Monday · {iv ? "Hide details" : "Show details"}</small>
+          </Link>
           <div className="kpi">
             <h2>Interviews / receipts, 4 weeks</h2>
             <strong>
@@ -73,6 +75,66 @@ export default async function PipelinePage() {
             <small>{overdue.length ? "No receipt after 48 hours" : "Every receipt matched"}</small>
           </div>
         </section>
+
+        {interviews ? (
+          <section className="panel flush" id="iv" aria-labelledby="iv-h">
+            <div className="panel-head">
+              <h2 id="iv-h">Interviews this week · {interviews.length}</h2>
+              <span className="muted">Since Monday {day(monday)}</span>
+            </div>
+            {interviews.length ? (
+              <div className="table-wrap">
+                <table className="data">
+                  <thead>
+                    <tr>
+                      <th scope="col">Role</th>
+                      <th scope="col">Job post</th>
+                      <th scope="col">Resume sent</th>
+                      <th scope="col">Interview logged</th>
+                      <th scope="col">Emails and updates</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {interviews.map((r) => (
+                      <tr key={r.applicationId}>
+                        <td>
+                          <Link href={`/role/${r.roleId}`}>{r.company} · {r.title}</Link>
+                        </td>
+                        <td>
+                          <a href={r.jdUrl} target="_blank" rel="noreferrer">Open</a>
+                        </td>
+                        <td>{r.resumePdf ? <a href={r.resumePdf} target="_blank" rel="noreferrer">PDF</a> : "–"}</td>
+                        <td>{day(r.at, { weekday: "short", month: "short", day: "numeric" })}</td>
+                        <td className="wrap">
+                          <details>
+                            <summary>{r.events.length} {r.events.length === 1 ? "update" : "updates"}</summary>
+                            <ol className="trail">
+                              {r.events.map((e, n) => (
+                                <li key={n}>
+                                  <b>{day(e.at)}</b> {e.to} <span className="muted">by {e.actor}</span>
+                                  {e.note ? <div>{e.note}</div> : null}
+                                </li>
+                              ))}
+                            </ol>
+                            {r.receiptMailId ? (
+                              <a href={`https://mail.google.com/mail/u/0/#all/${r.receiptMailId}`} target="_blank" rel="noreferrer">
+                                Open the receipt email in Gmail
+                              </a>
+                            ) : (
+                              <span className="muted">No receipt email matched.</span>
+                            )}
+                          </details>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="row muted">No interviews logged since Monday. An interview counts once its status is set to Interview.</p>
+            )}
+          </section>
+        ) : null}
 
         {overdue.length ? (
           <section className="panel attention" id="receipts" aria-labelledby="receipts-h">

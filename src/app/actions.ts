@@ -298,3 +298,36 @@ export async function telegramTestAction(fd: FormData): Promise<ActionResult> {
       : "Test sent. Check Telegram.";
   });
 }
+
+/**
+ * Clears today's review queue: every queued or carried-over role you have not approved is dropped,
+ * its failed tailoring tries are removed (pending ones stay so their spend is still recorded), and its draft resumes become Skipped.
+ * Approved roles, applications, interviews, scores and run history are not touched. Needs the word CLEAR typed.
+ */
+export async function clearQueueAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    if (String(fd.get("confirm") ?? "").trim().toUpperCase() !== "CLEAR") throw new Error("Type CLEAR to confirm. Nothing was changed.");
+    const db = getSupabase();
+    if (!db) throw new Error("Database is not configured");
+    const { data: roles, error } = await db.from("roles").select("id").in("status", ["queued", "carried_over"]);
+    if (error) throw new Error(`read queue: ${error.message}`);
+    const { data: apps, error: e2 } = await db.from("applications").select("role_id").in("role_id", (roles ?? []).map((r) => r.id));
+    if (e2) throw new Error(`read applications: ${e2.message}`);
+    const approved = new Set((apps ?? []).map((a) => a.role_id));
+    const ids = (roles ?? []).map((r) => r.id).filter((id) => !approved.has(id));
+    if (!ids.length) return "The queue is already empty.";
+    const steps = [
+      // Pending tries stay: their batch is already paid for, and collecting it records the real spend. Their resumes land on dropped roles, so Review never shows them.
+      ["remove finished-but-failed tailoring tries", () => db.from("tailoring_jobs").delete().in("role_id", ids).not("status", "in", "(done,pending)")],
+      ["skip draft resumes", () => db.from("tailored_resumes").update({ status: "rejected" }).in("role_id", ids).eq("status", "draft")],
+      ["drop queued roles", () => db.from("roles").update({ status: "dropped", queue_rank: null }).in("id", ids)],
+    ] as const;
+    for (const [what, run] of steps) {
+      const { error: e } = await run();
+      if (e) throw new Error(`${what}: ${e.message}`);
+    }
+    revalidatePath("/review");
+    revalidatePath("/");
+    return `Cleared ${ids.length} ${ids.length === 1 ? "role" : "roles"} from the queue. The next queue is built at 6:00 AM Pacific.`;
+  });
+}

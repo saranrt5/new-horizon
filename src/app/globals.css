@@ -2020,3 +2020,13 @@ a[aria-disabled="true"] {
 
 /* Settings & runs (Stitch V6 12) */
 .section-title { margin: 32px 0 12px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 18px; scroll-margin-top: 80px; }
+
+/* Review: clear the queue (typed confirmation) */
+details.danger { border-color: color-mix(in srgb, var(--red) 30%, var(--border)); }
+details.danger summary { cursor: pointer; font-weight: 600; color: var(--red); }
+details.danger p { margin: 8px 0 12px; }
+details.danger input { min-height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); }
+a.kpi.link { color: inherit; text-decoration: none; }
+a.kpi.link:hover { border-color: var(--border-strong, #8c9a97); }
+.trail { margin: 8px 0; padding-left: 18px; font-size: 13px; }
+.trail li { margin-bottom: 4px; }
