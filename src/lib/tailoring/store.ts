@@ -30,7 +30,8 @@ export interface TailorTask {
   previousErrors?: string[];
 }
 
-export type JobStatus = "pending" | "done" | "invalid" | "failed";
+/** "retired": a failed try set aside by Retry now. Kept for the record; it no longer counts toward the try limit. */
+export type JobStatus = "pending" | "done" | "invalid" | "failed" | "retired";
 
 export interface JobPatch {
   status: Exclude<JobStatus, "pending">;
@@ -93,13 +94,13 @@ export interface TailoringStore {
   getSources(): Promise<Sources | null>;
   /**
    * Queued roles (today's or carried over) with no tailored resume and no
-   * pending job, whose earlier attempts number fewer than `maxAttempts`;
+   * pending job, whose unretired attempts number fewer than `maxAttempts`;
    * queue order. Retries carry the previous attempt's errors.
    */
   rolesToTailor(limit: number, maxAttempts: number): Promise<TailorTask[]>;
   /** Queued roles with no resume and no pending job that have used all `maxAttempts` tries; queue order. */
   stuckRoles(maxAttempts: number): Promise<StuckRole[]>;
-  /** Deletes these roles' finished failed tries, so the next submit starts them again at attempt 1. */
+  /** Marks these roles' finished failed tries retired, so the next submit gets fresh tries (attempt numbers keep counting up). */
   clearFailedTries(roleIds: string[]): Promise<void>;
   jdText(roleId: string): Promise<string>;
   monthToDateSpendUsd(now: Date): Promise<number>;
