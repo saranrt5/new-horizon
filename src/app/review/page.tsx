@@ -8,7 +8,24 @@ import { SCORE_PARTS } from "@/lib/discovery/scorer";
 import { isUS } from "@/lib/rules";
 import { reviewStore } from "@/lib/review/server";
 import type { Item } from "@/lib/review/store";
-import { todayRuns } from "@/lib/runs";
+import { busyLine, pendingTailoring, tailoringState, todayRuns, type TailorState } from "@/lib/runs";
+import { getSupabase } from "@/lib/supabase";
+import { MAX_ATTEMPTS } from "@/lib/tailoring/pipeline";
+import { RefreshEvery } from "../refresh-every";
+
+const pt = (d: Date) => d.toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" });
+/** A waiting role's tailoring status in words. */
+function stateText(s: TailorState | undefined): { text: string; tone?: string; title?: string } {
+  if (!s || s.status === "retired") return { text: "Not sent yet" };
+  if (s.status === "pending") return { text: `Tailoring · sent ${pt(s.at)}`, tone: "teal" };
+  if (s.status === "done") return { text: "Ready", tone: "good-ink" };
+  const why = s.error ?? "no reason saved";
+  return {
+    text: `Try ${s.attempt} of ${MAX_ATTEMPTS} failed: ${why.length > 90 ? `${why.slice(0, 90)}…` : why}`,
+    tone: "amber",
+    title: why,
+  };
+}
 
 const TABS = [
   ["all", "All"],
@@ -108,6 +125,13 @@ export default async function ReviewPage({
   const at_ = (n: number) =>
     `/review?${tab === "all" ? "" : `tab=${tab}&`}i=${n}`;
   const waiting = queue.filter((i) => !i.resume);
+  const db = getSupabase();
+  const [busy, states] = db
+    ? await Promise.all([
+        pendingTailoring(db).catch(() => null),
+        tailoringState(db, waiting.map((i) => i.roleId)).catch(() => new Map<string, TailorState>()),
+      ])
+    : [null, new Map<string, TailorState>()];
   // Schedule only: the next tailor cron still ahead today.
   const nextTailor = todayRuns([], new Date()).find((c) => c.job === "tailor" && c.status === "upcoming");
   const r = item?.resume;
@@ -179,14 +203,22 @@ export default async function ReviewPage({
               {waiting.length} {waiting.length === 1 ? "role is" : "roles are"}{" "}
               waiting for {waiting.length === 1 ? "its resume" : "resumes"}
             </b>
-            <span>
-              Next automatic try{" "}
-              {nextTailor
-                ? nextTailor.at.toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" })
-                : "tomorrow 7:00 AM"}{" "}
-              Pacific
-            </span>
-            <TailorNowButton label="Tailor now" />
+            {busy ? (
+              <>
+                <span role="status">
+                  <i className="spinner" aria-hidden="true" /> {busyLine(busy)}
+                </span>
+                <TailorNowButton label="Collect now" />
+                <RefreshEvery ms={60_000} />
+              </>
+            ) : (
+              <>
+                <span>
+                  Next automatic try {nextTailor ? pt(nextTailor.at) : "tomorrow 7:00 AM"} Pacific
+                </span>
+                <TailorNowButton label="Tailor now" />
+              </>
+            )}
             <Link href="/#timeline">See today&apos;s runs</Link>
           </div>
         ) : null}
@@ -283,6 +315,7 @@ export default async function ReviewPage({
                     <th scope="col">Role</th>
                     <th scope="col">Region</th>
                     <th scope="col">Fit</th>
+                    <th scope="col">Status</th>
                     <th scope="col">Job post</th>
                   </tr>
                 </thead>
@@ -296,6 +329,14 @@ export default async function ReviewPage({
                       </td>
                       <td>{GEO[i.geography ?? ""] ?? "Unknown"}</td>
                       <td>{i.fitScore ?? "–"}</td>
+                      {(() => {
+                        const st = stateText(states.get(i.roleId));
+                        return (
+                          <td className={st.tone} title={st.title}>
+                            {st.text}
+                          </td>
+                        );
+                      })()}
                       <td>
                         <a href={i.jdUrl} target="_blank" rel="noreferrer">
                           Open

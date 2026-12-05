@@ -4,6 +4,7 @@ import { hotTopics, runTopics, stuckTopic } from "@/lib/dashboard";
 import { reviewStore } from "@/lib/review/server";
 import {
   pacificDay,
+  busyLine,
   pendingTailoring,
   todayRuns,
   type RunCard,
@@ -565,10 +566,7 @@ export default async function Today() {
                   <li>
                     <i className="spinner" aria-hidden="true" />
                     <span>
-                      Tailoring{" "}
-                      {busy.count === 1 ? "1 resume" : `${busy.count} resumes`}{" "}
-                      · sent {time(busy.since)} · collected by the next
-                      tailoring run
+                      {busyLine(busy, now)}
                     </span>
                     <TailorNowButton label="Collect now" />
                   </li>

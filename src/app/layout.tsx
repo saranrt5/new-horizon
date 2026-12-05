@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { reviewStore } from "@/lib/review/server";
 import { monthSpendUsd } from "@/lib/spend";
-import { pendingTailoring } from "@/lib/runs";
+import { busyLine, pendingTailoring } from "@/lib/runs";
 import { getSupabase } from "@/lib/supabase";
 import { Nav } from "./nav";
 import { NotOnToday } from "./not-on-today";
@@ -79,9 +79,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <NotOnToday>
                 <p className="busy-banner" role="status">
                   <i className="spinner" aria-hidden="true" />
-                  Tailoring {busy.count === 1 ? "1 resume" : `${busy.count} resumes`} · sent{" "}
-                  {busy.since.toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" })} · collected by the
-                  next tailoring run
+                  {busyLine(busy)}
                   <Link href="/settings#runs">View</Link>
                   {/* shortcut: only refreshes while the banner shows; a batch a cron sends appears on the next full load. */}
                   <RefreshEvery ms={60_000} />

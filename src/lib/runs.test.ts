@@ -1,6 +1,6 @@
 import { describe as group, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addCollect, attachCollect, describe, todayRuns, type RunRow } from "./runs";
+import { addCollect, attachCollect, busyLine, describe, todayRuns, type RunRow } from "./runs";
 
 const now = new Date("2026-12-03T21:40:00Z"); // 1:40 PM Pacific
 const row = (job: RunRow["job"], hour: number, ok: boolean | null, summary: RunRow["summary"] = null, error: string | null = null): RunRow => ({
@@ -118,5 +118,17 @@ group("attachCollect", () => {
     expect(got["1"]).toMatchObject({ saved: 1, invalid: 1, failedRoles: ["Stripe · PM"] });
     expect(got["9"]).toMatchObject({ saved: 2 });
     expect(got["2"]).toBeUndefined();
+  });
+});
+
+group("busyLine", () => {
+  it("says how many came back and when the next 5-minute check is", () => {
+    const since = new Date("2026-12-05T02:04:34Z");
+    const line = busyLine({ count: 4, since, total: 4, ready: 0, failed: 0 }, new Date("2026-12-05T02:12:00Z"));
+    expect(line).toBe("Tailoring 4 resumes · sent 6:04 PM · 0 of 4 ready · checking every 5 min, last 6:10 PM, next ~6:15 PM");
+  });
+  it("skips 'last' before the first check after sending", () => {
+    const line = busyLine({ count: 1, since: new Date("2026-12-05T02:04:34Z"), total: 1, ready: 0, failed: 0 }, new Date("2026-12-05T02:04:50Z"));
+    expect(line).toContain("checking every 5 min, next ~6:05 PM");
   });
 });
