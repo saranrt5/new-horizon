@@ -22,7 +22,7 @@ async function counts(): Promise<Record<string, number>> {
   if (!store) return {};
   try {
     const [queue, ready] = await Promise.all([store.queue(), store.readyToApply()]);
-    return { "/review": queue.length, "/apply": ready.filter((i) => !i.handedToMuse).length };
+    return { "/review": queue.filter((i) => i.resume).length, "/apply": ready.filter((i) => !i.handedToMuse).length };
   } catch {
     return {};
   }
