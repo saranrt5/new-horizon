@@ -199,31 +199,6 @@ export default async function ReviewPage({
             ))}
           </div>
         ) : null}
-        {waiting.length ? (
-          <div className="strip">
-            <b>
-              {waiting.length} {waiting.length === 1 ? "role is" : "roles are"}{" "}
-              waiting for {waiting.length === 1 ? "its resume" : "resumes"}
-            </b>
-            {busy ? (
-              <>
-                <span role="status">
-                  <i className="spinner" aria-hidden="true" /> {busyLine(busy)}
-                </span>
-                <TailorNowButton label="Collect now" />
-                <RefreshEvery ms={60_000} />
-              </>
-            ) : (
-              <>
-                <span>
-                  Next automatic try {nextTailor ? pt(nextTailor.at) : "tomorrow 7:00 AM"} Pacific
-                </span>
-                <TailorNowButton label="Tailor now" />
-              </>
-            )}
-            <Link href="/#timeline">See today&apos;s runs</Link>
-          </div>
-        ) : null}
         {item && r ? (
           <div className="review-grid">
             <section className="panel review-summary"><RoleSummary item={item} /></section>
@@ -269,6 +244,31 @@ export default async function ReviewPage({
               : "Nothing to review. The next queue is built at 6:00 AM Pacific."}
           </p>
         )}
+        {waiting.length ? (
+          <div className="strip">
+            <b>
+              {waiting.length} {waiting.length === 1 ? "role is" : "roles are"}{" "}
+              waiting for {waiting.length === 1 ? "its resume" : "resumes"}
+            </b>
+            {busy ? (
+              <>
+                <span role="status">
+                  <i className="spinner" aria-hidden="true" /> {busyLine(busy)}
+                </span>
+                <TailorNowButton label="Collect now" />
+                <RefreshEvery ms={60_000} />
+              </>
+            ) : (
+              <>
+                <span>
+                  Next automatic try {nextTailor ? pt(nextTailor.at) : "tomorrow 7:00 AM"} Pacific
+                </span>
+                <TailorNowButton label="Tailor now" />
+              </>
+            )}
+            <Link href="/#timeline">See today&apos;s runs</Link>
+          </div>
+        ) : null}
         {waiting.length ? (
           <section className="panel flush" aria-labelledby="waiting-h">
             <div className="panel-head">

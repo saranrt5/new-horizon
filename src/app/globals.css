@@ -1257,6 +1257,7 @@ kbd {
 }
 .settings-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-top: 8px;
 }
@@ -2051,4 +2052,17 @@ h2, .who, .document-head, .file-hash, .role-summary, .meta code { overflow-wrap:
   .outcomes-page .kpis.three { grid-template-columns: 1fr 1fr; }
   .outcomes-page .kpis.three > :first-child { grid-column: 1 / -1; }
   .kpi h2 { white-space: normal; }
+}
+
+
+.settings-form label:has(input[type="file"]),
+.settings-form label:has(input[type="url"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.settings-form input:is([type="file"], [type="url"]) {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
 }
