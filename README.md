@@ -131,12 +131,7 @@ approved Greenhouse, Lever and Ashby applications from `GET /api/apply`. Use **A
   (react-select style comboboxes, remote location search, Ashby yes/no buttons, file upload) and
   runs the packaged extension against a routed Greenhouse page.
 
-**Emailed-code setup (one time, free):** in Google Cloud console create a project, enable the
-Gmail API, set the OAuth consent screen to External / Testing with your mailbox as the only test
-user and the `gmail.readonly` scope, then create an OAuth client id of type *Web application*
-with redirect URI `https://<extension id>.chromiumapp.org/` (the id is on `chrome://extensions`;
-it changes if the folder moves). Paste the client id into the popup's Settings. The extension
-refuses to read a mailbox other than the email on the form.
+**Connect the job-search mailbox.** The release includes the public TrackWise OAuth client and the New Horizon site address. Load the unpacked extension in Chrome, open Settings, enter the New Horizon app password and the job-search Gmail address, then choose **Save and check receipts**. Grant read-only Gmail access to that account. Chrome uses the fixed redirect `https://pbdbdohmplkleiogmkidkdmoednnnnbb.chromiumapp.org/`. The extension verifies the mailbox and checks receipts when its popup opens and every 30 minutes while Chrome runs.
 
 ## Muse MCP endpoint (`/api/mcp`, `src/lib/muse`)
 

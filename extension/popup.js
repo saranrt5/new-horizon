@@ -2,7 +2,10 @@ const $ = (id) => document.getElementById(id);
 $("redirect").textContent = chrome.identity.getRedirectURL();
 const keys = ["appUrl", "password", "clientId", "mailbox"];
 
-chrome.storage.local.get(keys).then((s) => keys.forEach((k) => ($(k).value = s[k] || "")));
+chrome.storage.local.get(NH_DEFAULTS).then((s) => {
+  keys.forEach((k) => ($(k).value = s[k] || ""));
+  if (!s.password || !s.mailbox) $("settings").open = true;
+});
 $("save").onclick = async () => {
   await chrome.storage.local.set(Object.fromEntries(keys.map((k) => [k, $(k).value.trim()])));
   load();
@@ -50,7 +53,10 @@ checkMail();
 // Matches employer receipt emails to submitted applications each time the popup opens.
 async function checkMail() {
   const r = await chrome.runtime.sendMessage({ type: "confirmations" });
-  if (r.skipped) return ($("mail").textContent = "Receipt check is off: set the mailbox and Google client id.");
+  const {lastReceiptMatch, mailbox, appUrl} = await chrome.storage.local.get(["lastReceiptMatch", "mailbox", "appUrl"]);
+  $("lastMatch").textContent = lastReceiptMatch && lastReceiptMatch.mailbox === mailbox && lastReceiptMatch.appUrl === appUrl
+    ? `Last matched: ${lastReceiptMatch.employers.join(", ")} · ${new Date(lastReceiptMatch.at).toLocaleString()}` : "";
+  if (r.skipped) return ($("mail").textContent = "Enter your New Horizon password and job-search Gmail address in Settings, then save to connect.");
   if (r.error) return ($("mail").textContent = "Receipt check failed: " + r.error);
   const late = r.overdue.map((o) => o.company).join(", ");
   $("mail").textContent = `${r.confirmed.length} receipt${r.confirmed.length === 1 ? "" : "s"} matched.` + (late ? ` No receipt after 48 hours: ${late}.` : "");
