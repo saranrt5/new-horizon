@@ -131,3 +131,46 @@ test("emailed code: Muse is the backup when the extension can't read the mailbox
     await ctx.close();
   }
 });
+
+test("explicit popup authorization files one native form and stops for consent, unanswered fields, CAPTCHA or a different PDF", async () => {
+  const ctx = await chromium.launchPersistentContext("", {channel:"chromium",args:[`--disable-extensions-except=${here("..")}`,`--load-extension=${here("..")}`]});
+  try {
+    const {createHash} = await import("node:crypto");
+    const pdf = Buffer.from("%PDF-1.4 fixture");
+    const hash = createHash("sha256").update(pdf).digest("hex");
+    const app = {applicationId:"app1",company:"Example",title:"PM",applyUrl:"https://jobs.lever.co/example/55173848-5c20-4cea-a320-7248d51796bc",answers:[{key:"contact.name",answer:"Jane Example"}],
+      resume:{id:"r1",status:"approved",fileName:"Resume.pdf",pdfUrl:"https://test.supabase.co/resume.pdf",pdfSha256:hash}};
+    const actions = [];
+    await ctx.route("http://localhost:3000/api/apply",r=>r.fulfill({json:{applications:[app]}}));
+    await ctx.route("http://localhost:3000/api/apply/filing",r=>{
+      const {action} = r.request().postDataJSON();
+      actions.push(action);
+      return r.fulfill({json:action === "claim" ? {claim:"once"}:{submitted:true}});
+    });
+    await ctx.route(app.resume.pdfUrl,r=>r.fulfill({body:pdf,contentType:"application/pdf"}));
+    await ctx.route(app.applyUrl,r=>r.fulfill({contentType:"text/html",body:'<form onsubmit="event.preventDefault();this.replaceWith(Object.assign(document.createElement(\'h1\'),{textContent:\'Application submitted\'}))"><label>Full name<input name="name"></label><label>Resume<input type="file"></label><button type="submit">Submit application</button></form>'}));
+    const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+    await sw.evaluate(()=>chrome.storage.local.set({appUrl:"http://localhost:3000",password:"fixture"}));
+    const page = await ctx.newPage();
+    await page.goto(app.applyUrl);
+    await page.waitForSelector("#nh-panel");
+    const popup = await ctx.newPage();
+    await popup.goto(new URL("popup.html",sw.url()).href);
+    const send = () => popup.evaluate(async ({url,hash})=>{
+      const [tab] = await chrome.tabs.query({url});
+      return chrome.tabs.sendMessage(tab.id,{type:"authorizeFiling",applicationId:"app1",hash},{frameId:0});
+    },{url:app.applyUrl,hash});
+    for (const html of ['<p>By submitting, I agree to the terms</p>','<label>Unknown question<input></label>','<div class="g-recaptcha"></div>']) {
+      await page.locator("form").evaluate((el,h)=>el.insertAdjacentHTML("beforeend",h),html);
+      assert.ok((await send()).error);
+      await page.locator("form > :last-child").evaluate(el=>el.remove());
+    }
+    await page.locator("input[type=file]").setInputFiles({name:"Resume.pdf",mimeType:"application/pdf",buffer:Buffer.from("changed")});
+    assert.ok((await send()).error);
+    assert.deepEqual(actions,[]);
+    await page.locator("input[type=file]").setInputFiles({name:"Resume.pdf",mimeType:"application/pdf",buffer:pdf});
+    assert.match((await send()).message,/acknowledged/);
+    assert.ok((await send()).error);
+    assert.deepEqual(actions,["claim","finish"]);
+  } finally { await ctx.close(); }
+});

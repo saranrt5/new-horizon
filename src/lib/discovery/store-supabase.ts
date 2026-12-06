@@ -141,7 +141,8 @@ export class SupabaseStore implements DiscoveryStore {
 
   async rolesToScore(limit: number): Promise<ScoreTask[]> {
     // Scored and in-flight roles are excluded in the query, before the limit, so they can't fill the window.
-    const pending = (await this.pendingRuns()).flatMap((r) => r.roleIds);
+    const held = check(await this.db.from("discovery_runs").select("scoring_role_ids").in("status", ["running", "scoring", "failed"]).neq("scoring_role_ids", "{}"), "read scoring reservations");
+    const pending = (held ?? []).flatMap((r) => r.scoring_role_ids as string[]);
     let q = this.db
       .from("unscored_new_roles")
       .select("id, company, title, jd_text, geography, discovered_at, added_by")
@@ -176,6 +177,11 @@ export class SupabaseStore implements DiscoveryStore {
         .lt("started_at", before.toISOString()),
       "fail stale runs",
     );
+  }
+
+  async reserveScoring(id: string, roleIds: string[], cost: number) {
+    check(await this.db.from("discovery_runs").update({ scoring_role_ids: roleIds, estimated_cost_usd: cost })
+      .eq("id", id).eq("status", "running").eq("scoring_role_ids", "{}").select("id").single(), "reserve scoring");
   }
 
   async finishRun(id: string, patch: RunPatch, now: Date) {

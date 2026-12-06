@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { approveAction, clearQueueAction, skipAction } from "../actions";
+import { firstDraftAction, approveAction, clearQueueAction, skipAction } from "../actions";
 import { ActionForm, PendingButton, TailorNowButton } from "../action-form";
 import { ResumePreview } from "../resume-preview";
 import { GEO, RoleCard, RoleSummary } from "../role-card";
@@ -243,6 +243,9 @@ export default async function ReviewPage({
               ? "Nothing to decide yet: every queued role is still waiting for its resume."
               : "Nothing to review. The next queue is built at 6:00 AM Pacific."}
           </p>
+        )}
+        {db && !all.length && !(await db.from("tailored_resumes").select("id").eq("prompt_version","tailor-v5.1-prompt-v2").limit(1)).data?.length && (
+          <ActionForm action={firstDraftAction}><PendingButton label="Tailor first v2 résumé" busy="Requesting draft…" /></ActionForm>
         )}
         {waiting.length ? (
           <div className="strip">

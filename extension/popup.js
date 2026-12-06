@@ -1,4 +1,5 @@
 const $ = (id) => document.getElementById(id);
+$("redirect").textContent = chrome.identity.getRedirectURL();
 const keys = ["appUrl", "password", "clientId", "mailbox"];
 
 chrome.storage.local.get(keys).then((s) => keys.forEach((k) => ($(k).value = s[k] || "")));
@@ -24,6 +25,21 @@ async function load() {
         } else await chrome.tabs.create({ url: a.applyUrl });
       };
       li.append(`${a.company}: ${a.title} `, b);
+      if (a.resume?.pdfSha256 && !a.handedToMuse && !a.filingAttempted) {
+        const authorize = Object.assign(document.createElement("button"), {textContent: "Authorize filing"});
+        const status = document.createElement("div");
+        authorize.onclick = async () => {
+          const tab = NH.findTab(await chrome.tabs.query({active:true, currentWindow:true}), a.applyUrl);
+          if (!tab) { status.textContent = "Open this employer form first."; return; }
+          if (!confirm(`File ${a.title} at ${a.company} with ${a.resume.fileName}?\nApproved SHA-256: ${a.resume.pdfSha256}`)) return;
+          authorize.disabled = true;
+          try {
+            const result = await chrome.tabs.sendMessage(tab.id, {type:"authorizeFiling", applicationId:a.applicationId, hash:a.resume.pdfSha256}, {frameId:0});
+            status.textContent = result?.message || result?.error || "Check the employer receipt before continuing.";
+          } catch { status.textContent = "Check the form and employer receipt. A completed filing will not be retried."; }
+        };
+        li.append(authorize, status);
+      }
       return li;
     }),
   );

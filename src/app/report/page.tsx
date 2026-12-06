@@ -1,3 +1,5 @@
+import { ActionForm, PendingButton } from "../action-form";
+import { matchReceiptAction } from "../actions";
 import { monthSpendUsd } from "@/lib/spend";
 import { getSupabase } from "@/lib/supabase";
 import { interviewBoard } from "@/lib/tracking/board";
@@ -32,11 +34,12 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         <div className="page"><p className="notice">Database not connected yet, so there is nothing to report.</p></div>
       </>
     );
-  const [{ weeks, overdue }, spend, { data: recent }, board] = await Promise.all([
+  const [{ weeks, overdue }, spend, { data: recent }, board, settings] = await Promise.all([
     trackingReport(db),
     monthSpendUsd(db, new Date()),
     db.from("roles").select("id, company, title, status, created_at").order("created_at", { ascending: false }).limit(25),
     interviewBoard(db).catch(() => []),
+    db.from("app_settings").select("weekly_interview_target").single(),
   ]);
   const oldestFirst = [...weeks].reverse();
   const top = Math.max(1, ...weeks.map((w) => Number(w.interviews)));
@@ -60,8 +63,8 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         <section className="kpis three" aria-label="Interviews at a glance">
           <Link className="kpi link" href={iv ? "/report" : "/report?iv=week#iv"} aria-expanded={!!iv}>
             <h2>Interviews this week</h2>
-            <strong>{thisWeek}</strong>
-            <small>Week starting Monday · {iv ? "Hide details" : "Show details"}</small>
+            <strong>{thisWeek} / {settings.data?.weekly_interview_target ?? 3}</strong>
+            <small>Weekly target · Monday start · {iv ? "Hide details" : "Show details"}</small>
           </Link>
           <div className="kpi">
             <h2>Interviews / receipts, 4 weeks</h2>
@@ -76,6 +79,18 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
             <small>{overdue.length ? "No receipt after 48 hours" : "Every receipt matched"}</small>
           </div>
         </section>
+
+        <details className="panel">
+          <summary>Match a Gmail receipt</summary>
+          <p>If the extension is offline, enter one receipt from your job-search mailbox.</p>
+          <ActionForm action={matchReceiptAction} className="settings-form">
+            <label>Gmail message link<input type="url" name="link" required /></label>
+            <label>Received time with time zone<input name="received" placeholder="2026-12-06 01:19 UTC" required /></label>
+            <label>Email subject<input name="subject" maxLength={300} required /></label>
+            <label>Receipt excerpt with employer and role<textarea name="excerpt" maxLength={500} required /></label>
+            <PendingButton label="Match receipt" busy="Checking receipt…" />
+          </ActionForm>
+        </details>
 
         {interviews ? (
           <section className="panel flush" id="iv" aria-labelledby="iv-h">

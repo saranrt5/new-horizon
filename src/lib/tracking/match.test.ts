@@ -24,9 +24,9 @@ describe("matchConfirmations", () => {
     expect(got).toEqual({ "cb-risk": "m2", "cb-pay": "m1", affirm: "m3" });
   });
 
-  it("uses each email once and falls back to the earliest application", () => {
+  it("leaves a generic receipt pending when several applications fit", () => {
     const mails = [mail("m1", "no-reply@greenhouse.io", "Thanks for applying to Coinbase", "2026-12-01T17:30:00Z")];
-    expect(matchConfirmations(pending, mails).map((m) => m.applicationId)).toEqual(["cb-risk"]);
+    expect(matchConfirmations(pending, mails).map((m) => m.applicationId)).toEqual([]);
   });
 
   it("needs the whole company name, not a fragment of another word", () => {

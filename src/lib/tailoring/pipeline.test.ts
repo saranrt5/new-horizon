@@ -278,3 +278,10 @@ describe("a batch that failed as a whole", () => {
     expect(await store.rolesToTailor(60, 2)).toHaveLength(2);
   });
 });
+
+it("never selects or sends work when tailoring is paused at zero", async () => {
+  const {store, deps} = setup([role("zero","usa",1)]);
+  store.settings.dailyTailoringLimit = 0;
+  store.rolesToTailor = async () => { throw Error("unexpected selection"); };
+  expect(await runTailorSubmit(deps)).toEqual({status:"nothing_to_do"});
+});

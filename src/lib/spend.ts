@@ -9,7 +9,7 @@ export async function monthSpendUsd(db: SupabaseClient, now: Date): Promise<numb
   const [used, jobs, runs] = await Promise.all([
     db.from("ai_usage").select("cost_usd").like("model", "claude-%").gte("created_at", start),
     db.from("tailoring_jobs").select("cost_usd:estimated_cost_usd").eq("status", "pending"),
-    db.from("discovery_runs").select("cost_usd:estimated_cost_usd").eq("status", "scoring"),
+    db.from("discovery_runs").select("cost_usd:estimated_cost_usd").in("status", ["scoring", "running", "failed"]).neq("scoring_role_ids", "{}"),
   ]);
   let total = 0;
   for (const res of [used, jobs, runs]) {

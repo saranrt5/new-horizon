@@ -216,7 +216,7 @@ export async function runDiscover(deps: PipelineDeps): Promise<DiscoverReport> {
     const filtered: Record<string, number> = {};
     for (const c of fresh) if (c.filterReason) filtered[c.filterReason] = (filtered[c.filterReason] ?? 0) + 1;
 
-    const scoring = await sendScoring(deps, now());
+    const scoring = await sendScoring(deps, now(), runId);
     const report: DiscoverReport = {
       runId,
       fetched: postings.length,
@@ -246,7 +246,7 @@ export async function runDiscover(deps: PipelineDeps): Promise<DiscoverReport> {
   }
 }
 
-async function sendScoring(deps: PipelineDeps, now: Date) {
+async function sendScoring(deps: PipelineDeps, now: Date, runId: string) {
   const { store, scorer } = deps;
   const settings = await store.getSettings();
   const none = (note: string) => ({ batchId: null, roleIds: [] as string[], cost: 0, note });
@@ -266,6 +266,8 @@ async function sendScoring(deps: PipelineDeps, now: Date) {
   if (!tasks.length) return none(`monthly cap reached ($${spent.toFixed(2)} of $${settings.monthlySpendCapUsd})`);
 
   const cost = estimateBatchCost(tasks, masters);
+  // Keep the reservation on an uncertain provider result so a retry cannot bill these roles twice.
+  await store.reserveScoring(runId, tasks.map((t) => t.roleId), cost);
   const batchId = await scorer.submit(tasks, masters);
   return { batchId, roleIds: tasks.map((t) => t.roleId), cost, note: undefined };
 }

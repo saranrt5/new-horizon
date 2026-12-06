@@ -200,6 +200,7 @@ export async function saveLimitsAction(fd: FormData): Promise<ActionResult> {
     if (!db) throw new Error("Database is not configured");
     const row: Record<string, number> = {};
     for (const [k, label, min, max] of LIMITS) {
+      if (k === "weekly_interview_target" && !fd.has(k)) continue;
       const n = Number(fd.get(k));
       if (!Number.isInteger(n) || n < min || n > max)
         throw new Error(
@@ -219,6 +220,7 @@ export async function saveLimitsAction(fd: FormData): Promise<ActionResult> {
     const { error } = await db.from("app_settings").update(row).eq("id", true);
     if (error) throw new Error(error.message);
     revalidatePath("/settings");
+    revalidatePath("/report");
     return saved("Limits");
   });
 }
@@ -366,5 +368,41 @@ export async function importHiringCafeCsvAction(fd: FormData): Promise<ActionRes
     });
     const head = `${rows.length} rows: ${count("added")} added, ${count("promoted")} moved up, ${count("exists")} already in, ${count("held")} held back by your rules, ${count("error")} skipped. New ones are scored in the next 2 AM run and shown first.`;
     return [head, ...lines].join("\n");
+  });
+}
+
+export async function firstDraftAction(): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = getSupabase();
+    if (!db) throw Error("Database unavailable");
+    const {error} = await db.rpc("queue_first_v2_role");
+    if (error) throw Error(error.message);
+    const run = await submitTailoringNow();
+    revalidatePath("/review");
+    return run?.submitted.status === "submitted" ? "First v2 draft requested. Review will show the checked PDF." : run?.submitted.reason ?? "Check the queued role and run history.";
+  });
+}
+
+/** Manual Gmail fallback for the same matcher used by the read-only Chrome integration. */
+export async function matchReceiptAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const {matchConfirmations} = await import("@/lib/tracking/match");
+    const {pendingConfirmations, recordConfirmation, usedReceipts} = await import("@/lib/tracking/supabase");
+    const db = getSupabase();
+    if (!db) throw Error("Database unavailable");
+    const url = new URL(field(fd,"link"));
+    const id = url.hash.match(/^#(?:all|inbox)\/([a-f0-9]{12,32})$/i)?.[1];
+    if (url.origin !== "https://mail.google.com" || !id) throw Error("Enter the Gmail message link with its hexadecimal message ID.");
+    if ((await usedReceipts(db,[id])).size) return "This receipt is already recorded.";
+    const date = Date.parse(field(fd,"received"));
+    if (!Number.isFinite(date) || date > Date.now()) throw Error("Check the receipt date and time zone.");
+    const mail = {id, date, subject: field(fd,"subject").slice(0,300), snippet: field(fd,"excerpt").slice(0,500), from:""};
+    const pending = await pendingConfirmations(db);
+    const [match] = matchConfirmations(pending,[mail]);
+    if (!match) throw Error("No unique submitted application matches this receipt.");
+    await recordConfirmation(db,match);
+    revalidatePath("/report");
+    const role = pending.find(p => p.applicationId === match.applicationId)!;
+    return `Receipt confirmed for ${role.company} · ${role.title}.`;
   });
 }

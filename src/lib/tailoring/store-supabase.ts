@@ -102,6 +102,7 @@ export class SupabaseTailoringStore implements TailoringStore {
   }
 
   async rolesToTailor(limit: number, maxAttempts: number): Promise<TailorTask[]> {
+    if (limit <= 0) return [];
     const out: TailorTask[] = [];
     for (const r of await this.openRoles()) {
       const past = r.past;

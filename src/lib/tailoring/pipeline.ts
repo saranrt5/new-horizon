@@ -54,6 +54,7 @@ export async function runTailorSubmit(deps: TailorDeps): Promise<SubmitSummary> 
   if (!sources) return { status: "skipped", reason: "load the resume template and at least one master first" };
   const bank = buildBank(sources.templateText, sources.masters);
   const settings = await deps.store.getSettings();
+  if (settings.dailyTailoringLimit <= 0) return { status: "nothing_to_do" };
   const tasks = await deps.store.rolesToTailor(settings.dailyTailoringLimit, MAX_ATTEMPTS);
   if (tasks.length === 0) return { status: "nothing_to_do" };
 

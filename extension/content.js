@@ -15,6 +15,36 @@
   const { filled, left } = await NH.fill(app, file);
   panel(`Filled ${filled.length} fields for ${app.company}.`, left.map((l) => `${l.q || "(unlabelled)"}: ${l.why}`));
 
+  let attempted = false;
+  const acknowledgement = () => [...document.querySelectorAll("h1,h2,[role=status],[role=alert]")].some(el =>
+    el.id !== "nh-panel" && el.getClientRects().length && /^(application (submitted|received)( successfully)?|thank you for applying|thanks for applying)[.!]?$/i.test(el.innerText.trim()));
+
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+    if (msg.type !== "authorizeFiling" || sender.url !== chrome.runtime.getURL("popup.html")) return;
+    const submit = async () => {
+      if (attempted || msg.applicationId !== app.applicationId || msg.hash !== app.resume?.pdfSha256 || left.length || acknowledgement())
+        throw Error("Filing is unavailable. Review the form and its status.");
+      const before = await NH.inspectFiling(app);
+      attempted = true;
+      const claimed = await chrome.runtime.sendMessage({type:"filing", action:"claim", applicationId: app.applicationId, resumeId: app.resume.id, hash:before.hash, url: app.applyUrl});
+      if (!claimed?.claim) throw Error(claimed?.error || "Filing could not be authorized.");
+      const after = await NH.inspectFiling(app);
+      if (after.button !== before.button || after.file !== before.file || acknowledgement()) throw Error("Form changed. Verify the application before continuing.");
+      after.button.click();
+      for (let i=0; i<40; i++) {
+        await new Promise(r => setTimeout(r,250));
+        if (acknowledgement() && !after.button.getClientRects().length) {
+          const result = await chrome.runtime.sendMessage({type:"filing", action:"finish", applicationId:app.applicationId, claim:claimed.claim});
+          if (result?.submitted) return "Employer acknowledged submission. Awaiting receipt.";
+          break;
+        }
+      }
+      return "Outcome uncertain. Check the employer receipt. Automatic retries are locked.";
+    };
+    submit().then(message => reply({message}), e => reply({error:e.message}));
+    return true;
+  });
+
   // Greenhouse shows a code field after Submit; fill it from the mailbox or from Muse, never press Submit again.
   let asked = false;
   new MutationObserver(async () => {
