@@ -204,6 +204,22 @@ select pg_temp.expect_error($$select user_approve_resume('00000000-0000-0000-000
 select user_skip_role('00000000-0000-0000-0000-000000000003');
 select pg_temp.expect_error($$select user_skip_role('00000000-0000-0000-0000-000000000003')$$, 'skipping a role not in the queue');
 
+-- Exercise an approved extension filing, then restore this fixture for the manual flow below.
+begin;
+do $$
+declare a applications%rowtype; u text; ticket uuid;
+begin
+  select * into strict a from applications where role_id='00000000-0000-0000-0000-000000000002';
+  select coalesce(apply_url,jd_url) into u from roles where id=a.role_id;
+  perform pg_temp.expect_error(format('select claim_extension_filing(%L,%L,%L,%L)',a.id,a.tailored_resume_id,'wrong',u),'changed PDF');
+  ticket := claim_extension_filing(a.id,a.tailored_resume_id,'sha-c2',u);
+  perform pg_temp.expect_error(format('select claim_extension_filing(%L,%L,%L,%L)',a.id,a.tailored_resume_id,'sha-c2',u),'repeat filing');
+  perform pg_temp.expect_error(format('select user_handoff_to_muse(%L)',a.id),'Muse handoff during filing');
+  perform finish_extension_filing(a.id,ticket);
+  assert (select submitted_by='extension' and status='submitted' from applications where id=a.id);
+end $$;
+rollback;
+
 select user_mark_submitted(id) from applications where role_id = '00000000-0000-0000-0000-000000000002';
 do $$
 begin

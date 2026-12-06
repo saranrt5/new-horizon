@@ -57,11 +57,12 @@ function bodyText(part) {
 }
 
 // Silent sign-in first, the Google window only if needed; refuses a different mailbox.
-async function mailToken(email) {
+async function mailToken(email, interactive = true) {
   let token;
   try {
     token = await gmailToken(email, false);
-  } catch {
+  } catch (e) {
+    if (!interactive) throw e;
     token = await gmailToken(email, true);
   }
   const me = await gmail(token, "profile");
@@ -113,7 +114,7 @@ async function anyCode(email, since, applicationId) {
 }
 
 // Reads receipt-email headers (read-only) since the oldest unconfirmed submission; the app matches and records them.
-async function confirmations() {
+async function confirmations(interactive = true) {
   const { appUrl, password, mailbox, clientId } = await settings();
   if (!appUrl || !mailbox || !clientId) return { skipped: true };
   const api = (init = {}) =>
@@ -124,7 +125,7 @@ async function confirmations() {
   const { pending } = await api();
   if (!pending.length) return { confirmed: [], overdue: [] };
   const since = Math.min(...pending.map((p) => Date.parse(p.submittedAt))) - 10 * 60 * 1000;
-  const token = await mailToken(mailbox);
+  const token = await mailToken(mailbox, interactive);
   const q = encodeURIComponent(`after:${Math.floor(since / 1000)} {apply applying application applied}`);
   const ids = [];
   let page = "";
@@ -145,8 +146,23 @@ async function confirmations() {
   return api({ method: "POST", body: JSON.stringify({ mails }) });
 }
 
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === "checkReceipts") confirmations(false).catch(() => {});
+});
+chrome.runtime.onInstalled.addListener(() => chrome.alarms.create("checkReceipts", {periodInMinutes: 30}));
+chrome.runtime.onStartup.addListener(() => chrome.alarms.create("checkReceipts", {periodInMinutes: 30}));
+
+async function filing(msg) {
+  const {appUrl, password} = await settings();
+  const res = await fetch(new URL("/api/apply/filing", appUrl), {method:"POST",
+    headers:{authorization:"Basic " + btoa("user:" + password), "content-type":"application/json"},
+    body: JSON.stringify(msg)});
+  if (!res.ok) throw Error("Filing unavailable. Check its status in New Horizon.");
+  return res.json();
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
-  const run = { apps: () => apps().then((a) => ({ apps: a })), resume: () => resume(msg.url), otp: () => anyCode(msg.email, msg.since, msg.applicationId), confirmations }[msg.type];
+  const run = { apps: () => apps().then((a) => ({ apps: a })), resume: () => resume(msg.url), otp: () => anyCode(msg.email, msg.since, msg.applicationId), confirmations, filing: () => filing(msg) }[msg.type];
   run?.().then(reply, (e) => reply({ error: String(e.message || e) }));
   return true;
 });

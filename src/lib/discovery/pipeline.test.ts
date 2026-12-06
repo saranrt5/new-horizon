@@ -237,3 +237,13 @@ describe("overlapping discover runs (a cron retry while a run is still going)", 
     await expect(runDiscover(deps)).rejects.toThrow(/connection refused/);
   });
 });
+
+it("keeps role reservations after an uncertain scoring response", async () => {
+  const {store, scorer, deps} = setup();
+  let calls = 0;
+  scorer!.submit = async () => { calls++; throw Error("provider response lost"); };
+  await expect(runDiscover(deps)).rejects.toThrow("provider response lost");
+  expect(store.runs[0].roleIds.length).toBeGreaterThan(0);
+  await runDiscover(deps);
+  expect(calls).toBe(1);
+});

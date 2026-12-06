@@ -96,11 +96,13 @@ export function hotTopics(queue: Item[], ready: Item[], overdue: Overdue[], spen
 
   const muse = ready.filter((i) => i.handedToMuse);
   if (muse.length) {
+    const oldest = muse.map((i) => i.museHandoffAt).filter((s): s is string => !!s).sort()[0];
+    const since = oldest && new Date(oldest).toLocaleString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
     out.push({
       key: "muse",
       count: muse.length,
       title: `${plural(muse.length, "application")} with Muse, not submitted yet`,
-      detail: "Muse submits only when you ask it. Ask Muse to submit them, or take them back in Submit.",
+      detail: (since ? `Oldest handoff since ${since} Pacific. ` : "") + "Muse submits only when you ask it. Ask Muse to submit them, or take them back in Submit.",
       action: "See them",
       href: "/apply",
       tone: "routine",

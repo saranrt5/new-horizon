@@ -1,5 +1,6 @@
 /** Editable limits on Settings: column, label, min, max. Bounds match the database checks. */
 export const LIMITS = [
+  ["weekly_interview_target", "Weekly interview target", 1, 50],
   ["us_daily_roles", "US roles per weekday", 1, 40],
   ["non_us_daily_roles_per_geo", "Roles per other region", 0, 40],
   ["non_us_min_fit_score", "Fit line outside the US", 0, 100],

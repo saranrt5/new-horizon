@@ -79,7 +79,7 @@ export class MemoryStore implements DiscoveryStore {
     }
   }
   async rolesToScore(limit: number): Promise<ScoreTask[]> {
-    const pending = new Set(this.runs.filter((r) => r.status === "scoring").flatMap((r) => r.roleIds));
+    const pending = new Set(this.runs.filter((r) => r.status !== "done").flatMap((r) => r.roleIds));
     return this.roles
       .filter((r) => r.status === "new" && r.score === null && !pending.has(r.id))
       .sort(
@@ -97,7 +97,7 @@ export class MemoryStore implements DiscoveryStore {
       }));
   }
   async monthToDateSpendUsd() {
-    const pending = this.runs.filter((r) => r.status === "scoring").reduce((s, r) => s + (r.estimatedCostUsd ?? 0), 0);
+    const pending = this.runs.filter((r) => r.status !== "done").reduce((s, r) => s + (r.estimatedCostUsd ?? 0), 0);
     return this.spentBeforeUsd + pending + this.usage.filter((u) => !u.model.startsWith("gemini-")).reduce((s, u) => s + u.costUsd, 0);
   }
   async startRun(now: Date) {
@@ -110,6 +110,11 @@ export class MemoryStore implements DiscoveryStore {
   }
   async failStaleRuns(before: Date) {
     for (const r of this.runs) if (r.status === "running" && r.startedAt! < before) Object.assign(r, { status: "failed", error: "stopped before it finished" });
+  }
+  async reserveScoring(id: string, roleIds: string[], cost: number) {
+    const run = this.runs.find((r) => r.id === id && r.status === "running" && !r.roleIds.length);
+    if (!run) throw new Error("Scoring reservation expired");
+    Object.assign(run, { roleIds, estimatedCostUsd: cost });
   }
   async finishRun(id: string, patch: RunPatch) {
     const run = this.runs.find((r) => r.id === id);

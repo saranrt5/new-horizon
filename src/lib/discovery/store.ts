@@ -49,6 +49,7 @@ export interface DiscoveryStore {
   startRun(now: Date): Promise<string>;
   /** Marks runs still 'running' that started before this time as failed (they died without finishing). */
   failStaleRuns(before: Date, now: Date): Promise<void>;
+  reserveScoring(id: string, roleIds: string[], cost: number): Promise<void>;
   finishRun(id: string, patch: RunPatch, now: Date): Promise<void>;
   pendingRuns(): Promise<PendingRun[]>;
   saveScores(done: Extract<CollectResult, { status: "done" }>, model: string, promptVersion: string): Promise<void>;

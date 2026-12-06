@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import { GEO } from "../role-card";
@@ -23,6 +24,7 @@ interface Row {
   geography: string | null;
   status: string;
   created: string;
+  promptVersion: string | null;
   flags: number;
   fit: number | null;
   fitAfter: number | null;
@@ -37,7 +39,7 @@ async function loadTailored(): Promise<Row[]> {
   const { data } = await db
     .from("tailored_resumes")
     .select(
-      "id, role_id, status, created_at, review_flags, pdf_path, docx_path, roles(company, title, geography)",
+      "id, role_id, status, created_at, prompt_version, review_flags, pdf_path, docx_path, roles(company, title, geography)",
     )
     .order("created_at", { ascending: false })
     .limit(100);
@@ -46,6 +48,7 @@ async function loadTailored(): Promise<Row[]> {
     role_id: string;
     status: string;
     created_at: string;
+    prompt_version: string | null;
     review_flags: unknown[] | null;
     pdf_path: string | null;
     docx_path: string | null;
@@ -83,6 +86,7 @@ async function loadTailored(): Promise<Row[]> {
     geography: r.roles?.geography ?? null,
     status: r.status,
     created: r.created_at.slice(0, 10),
+    promptVersion: r.prompt_version,
     flags: r.review_flags?.length ?? 0,
     fit: score(r.role_id, "pre_tailor"),
     fitAfter: score(r.role_id, "post_tailor"),
@@ -118,6 +122,7 @@ function Table({ rows }: { rows: Row[] }) {
               <td>{r.company}</td>
               <td>
                 <Link href={`/role/${r.roleId}`}>{r.title}</Link>
+                {r.promptVersion?.endsWith("prompt-v2") && <Link href={`/resumes?verify=${r.id}#verification`}> · Verify v2 PDF</Link>}
                 {r.flags ? (
                   <span className="chip tone-attention">
                     {" "}
@@ -189,10 +194,32 @@ async function loadAnswers(): Promise<{ confirmed: number; total: number } | nul
   };
 }
 
+async function Verification({id}: {id: string}) {
+  const db = getSupabase();
+  if (!db || !/^[a-f0-9-]{36}$/i.test(id)) return null;
+  const {data} = await db.from("tailored_resumes")
+    .select("pdf_path,pdf_sha256,model,prompt_version,validation,assessment:output_json->assessment,layout:output_json->layout")
+    .eq("id",id).single();
+  if (!data?.pdf_path) return <p>Résumé file unavailable.</p>;
+  const [file, citations] = await Promise.all([db.storage.from("tailored").download(data.pdf_path),
+    db.from("tailored_bullets").select("id",{count:"exact",head:true}).eq("tailored_resume_id",id)]);
+  const bytes = file.data && Buffer.from(await file.data.arrayBuffer());
+  const verified = bytes && bytes.subarray(0,5).toString() === "%PDF-" && createHash("sha256").update(bytes).digest("hex") === data.pdf_sha256;
+  const audit = data.layout as {pages?: number; checks?: {pass:boolean}[]} | null;
+  const assessment = data.assessment as {criteria?: unknown[]; content_plan?: unknown[]} | null;
+  return <section className="panel" id="verification" aria-label="Résumé verification"><h2>Résumé verification</h2>
+    <p>{verified ? "Stored PDF matches its SHA-256 fingerprint." : "PDF verification failed."}</p>
+    <p>{data.prompt_version} · {data.model}</p>
+    <p>{assessment?.criteria?.length ?? 0} scoring criteria · {assessment?.content_plan?.length ?? 0} content plan rows · {citations.count ?? 0} sourced lines</p>
+    <p>{data.validation?.errors?.length ?? "Unknown"} grounding errors · {audit?.pages ?? "Unknown"} equivalent pages · {audit?.checks?.filter(c => c.pass).length ?? 0}/{audit?.checks?.length ?? 0} layout checks passed</p>
+  </section>;
+}
+
 export default async function ResumesPage({
   searchParams,
 }: {
   searchParams: Promise<{
+    verify?: string;
     tab?: string;
     geo?: string;
     status?: string;
@@ -239,6 +266,7 @@ export default async function ResumesPage({
         </span>
       </TopBar>
       <div className="page library-page">
+        {sp.verify && <Verification id={sp.verify} />}
         <nav className="tabs" aria-label="Resume views">
           {TABS.map(([k, label]) => (
             <Link

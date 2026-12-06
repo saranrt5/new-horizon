@@ -23,6 +23,7 @@ function ats(url: string | null): string | null {
 }
 
 function status(item: Item): [string, string] {
+  if (item.filingAttempted) return ["attention", "Filing attempted · verify the employer receipt"];
   if (item.codeRequested) return ["attention", "Waiting for the email code"];
   if (item.emailCode) return ["ready", `Code ${item.emailCode}`];
   if (item.handedToMuse) return ["ready", "Muse is on it"];
@@ -124,8 +125,7 @@ function Cockpit({ item }: { item: Item }) {
         <small className="muted">The extension fills these. Click one to copy it if a form asks in its own words.</small>
       </div>
       <p className="boundary">
-        Legal disclosures, work-authorization attestations, CAPTCHA and the final Submit on the employer site always stay with you (or Muse, if
-        you hand it over). New Horizon never presses Submit.
+        Open the employer form to autofill. To file this job with the approved PDF, choose Authorize filing in the Chrome extension. Unanswered questions, consent and CAPTCHA need your attention. If the outcome is uncertain, check the employer receipt before recording submission.
       </p>
       <div className="cockpit-foot">
         {item.handedToMuse ? (

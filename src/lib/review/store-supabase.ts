@@ -33,6 +33,7 @@ interface AppRow {
   id: string;
   role_id: string;
   tailored_resume_id: string;
+  filing_claim?: string | null;
   muse_handoff_at: string | null;
   code_requested_at: string | null;
   email_code: string | null;
@@ -72,7 +73,7 @@ export class SupabaseReviewStore implements ReviewStore {
     const apps = check(
       await this.db
         .from("applications")
-        .select("id, role_id, tailored_resume_id, muse_handoff_at, code_requested_at, email_code, email_code_at")
+        .select("*")
         .eq("status", "ready_for_user")
         .order("updated_at"),
       "read ready applications",
@@ -190,6 +191,8 @@ export class SupabaseReviewStore implements ReviewStore {
         answers,
         openQuestions: open,
         applicationId: appId,
+        filingAttempted: !!app?.filing_claim,
+        museHandoffAt: app?.muse_handoff_at ?? null,
         handedToMuse: !!app?.muse_handoff_at,
         codeRequested: !!app?.code_requested_at && !app.email_code,
         emailCode: app?.email_code && Date.now() - Date.parse(app.email_code_at!) < CODE_MS ? app.email_code : null,

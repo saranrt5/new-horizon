@@ -1,17 +1,26 @@
 {
   "manifest_version": 3,
   "name": "New Horizon autofill",
-  "version": "0.1.0",
-  "description": "Fills approved Greenhouse, Lever and Ashby applications from New Horizon. Never submits.",
-  "permissions": ["storage", "tabs", "identity"],
+  "version": "0.2.0",
+  "description": "Fill approved applications, match Gmail receipts, and file an explicitly authorized job and PDF once.",
+  "permissions": [
+    "storage",
+    "tabs",
+    "identity",
+    "alarms"
+  ],
   "host_permissions": [
     "https://*.vercel.app/*",
     "http://localhost:3000/*",
     "https://*.supabase.co/*",
     "https://gmail.googleapis.com/*"
   ],
-  "background": { "service_worker": "background.js" },
-  "action": { "default_popup": "popup.html" },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
   "content_scripts": [
     {
       "matches": [
@@ -20,7 +29,11 @@
         "https://jobs.lever.co/*",
         "https://jobs.ashbyhq.com/*"
       ],
-      "js": ["nh.js", "content.js"],
+      "js": [
+        "nh.js",
+        "filing.js",
+        "content.js"
+      ],
       "all_frames": true,
       "run_at": "document_idle"
     }

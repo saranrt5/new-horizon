@@ -310,5 +310,5 @@
   /** An open tab already showing this job, so "Open" focuses it instead of opening a duplicate. */
   const findTab = (tabs, applyUrl) => tabs.find((t) => hasId(t.url, applyUrl));
 
-  globalThis.NH = { fill, fillCode, codeInputs, extractCode, idOf, appForUrl, findTab, pickOption, keyFor, answerFor, CODE_FIELD };
+  globalThis.NH = { questionText, fill, fillCode, codeInputs, extractCode, idOf, appForUrl, findTab, pickOption, keyFor, answerFor, CODE_FIELD };
 })();

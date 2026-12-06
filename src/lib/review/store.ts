@@ -91,6 +91,8 @@ export interface Item {
   applicationId: string | null;
   /** The user pressed "Hand off to Muse": Muse may submit this one. */
   handedToMuse: boolean;
+  filingAttempted?: boolean;
+  museHandoffAt?: string | null;
   /** The form asked for an emailed code and no code has been posted yet: Muse reads the mail and posts it. */
   codeRequested: boolean;
   /** Code Muse read from the mail (15 minutes), the extension's backup to its own Gmail read. */

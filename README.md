@@ -104,8 +104,7 @@ Nothing here approves a resume or submits an application.
 ## Autofill extension (`extension/`)
 
 A Chrome extension (Manifest V3, plain JS, no build step) for the daily Submit sitting. It fills
-approved Greenhouse, Lever and Ashby applications from `GET /api/apply`. **It never presses
-Submit, never touches a CAPTCHA and never ticks a consent or agreement box.**
+approved Greenhouse, Lever and Ashby applications from `GET /api/apply`. Use **Authorize filing** in the extension popup on the active employer tab to permit one final Submit for that job and PDF. Only verified, single-step native forms qualify. Any consent, CAPTCHA, unknown answer, unsupported control or PDF mismatch stops filing. An uncertain attempt stays locked for manual reconciliation. The extension records a submission only after an explicit employer acknowledgement.
 
 - **Install**: `chrome://extensions` → Developer mode → Load unpacked → pick `extension/`. In the
   popup's Settings enter the app address and `APP_PASSWORD`.
@@ -165,7 +164,7 @@ or Muse did it. The app (`app`) can never approve or submit. Connect from Claude
 
 ## Confirmations and weekly report (`/report`, `src/lib/tracking`)
 
-- **Receipts**: each time the extension popup opens, it reads the From, Subject and snippet of
+- **Receipts**: every 30 minutes while Chrome runs with an authorized mailbox, and when the popup opens, it reads the From, Subject and snippet of
   recent emails in the mailbox saved in its Settings (Gmail, read-only, same Google client id as
   emailed codes) since the oldest unconfirmed submission, and posts them to `/api/tracking`. The app
   matches a receipt to a submitted application by company, title and time (rejections are left

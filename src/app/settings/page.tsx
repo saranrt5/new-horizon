@@ -172,7 +172,7 @@ export default async function SettingsPage() {
                       min={min}
                       max={max}
                       step={1}
-                      defaultValue={Number(s[k])}
+                      defaultValue={Number(s[k] ?? (k === "weekly_interview_target" ? 3 : min))}
                       required
                     />
                   </label>
