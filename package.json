@@ -27,6 +27,7 @@
     "@supabase/supabase-js": "^2.120.0",
     "docx": "^9.5.1",
     "next": "^15.5.29",
+    "pdfjs-dist": "6.5.438",
     "pdfkit": "^0.17.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -1,3 +1,4 @@
+import { PdfPages } from "./pdf-pages";
 import type { ResumeView } from "@/lib/review/store";
 
 export function ResumePreview({ resume, company, approved = false }: { resume: ResumeView; company: string; approved?: boolean }) {
@@ -14,7 +15,7 @@ export function ResumePreview({ resume, company, approved = false }: { resume: R
         </div>
       </div>
       {resume.pdfUrl ? (
-        <iframe src={`${resume.pdfUrl}#view=FitH`} title={`Résumé for ${company}`} />
+        <PdfPages key={resume.pdfUrl} url={resume.pdfUrl} company={company} />
       ) : (
         <p className="document-empty">PDF preview unavailable for this résumé.</p>
       )}
