@@ -27,9 +27,10 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const db = getSupabase();
   if (!db)
     return (
-      <div className="page">
-        <p className="notice">Database not connected yet, so there is nothing to report.</p>
-      </div>
+      <>
+        <TopBar title="Outcomes" />
+        <div className="page"><p className="notice">Database not connected yet, so there is nothing to report.</p></div>
+      </>
     );
   const [{ weeks, overdue }, spend, { data: recent }, board] = await Promise.all([
     trackingReport(db),
@@ -50,12 +51,12 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const [iv4, confirmed4] = [sum("interviews"), sum("confirmed")];
   return (
     <>
-      <TopBar title="Outcomes · Interviews first">
+      <TopBar title="Outcomes">
         <span>
           Spend <b>${spend.toFixed(2)}</b> this month
         </span>
       </TopBar>
-      <div className="page">
+      <div className="page outcomes-page">
         <section className="kpis three" aria-label="Interviews at a glance">
           <Link className="kpi link" href={iv ? "/report" : "/report?iv=week#iv"} aria-expanded={!!iv}>
             <h2>Interviews this week</h2>

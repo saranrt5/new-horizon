@@ -1,3 +1,4 @@
+import { assessmentTotals } from "@/lib/tailoring/schema";
 import type { Item } from "@/lib/review/store";
 import { Scorecard } from "./scorecard";
 
@@ -20,25 +21,9 @@ export const place = (item: Item) =>
 /** One role, phone first: the decision up top, details folded, the action bar (children) pinned at the bottom. */
 export function RoleCard({ item, children, hideResume }: { item: Item; children?: React.ReactNode; hideResume?: boolean }) {
   const r = item.resume;
-  const fit = item.fitScore == null ? "not scored" : item.fitScoreAfter == null ? `${item.fitScore}` : `${item.fitScore} → ${item.fitScoreAfter}`;
   return (
     <article className="panel role">
-      <div className="top">
-        <span className="muted">{item.company}</span>
-        <h2>{item.title}</h2>
-        <p>
-          {place(item)} · {item.pay ?? "pay not posted"}
-        </p>
-        <div className="tags">
-          <span className="chip tone-ready">Fit {fit}</span>
-          {item.carriedOver ? <span className="chip tone-attention">Last day: drops tonight</span> : null}
-          {r && r.flags.length > 0 ? <span className="chip tone-attention">{r.flags.length} to confirm</span> : null}
-          <a href={item.jdUrl} target="_blank" rel="noreferrer">
-            Job post
-          </a>
-          <a href={`/role/${item.roleId}`}>Timeline</a>
-        </div>
-      </div>
+      {!hideResume && <RoleSummary item={item} />}
 
       {r && r.flags.length > 0 ? (
         <div className="flag">
@@ -123,5 +108,30 @@ export function RoleCard({ item, children, hideResume }: { item: Item; children?
       </details>
       {children ? <div className="decide">{children}</div> : null}
     </article>
+  );
+}
+
+export function RoleSummary({ item }: { item: Item }) {
+  const r = item.resume;
+  const totals = r?.assessment ? assessmentTotals(r.assessment) : null;
+  const fit = item.fitScore ?? "not scored";
+  return (
+    <div className="role-summary">
+        <h2>{item.title}</h2>
+        <span>{item.company}</span>
+        <p>
+          {place(item)} · {item.pay ?? "pay not posted"}
+        </p>
+        <div className="tags">
+          <span className="chip tone-ready">Fit {fit}</span>
+          {r?.assessment && <span className="chip tone-ready">Résumé score {totals?.before} → {totals?.after}</span>}
+          {item.carriedOver ? <span className="chip tone-attention">Last day: drops tonight</span> : null}
+          {r && r.flags.length > 0 ? <span className="chip tone-attention">{r.flags.length} to confirm</span> : null}
+          <a href={item.jdUrl} target="_blank" rel="noreferrer">
+            Job post
+          </a>
+          <a href={`/role/${item.roleId}`}>Timeline</a>
+        </div>
+      </div>
   );
 }

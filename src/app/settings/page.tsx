@@ -54,11 +54,12 @@ export default async function SettingsPage() {
   ) as Record<string, unknown> | null;
   if (!s)
     return (
-      <div className="page">
-        <p className="notice">
+      <>
+        <TopBar title="Settings & runs" />
+        <div className="page"><p className="notice">
           Database not connected yet, so there are no settings to show.
-        </p>
-      </div>
+        </p></div>
+      </>
     );
   const off = new Set((s.alerts_off as string[] | null) ?? []);
   const shown = dashboardOrder(s);
@@ -67,11 +68,12 @@ export default async function SettingsPage() {
   return (
     <>
       <TopBar title="Settings & runs" />
-      <div className="page">
+      <div className="page settings-page">
+        <nav className="tabs" aria-label="Settings sections"><a href="#dashboard">Dashboard</a><a href="#intake">Add roles</a><a href="#limits">Limits</a><a href="#provider">AI provider</a><a href="#alerts">Alerts</a><a href="#runs">Run history</a></nav>
         <div className="grid">
           <section className="panel">
             <div className="panel-head">
-              <h2>Dashboard</h2>
+              <h2 id="dashboard">Dashboard</h2>
               <span>Today, after the pinned Needs you list</span>
             </div>
             <div className="actions" style={{ marginBottom: 12 }}>
@@ -118,7 +120,7 @@ export default async function SettingsPage() {
           </section>
           <section className="panel">
             <div className="panel-head">
-              <h2>Add a HiringCafe find</h2>
+              <h2 id="intake">Add a HiringCafe find</h2>
               <span>Scored and queued first</span>
             </div>
             <ActionForm action={addHiringCafeAction} className="settings-form">
@@ -147,7 +149,7 @@ export default async function SettingsPage() {
           </section>
           <section className="panel">
             <div className="panel-head">
-              <h2>Daily limits</h2>
+              <h2 id="limits">Daily limits</h2>
               <span>Used from the next run</span>
             </div>
             <ActionForm action={saveLimitsAction} className="settings-form">
@@ -185,7 +187,7 @@ export default async function SettingsPage() {
           </section>
           <section className="panel">
             <div className="panel-head">
-              <h2>AI provider</h2>
+              <h2 id="provider">AI provider</h2>
               <span>Scoring and tailoring, from the next run</span>
             </div>
             <ActionForm action={saveProviderAction} className="settings-form">
@@ -215,7 +217,7 @@ export default async function SettingsPage() {
           </section>
           <section className="panel">
             <div className="panel-head">
-              <h2>Telegram alerts</h2>
+              <h2 id="alerts">Telegram alerts</h2>
               <span
                 className={`chip ${s.telegram_chat_id ? "tone-good" : "tone-neutral"}`}
               >

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { ResumePreview } from "../resume-preview";
+import { assessmentTotals } from "@/lib/tailoring/schema";
 import { handAllToMuseAction, handOffAction, submittedAction, takeBackAction } from "../actions";
 import { CopyButton } from "../copy-button";
 import { ActionForm, PendingButton } from "../action-form";
@@ -68,48 +70,31 @@ function Row({ item, selected }: { item: Item; selected: boolean }) {
 function Cockpit({ item }: { item: Item }) {
   const a = ats(item.applyUrl);
   const r = item.resume;
+  const totals = r?.assessment ? assessmentTotals(r.assessment) : null;
   return (
-    <aside className="panel cockpit" aria-label={`${item.company}, ${item.title}`}>
-      <div className="cockpit-head">
-        <div>
-          <small>{item.handedToMuse ? "With Muse" : "Ready · You own this step"}{a ? ` · ${a}` : ""}</small>
-          <h2>
-            {item.company} · {item.title}
-          </h2>
-        </div>
-        {item.applyUrl ? (
-          <a className="button primary" href={item.applyUrl} target="_blank" rel="noreferrer">
-            Open {a ?? "form"}
-          </a>
-        ) : null}
-      </div>
-      <ol className="steps" aria-label="Steps for this application">
-        <li className="done">
-          <small>Step 1 · Done</small>
-          <b>Review package</b>
-        </li>
-        <li className="cur">
-          <small>Step 2 · Now</small>
-          <b>{item.handedToMuse ? "Muse opens the form" : "Open employer form"}</b>
-        </li>
-        <li>
-          <small>Step 3 · Next</small>
-          <b>Verify receipt</b>
-        </li>
+    <aside className="cockpit" aria-label={`${item.company}, ${item.title}`}>
+      <ol className="steps" aria-label="Application progress">
+        <li className="done"><span aria-label="Complete">✓</span><b>Review package</b></li>
+        <li className="cur" aria-current="step"><span>2</span><b>{item.handedToMuse ? "With Muse" : "Open employer form"}</b></li>
+        <li><span>3</span><b>Verify receipt</b></li>
       </ol>
-      {r ? (
-        <div className="file">
-          <div>
-            <b>{r.fileName}</b>
-            <small>{r.pdfSha256 ? `SHA-256 ${r.pdfSha256.slice(0, 16)}… · the approved file` : "Not approved yet"}</small>
-          </div>
-          {r.pdfUrl ? (
-            <a className="button" href={r.pdfUrl} target="_blank" rel="noreferrer">
-              Preview PDF
-            </a>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="application-spread">
+        {r && <ResumePreview resume={r} company={item.company} approved />}
+        <section className="application-facts">
+          <h2>{item.title}</h2>
+          <p>{item.company}</p>
+          <p className="muted">{place(item)}{item.pay ? ` · ${item.pay}` : ""}</p>
+          {item.fitScore != null && <span className="chip tone-ready">Fit {item.fitScore}</span>}
+          <dl className="fact-list">
+            <div><dt>Package</dt><dd>{r?.status === "approved" ? "Approved" : r?.status ?? "Unavailable"}</dd></div>
+            <div><dt>Next action</dt><dd>{item.handedToMuse ? "With Muse" : "Yours"}</dd></div>
+            {totals && <div><dt>Résumé score</dt><dd>{totals.before} → {totals.after}</dd></div>}
+          </dl>
+          {item.applyUrl && !item.handedToMuse && (
+            <a className="button primary" href={item.applyUrl} target="_blank" rel="noreferrer">Open employer form</a>
+          )}
+        </section>
+      </div>
       {r?.whyCompany ? (
         <div className="why-box">
           <div>
@@ -168,9 +153,10 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
   const store = reviewStore();
   if (!store)
     return (
-      <div className="page">
-        <p className="notice">Database not connected yet, so there is nothing to submit.</p>
-      </div>
+      <>
+        <TopBar title="Apply" />
+        <div className="page"><p className="notice">Database not connected yet, so there is nothing to submit.</p></div>
+      </>
     );
   const db = getSupabase();
   const [ready, recent, { r }] = await Promise.all([store.readyToApply(), db ? recentSubmissions(db) : [], searchParams]);
@@ -179,13 +165,14 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
   const picked = ready.find((i) => i.roleId === r) ?? mine[0] ?? muse[0];
   return (
     <>
-      <TopBar title={`Application sitting · ${ready.length} approved`}>
+      <TopBar title="Apply">
         <span>
           <b>{mine.length}</b> yours · <b>{muse.length}</b> with Muse
         </span>
       </TopBar>
       <div className="page">
-        <div className="workspace submit">
+        <div className="apply-workspace">
+          {picked ? <Cockpit item={picked} /> : null}
           <div className="main">
             <section className="panel flush" aria-labelledby="mine">
               <div className="panel-head">
@@ -247,7 +234,6 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
               </section>
             ) : null}
           </div>
-          {picked ? <Cockpit item={picked} /> : null}
         </div>
       </div>
     </>
