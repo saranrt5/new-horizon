@@ -97,10 +97,13 @@ const latin1 = (s: string) =>
   s
     .replace(/[‘’]/g, "'")
     .replace(/[“”]/g, '"')
-    .replace(/[–—]/g, "-")
+    .replace(/—/g, "-")
     .replace(/[●•]/g, "-")
     .replace(/→/g, "->")
-    .replace(/[^\x00-\xff]/g, "");
+    .replace(/[^\x00-\xff–]/g, ""); // the en dash is in WinAnsi, so standard fonts draw it
+
+/** One date format on the resume (Saran, 2026-12-06): "Mar 2021 – Present". Masters write "Mar 2021 - Present". */
+export const fmtDates = (d: string) => d.replace(/\s*[-–—]\s*/g, " – ");
 
 function draw(bank: SourceBank, o: TailoredOutput, size: number): Promise<{ pdf: Buffer; pages: number; fill: number }> {
   return new Promise((resolve, reject) => {
@@ -189,10 +192,10 @@ function draw(bank: SourceBank, o: TailoredOutput, size: number): Promise<{ pdf:
       keep(roleH(r));
       doc.font(BOLD).fontSize(size);
       const y = doc.y;
-      const datesW = doc.widthOfString(latin1(r.dates)) + 12;
+      const datesW = doc.widthOfString(latin1(fmtDates(r.dates))) + 12;
       doc.text(latin1(r.title), margin, y, { width: width - datesW, continued: true }).font(FONT).text(latin1(` | ${r.employer}`));
       const after = doc.y;
-      doc.font(BOLD).text(latin1(r.dates), margin, y, { width, align: "right" });
+      doc.font(BOLD).text(latin1(fmtDates(r.dates)), margin, y, { width, align: "right" });
       doc.y = Math.max(after, doc.y);
       doc.font(FONT).fillColor("#444444").text(latin1(r.location), margin, doc.y).fillColor(INK);
       if (r.scope.text.trim()) doc.font(FONT).text(latin1(r.scope.text), margin, doc.y, { width, paragraphGap: 2.5 });
@@ -210,7 +213,7 @@ function draw(bank: SourceBank, o: TailoredOutput, size: number): Promise<{ pdf:
       for (const r of compact) {
         const first = r.subsections.flatMap((s) => s.bullets)[0];
         const head = latin1(r.title);
-        const rest = latin1(` | ${r.employer}, ${r.location}, ${r.dates}${first ? `: ${first.text}` : ""}`);
+        const rest = latin1(` | ${r.employer}, ${r.location}, ${fmtDates(r.dates)}${first ? `: ${first.text}` : ""}`);
         doc.font(FONT).fontSize(size);
         keep(doc.heightOfString(head + rest, { width: width - HANG }));
         const y = doc.y;
@@ -253,10 +256,10 @@ export function layoutAudit(pages: number, fill: number): LayoutAudit {
       fixed("Headings", "SUMMARY, CORE SKILLS, EXPERIENCE, PROJECTS, EDUCATION & CERTIFICATIONS; bold 11 pt, ALL CAPS, letter-spaced"),
       fixed("US Letter portrait; margins 0.6\" top/bottom, 0.65\" left/right", "set on every page"),
       fixed("Rules: 1 pt under the header, 0.6 pt under each section heading, full width, same color", "no page border, boxes, vertical or double rules"),
-      fixed("Font: one family (Arial metrics)", "PDF uses Helvetica, the built-in PDF font with Arial's metrics; the Word file uses Arial"),
+      fixed("Font: one family, Helvetica (Saran, 2026-12-06)", "PDF and Word file both use Helvetica"),
       fixed("Sizes: name 18 pt bold, headline 11 pt, body 10 pt, contact 9.5 pt", "no italics, no underlining"),
       fixed("Spacing: 7 pt before headings, 2.5 pt after bullets, 5 pt between roles; 0.17\" hanging bullet indent", "line spacing 1.0"),
-      fixed("Role headers: title bold | employer, dates right-aligned, location below", "same pattern for every full role; dates copied from the master"),
+      fixed("Role headers: title bold | employer, dates right-aligned, location below", "same pattern for every full role; dates in one format, e.g. Mar 2021 – Present"),
       fixed("Contact line: city/state, phone, email, LinkedIn on one line", "from the template"),
       fixed("Selectable-text PDF named Saran_Ravindranath_Resume.pdf", "text PDF, not a scan"),
       {
@@ -270,13 +273,13 @@ export function layoutAudit(pages: number, fill: number): LayoutAudit {
 
 // ---------------------------------------------------------------------------
 // Word (.docx): the same content as the PDF, single column, for his own edits.
-// shortcut: page count is measured on the PDF only (no LibreOffice here); the .docx uses the same spec and Arial.
+// shortcut: page count is measured on the PDF only (no LibreOffice here); the .docx uses the same spec and Helvetica.
 // ---------------------------------------------------------------------------
 
 export async function renderDocx(bank: SourceBank, o: TailoredOutput, fontSize = 10): Promise<Buffer> {
   const sz = Math.round(fontSize * 2); // docx sizes are half-points
   const run = (text: string, opts: { bold?: boolean; size?: number } = {}) =>
-    new TextRun({ text, font: "Arial", size: opts.size ?? sz, bold: opts.bold });
+    new TextRun({ text, font: FONT, size: opts.size ?? sz, bold: opts.bold });
   const para = (children: TextRun[], opts: { center?: boolean; bullet?: boolean } = {}) =>
     new Paragraph({
       children,
@@ -288,7 +291,7 @@ export async function renderDocx(bank: SourceBank, o: TailoredOutput, fontSize =
     });
   const heading = (title: string) =>
     new Paragraph({
-      children: [new TextRun({ text: title.toUpperCase(), font: "Arial", size: 22, bold: true, characterSpacing: 10 })],
+      children: [new TextRun({ text: title.toUpperCase(), font: FONT, size: 22, bold: true, characterSpacing: 10 })],
       border: { bottom: { style: BorderStyle.SINGLE, size: 5, color: "1A1A1A", space: 1 } },
       spacing: { before: 140, after: 60 },
       keepNext: true,
@@ -313,7 +316,7 @@ export async function renderDocx(bank: SourceBank, o: TailoredOutput, fontSize =
   for (const r of o.experience.filter((x) => !x.compact)) {
     body.push(
       new Paragraph({
-        children: [run(r.title, { bold: true }), run(` | ${r.employer}`), run(`\t${r.dates}`, { bold: true })],
+        children: [run(r.title, { bold: true }), run(` | ${r.employer}`), run(`\t${fmtDates(r.dates)}`, { bold: true })],
         tabStops: [{ type: TabStopType.RIGHT, position: 10368 }],
         spacing: { before: 100 },
         keepNext: true,
@@ -328,7 +331,7 @@ export async function renderDocx(bank: SourceBank, o: TailoredOutput, fontSize =
   }
   for (const r of o.experience.filter((x) => x.compact)) {
     const first = r.subsections.flatMap((s) => s.bullets)[0];
-    body.push(para([run(r.title, { bold: true }), run(` | ${r.employer}, ${r.location}, ${r.dates}${first ? `: ${first.text}` : ""}`)]));
+    body.push(para([run(r.title, { bold: true }), run(` | ${r.employer}, ${r.location}, ${fmtDates(r.dates)}${first ? `: ${first.text}` : ""}`)]));
   }
   const simple = (title: string, lines: Line[]) => {
     if (lines.length) body.push(heading(title), ...lines.map((l) => para([run(l.text)], { bullet: true })));

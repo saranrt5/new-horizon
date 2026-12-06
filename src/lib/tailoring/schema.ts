@@ -172,7 +172,7 @@ const line = {
 export const TAILOR_SCHEMA = {
   type: "object",
   properties: {
-    tagline: { ...line, description: "Headline under the name: his own title from the masters plus the target specialty in master words, items separated by ' | '." },
+    tagline: { ...line, description: "Headline under the name: his own title from a master role header, then the target role family in the posting's words, e.g. 'Senior Product Manager, Payments Platform'." },
     summary: { type: "array", description: "3-5 sentences, one per entry.", items: line },
     competencies: {
       type: "array",
