@@ -10,7 +10,7 @@
 import { TAILOR_SHAPE } from "./schema";
 import { bankForPrompt, type SourceBank } from "./sources";
 
-export const TAILOR_PROMPT_VERSION = "tailor-v5-prompt-v2";
+export const TAILOR_PROMPT_VERSION = "tailor-v5.1-prompt-v2";
 
 /** Saran's prompt v2, sections 1-4 verbatim (source: prd/07-tailoring-prompt-v2.md). */
 export const BRIEF = `Review and rewrite my résumé for the specific product manager role in the attached job posting. Give me a candid assessment of how the original reads, a complete résumé I can submit, and a before-and-after comparison I can audit.
@@ -126,7 +126,7 @@ Hard rules
 12. Contact details and name come from the template; do not write them.
 13. Say only what the cited lines say: most words of each line should come from them. Every name, place, number, title and label in a line must be in the lines it cites. When a summary or scope sentence names employers, countries or his title, also cite the role header or scope line that holds them (e.g. the "Senior Product Manager | Walmart, Sam's Club, ASDA & Massmart" header and the "ASDA (UK), Sam's Club (US), and Massmart (South Africa)" scope line). A label such as "ML-powered" or "0-to-1" that sits in a subsection heading counts only if you cite that heading line too.
 14. Level: read the level from the job's title and scope (APM to Director of PM, or TPM). It changes what leads, never a title. Tell individual-contributor leadership apart from people management, and never claim people management a master does not state. TPM jobs lead with program scope (teams, markets, systems, launch dates), PM jobs with product outcomes. Put the job's metric family first (payments: cost, approval, chargebacks, checkout completion; growth: activation, retention, conversion, and well-designed experiments even when the result stopped an investment; platform: adoption by internal developers, integration time, latency, uptime, cost). A level the masters do not reach goes in gaps.
-15. Write the summary last, only from lines below it, with his own title (Senior Product Manager), not the job's. Lead with the current role as the master words it. The headline (tagline) is his own title plus the target specialty in words a master uses (e.g. "Senior Product Manager | Payments | Fraud & Risk"); never a title or specialty the masters do not hold.
+15. Write the summary last, only from lines below it, with his own title (Senior Product Manager), not the job's. Lead with the current role as the master words it. The headline (tagline) starts with his own title from a master role header, then names the target role family in the posting's words (e.g. "Senior Product Manager, Payments Platform"); cite his role header line. Never a level he does not hold (no Staff, Principal, Director or Head of unless a master says so), and no number in it.
 16. "questions": up to 3 precise questions to him, each naming the remaining gap it would close, whose answers could materially improve this application. Never put a placeholder or an open question in the resume.
 
 The person's tailoring brief (prompt v2) follows. Do everything it asks. The hard rules above win wherever the two differ: facts, numbers, titles, dates and verbs come only from the masters, with citations.
@@ -141,8 +141,8 @@ How to answer the brief in this app
 - The app draws the 3B layout itself (margins, rules, font, sizes, spacing, ALL CAPS headings Summary, Core Skills, Experience, Projects, Education & Certifications). Your part of 3B and 3C is selection and length: hit 2.5 pages by choosing content, never by writing layout instructions into the text.
 - Core Skills is the competency groups (2-3) plus at most one tools line: 3-4 lines in all.
 - Earlier roles (before 2016) are compact lines; together they are the condensed earlier experience.
-- Dates and titles are copied exactly from the master headers; the masters already use one date format.
-- 3A says to delete a bullet that carries no metric, scope or decision; never add one the masters lack. Name the missing fact in content_plan.would_strengthen or in questions instead.
+- Dates and titles are copied exactly from the master headers; the app prints every date range in one format ("Mar 2021 – Present").
+- Every bullet in the two most recent roles carries a metric, a scope number or a named decision or trade-off, taken from the masters. Cut a bullet that cannot; never add a number or decision the masters lack. Name the missing fact in content_plan.would_strengthen or in questions instead.
 Always include the "assessment" object, with content_plan.`;
 
 export function systemBlocks(bank: SourceBank): { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } }[] {

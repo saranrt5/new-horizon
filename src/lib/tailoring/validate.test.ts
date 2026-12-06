@@ -34,6 +34,25 @@ describe("grounding checks", () => {
     expect(rep.flags).toEqual([]);
   });
 
+  it("lets the headline name the target role family in the posting's words, after his own title", () => {
+    const o = goodOutput();
+    o.tagline.text = "Senior Product Manager, Fraud and Chargeback Reduction";
+    o.tagline.cites = [{ ref: "M2:15", quote: "Senior Product Manager | Bigmart" }];
+    expect(codes(o)).toEqual([]);
+    o.tagline.text = "Director of Product, Fraud"; // not his title
+    expect(codes(o)).toContain("tagline_title");
+    o.tagline.text = "Senior Product Manager, Real-time ML Detection"; // posting words, but an upgrade claim
+    expect(codes(o)).toContain("claim_upgrade");
+    o.tagline.text = "Senior Product Manager, 8+ Years in Fraud"; // a number only the posting has
+    expect(codes(o)).toContain("number_not_in_source");
+  });
+
+  it("accepts role dates in either dash style", () => {
+    const o = goodOutput();
+    o.experience[0].dates = "Sep 2021 – Present";
+    expect(codes(o)).toEqual([]);
+  });
+
   it("rejects a subsection heading that is not copied from the job's lines", () => {
     const o = goodOutput();
     o.experience[0].subsections[0].heading = "Led 500 ML engineers on Kubernetes";

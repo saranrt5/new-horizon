@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bank, goodOutput, JD, MASTER_2, MASTERS } from "./__fixtures__/fixture";
 import { importPilotMarkdown } from "./import-md";
 import { MAX_ATTEMPTS, resetStuckRoles, runTailorCollect, runTailorSubmit } from "./pipeline";
-import { docxName, layoutAudit, renderDocx, renderMarkdown, renderPdf } from "./render";
+import { docxName, fmtDates, layoutAudit, renderDocx, renderMarkdown, renderPdf } from "./render";
 import { MemoryTailoringStore, type MemRole } from "./store-memory";
 import { estimateTailorCost, MockTailorer, mockOutput, modelFor } from "./tailorer";
 import { validateOutput } from "./validate";
@@ -83,6 +83,17 @@ describe("render", () => {
     const docx = await renderDocx(bank(), goodOutput());
     expect(docx.subarray(0, 2).toString()).toBe("PK");
     expect(docxName("Saran_Ravindranath_Resume.pdf")).toBe("Saran_Ravindranath_Resume.docx");
+    const { default: JSZip } = await import("jszip"); // ships with docx
+    const xml = await (await JSZip.loadAsync(docx)).file("word/document.xml")!.async("string");
+    expect(xml).toContain('w:ascii="Helvetica"');
+    expect(xml).not.toContain("Arial");
+    expect(xml).toContain("Sep 2021 – Present");
+  });
+
+  it("prints every date range in one format", () => {
+    expect(fmtDates("Sep 2021 - Present")).toBe("Sep 2021 – Present");
+    expect(fmtDates("May 2019 -Jul 2021")).toBe("May 2019 – Jul 2021");
+    expect(fmtDates("2009")).toBe("2009");
   });
 });
 

@@ -170,9 +170,9 @@ interface Pool {
 }
 
 /** Returns the names accepted only because a confirmation-needed master has them. */
-function checkClaims(path: string, text: string, support: string, errors: Issue[], pool: Pool): string[] {
+function checkClaims(path: string, text: string, support: string, errors: Issue[], pool: Pool, factSupport = support): string[] {
   const needsConfirm: string[] = [];
-  const supNums = new Set(numbersIn(support));
+  const supNums = new Set(numbersIn(factSupport)); // numbers and upgrade words never come from the job post
   // A number from another master line (the model cited a neighbour) goes to the user to confirm; one in no master fails.
   const poolNums = new Set(numbersIn(`${pool.solid}\n${pool.sole}`));
   for (const n of numbersIn(text)) {
@@ -210,7 +210,7 @@ function checkClaims(path: string, text: string, support: string, errors: Issue[
     }
   }
   for (const t of UPGRADE_TERMS) {
-    if (termIn(t, text) && !termIn(t, support)) {
+    if (termIn(t, text) && !termIn(t, factSupport)) {
       errors.push({ code: "claim_upgrade", path, message: `"${t}" is not in the cited lines` });
     }
   }
@@ -252,8 +252,14 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
     }
     const resolved = checkCites(bank, path, line.cites, errors);
     if (resolved.length !== line.cites.length) continue;
-    const support = resolved.map((r) => r.text).join(" \n ");
-    const borrowed = checkClaims(path, line.text, support, errors, pool);
+    const cited = resolved.map((r) => r.text).join(" \n ");
+    // The headline names the target role family in the posting's words (Saran, 2026-12-06).
+    const isTagline = path === "tagline";
+    const support = isTagline ? `${cited} \n ${jdText}` : cited;
+    if (isTagline && !bank.roles.some((r) => norm(line.text).toLowerCase().startsWith(norm(r.title).toLowerCase()))) {
+      errors.push({ code: "tagline_title", path, message: `the headline starts with his own title from a master role header (e.g. "${bank.roles[0]?.title}"), then the target role family in the posting's words` });
+    }
+    const borrowed = checkClaims(path, line.text, support, errors, pool, cited);
     // Competency lines are "group: items": items are checked verbatim below, and the group name may come from another master line.
     const isGroup = path.startsWith("competencies");
     const ratio = supportRatio(line.text, isGroup ? `${support}\n${solidText}` : support);
@@ -315,7 +321,8 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
       return;
     }
     for (const [field, want] of [["dates", known.dates], ["location", known.location]] as const) {
-      if (norm(role[field]) !== norm(want)) {
+      const same = (a: string) => norm(a).replace(/\s*[-–—]\s*/g, " - "); // the renderer sets the dash style
+      if (same(role[field]) !== same(want)) {
         errors.push({ code: "role_header_changed", path: `${path}.${field}`, message: `${field} must be "${want}" (${known.ref})` });
       }
     }
