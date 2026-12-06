@@ -1,10 +1,11 @@
 alter table app_settings add column weekly_interview_target integer not null default 3 check (weekly_interview_target between 1 and 50);
 alter table applications add column filing_claim uuid,
+  add constraint extension_submission_requires_claim check (submitted_by is distinct from 'extension' or filing_claim is not null),
   add constraint filing_one_owner check (filing_claim is null or muse_handoff_at is null);
 alter table applications drop constraint applications_submitted_by_check;
 alter table applications add constraint applications_submitted_by_check check (submitted_by in ('user','muse','extension'));
 alter table application_events drop constraint application_events_user_only;
-alter table application_events add constraint application_events_user_only check (to_status <> 'submitted' or actor in ('user','muse') or (actor = 'app' and note = 'Approved extension filing acknowledged by employer form'));
+alter table application_events add constraint application_events_user_only check (to_status <> 'submitted' or actor in ('user','muse') or (actor = 'app' and note is not null and note = 'Approved extension filing acknowledged by employer form'));
 
 -- A lost response keeps the claim. An operator can reconcile it using a real employer receipt.
 create function claim_extension_filing(p_application uuid, p_resume uuid, p_hash text, p_url text)
