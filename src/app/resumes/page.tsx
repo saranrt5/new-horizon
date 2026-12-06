@@ -238,7 +238,7 @@ export default async function ResumesPage({
           Files are always named <code>Saran_Ravindranath_Resume.pdf</code>
         </span>
       </TopBar>
-      <div className="page">
+      <div className="page library-page">
         <nav className="tabs" aria-label="Resume views">
           {TABS.map(([k, label]) => (
             <Link

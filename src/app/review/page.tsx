@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { approveAction, clearQueueAction, skipAction } from "../actions";
 import { ActionForm, PendingButton, TailorNowButton } from "../action-form";
-import { GEO, RoleCard } from "../role-card";
+import { ResumePreview } from "../resume-preview";
+import { GEO, RoleCard, RoleSummary } from "../role-card";
 import { ReviewKeys } from "./keys";
 import { TopBar } from "../top-bar";
 import { SCORE_PARTS } from "@/lib/discovery/scorer";
@@ -100,11 +101,12 @@ export default async function ReviewPage({
   const store = reviewStore();
   if (!store)
     return (
-      <div className="page">
-        <p className="notice">
+      <>
+        <TopBar title="Review" />
+        <div className="page"><p className="notice">
           Database not connected yet, so there is nothing to review.
-        </p>
-      </div>
+        </p></div>
+      </>
     );
   const [all, ready, { tab: t, i: at }] = await Promise.all([
     store.queue(),
@@ -165,7 +167,7 @@ export default async function ReviewPage({
           </span>
         ) : null}
         {ready.length ? (
-          <Link href="/apply">{ready.length} approved, waiting in Submit</Link>
+          <Link href="/apply">{ready.length} approved in Apply</Link>
         ) : null}
       </TopBar>
       <div className="page">
@@ -180,19 +182,19 @@ export default async function ReviewPage({
             </Link>
           ))}
         </nav>
-        {queue.length ? (
+        {decidable.length ? (
           <div
             className="segments"
             role="progressbar"
-            aria-label="Roles left to review"
+            aria-label="Position in the review queue"
             aria-valuemin={0}
-            aria-valuemax={queue.length}
-            aria-valuenow={queue.length}
+            aria-valuemax={decidable.length}
+            aria-valuenow={pos}
           >
-            {queue.map((i) => (
+            {decidable.map((i, index) => (
               <i
                 key={i.roleId}
-                className={i === item ? "cur" : i.resume ? "ready" : undefined}
+                className={i === item ? "cur" : index < pos - 1 ? "ready" : undefined}
               />
             ))}
           </div>
@@ -224,47 +226,13 @@ export default async function ReviewPage({
         ) : null}
         {item && r ? (
           <div className="review-grid">
-            <div className="sticky">
+            <section className="panel review-summary"><RoleSummary item={item} /></section>
+            <ResumePreview resume={r} company={item.company} />
+            <div className="review-evidence">
               <RoleCard key={item.roleId} item={item} hideResume />
               <Trace item={item} />
               <ReviewKeys />
             </div>
-            <section className="pdf" aria-label="Tailored resume">
-              <div className="pdf-tools">
-                <span className="muted">{r.fileName} · {r.layout ? `${r.layout.pages} pages` : "2 pages"}</span>
-                <span className="actions">
-                  {r.pdfUrl ? (
-                    <a
-                      className="button"
-                      href={r.pdfUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      data-key="p"
-                    >
-                      Open PDF
-                    </a>
-                  ) : null}
-                  {r.docxUrl ? (
-                    <a
-                      className="button"
-                      href={r.docxUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Word file
-                    </a>
-                  ) : null}
-                </span>
-              </div>
-              {r.pdfUrl ? (
-                <iframe
-                  src={`${r.pdfUrl}#view=FitH`}
-                  title={`Resume for ${item.company}`}
-                />
-              ) : (
-                <p className="notice">No PDF preview in sample mode.</p>
-              )}
-            </section>
             <div className="decide action-bar">
               <ActionForm action={skipAction}>
                 <input type="hidden" name="roleId" value={item.roleId} />

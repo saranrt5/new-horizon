@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TopBar } from "./top-bar";
 import { Fragment } from "react";
 import { hotTopics, runTopics, stuckTopic } from "@/lib/dashboard";
 import { reviewStore } from "@/lib/review/server";
@@ -515,8 +516,8 @@ export default async function Today() {
 
   return (
     <>
-
-      <div className="page">
+      <TopBar title="Today" />
+      <div className="page today-page">
         {!store ? (
           <p className="notice">
             Database not connected yet, so there is nothing to show.
@@ -530,7 +531,7 @@ export default async function Today() {
             </span>
             <span className="pill">Interviews this week · {n(thisWeek, "interviews")}</span>
           </div>
-          <h1>Your next move</h1>
+          <h2>Your next move</h2>
           <p>{nextMove}</p>
           {decidable.length || mine ? (
             <div className="hero-actions">

@@ -1,26 +1,25 @@
-/* New Horizon "Decision Desk" (Saran's Stitch V6, Dec 4): warm off-white pages, white surfaces, 1px borders,
-   a dark green side nav. Deep green only for primary actions and the current page; amber and red only for status. */
+/* New Horizon: light sage surfaces and evergreen decision controls. */
 :root {
-  --canvas: #f7f7f2;
+  --canvas: #fafbf9;
   --surface: #ffffff;
-  --surface-2: #f1f1ea;
-  --border: #d9ddd7;
+  --surface-2: #f1f5ef;
+  --border: #d8e1d9;
   --border-strong: #8c9a97;
-  --ink: #172a28;
+  --ink: #142b24;
   --ink-2: #4b5e5b;
   --ink-3: #5f716e;
-  --teal: #145c51;
+  --teal: #086448;
   --on-teal: #ffffff;
-  --teal-tint: #e2efea;
+  --teal-tint: #e4f1e5;
   --red: #b91c1c;
   --red-tint: #fee2e2;
   --amber: #b45309;
   --amber-ink: #78350f;
   --amber-tint: #fef3c7;
-  --green: #145c51;
-  --green-tint: #e2efea;
+  --green: #086448;
+  --green-tint: #e4f1e5;
   --gray: #8c9a97;
-  --radius: 6px;
+  --radius: 14px;
   color-scheme: light;
 }
 
@@ -32,7 +31,7 @@ body {
   background: var(--canvas);
   color: var(--ink);
   font:
-    14px/20px Inter,
+    15px/22px Inter,
     system-ui,
     -apple-system,
     "Segoe UI",
@@ -82,16 +81,8 @@ table.data td,
   min-height: 100vh;
 }
 .side {
-  --surface-2: #243e3b;
-  --border: #28423f;
-  --border-strong: #3a5551;
-  --ink: #f7f7f2;
-  --ink-2: #a3b5b2;
-  --ink-3: #a3b5b2;
-  --teal: #f7f7f2;
-  --teal-tint: #243e3b;
-  flex: 0 0 220px;
-  background: #172a28;
+  flex: 0 0 clamp(164px, 15vw, 210px);
+  background: #f2f6f0;
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
@@ -113,7 +104,8 @@ table.data td,
 }
 .brand img {
   display: block;
-  width: 100%;
+  width: 146px;
+  max-width: 100%;
   height: auto;
 }
 .nav {
@@ -799,17 +791,17 @@ table.data tr.current td.key {
   gap: 0;
   overflow: hidden;
 }
-.role .top {
+.role-summary {
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.role .top h2 {
+.role-summary h2 {
   font-size: 15px;
   line-height: 20px;
 }
-.role .top p {
+.role-summary p {
   color: var(--ink-2);
 }
 .role .tags {
@@ -928,7 +920,7 @@ table.data tr.current td.key {
     font-size: 10px;
     line-height: 15px;
     background: var(--teal);
-    color: #172a28;
+    color: white;
   }
 }
 
@@ -1896,7 +1888,7 @@ a[aria-disabled="true"] {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-.hero h1 {
+.hero h2 {
   font-size: 28px;
   line-height: 34px;
   letter-spacing: -0.5px;
@@ -1920,7 +1912,7 @@ a[aria-disabled="true"] {
     border: 1px solid var(--border);
     border-radius: var(--radius);
   }
-  .hero h1 {
+  .hero h2 {
     font-size: 24px;
     line-height: 30px;
   }
@@ -1947,57 +1939,9 @@ a[aria-disabled="true"] {
   text-align: right;
 }
 @media (min-width: 1101px) {
-  .review-grid .pdf {
+  .review-grid .document-pane {
     position: sticky;
     top: 88px;
-  }
-}
-
-/* Apply: three steps for the active application, and the who-presses-Submit note. */
-.cockpit .steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-.cockpit .steps li {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-2);
-  color: var(--ink-2);
-}
-.cockpit .steps li.done {
-  background: var(--green-tint);
-  color: var(--teal);
-}
-.cockpit .steps li.cur {
-  border-color: var(--teal);
-  background: var(--surface);
-  color: var(--ink);
-}
-.cockpit .steps b {
-  font-size: 13px;
-  font-weight: 500;
-}
-.cockpit .boundary {
-  padding: 12px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-2);
-  color: var(--ink-2);
-}
-.cockpit .foot-note {
-  text-align: right;
-}
-@media (max-width: 760px) {
-  .cockpit .steps {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -2033,3 +1977,78 @@ a.kpi.link { color: inherit; text-decoration: none; }
 a.kpi.link:hover { border-color: var(--border-strong, #8c9a97); }
 .trail { margin: 8px 0; padding-left: 18px; font-size: 13px; }
 .trail li { margin-bottom: 4px; }
+
+/* Common reading surfaces */
+.nav { padding: 14px 10px; gap: 6px; }
+.nav a { min-height: 44px; color: var(--ink); }
+.nav a[aria-current="page"] { background: #d5e9d8; color: #155339; font-weight: 650; }
+.topbar { background: var(--surface); min-width: 0; }
+.topbar h1 { font-size: 24px; font-weight: 650; }
+.page { margin-inline: auto; }
+.panel-head h2, .document-head h2 { font-size: 16px; line-height: 1.3; }
+.panel.flush > .panel-head { padding-block: 17px; }
+.chip { border-radius: 999px; padding: 4px 10px; }
+.button.primary, button.primary { border-radius: 8px; font-weight: 600; }
+.tabs { flex-wrap: wrap; margin-bottom: 0; }
+.tabs a { padding: 8px 12px; border-radius: 8px; }
+.tabs a[aria-current="page"] { background: var(--teal-tint); border-color: #aecdb7; }
+.hero { padding: clamp(18px, 3vw, 36px); border: 1px solid var(--border); border-radius: var(--radius); background: #f0f6ef; }
+.hero h2 { font-size: clamp(24px, 3vw, 36px); line-height: 1.15; }
+.outcomes-page .kpi:first-child { background: var(--teal-tint); }
+.library-page .filters, .panel.flush > .panel-head { background: #f7f9f5; }
+.settings-page .grid { align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.settings-page h2[id] { scroll-margin-top: 92px; }
+h2, .who, .document-head, .file-hash, .role-summary, .meta code { overflow-wrap: anywhere; }
+
+/* Review keeps the résumé within reach, including before the supporting evidence on phones. */
+.review-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); grid-template-areas: "summary document" "evidence document" "decision decision"; }
+.review-summary { grid-area: summary; padding: 0; background: #f6f9f4; }
+.role-summary { padding: 18px; }
+.role-summary h2, .application-facts h2 { font-size: clamp(21px, 2vw, 29px); line-height: 1.18; letter-spacing: -.045em; }
+.role-summary p { font-size: 14px; }
+.role-summary .tags { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.review-evidence { grid-area: evidence; display: grid; gap: 16px; min-width: 0; }
+.review-grid .action-bar { grid-area: decision; }
+.review-grid .document-pane { grid-area: document; }
+.document-pane { min-width: 0; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: #f2f6f0; }
+.document-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.document-head span, .file-hash { font-size: 13px; color: var(--ink-2); }
+.document-pane iframe { display: block; width: 100%; height: clamp(280px, 49vh, 650px); background: white; border: 1px solid var(--border); border-radius: 8px; }
+.document-empty { display: grid; place-items: center; text-align: center; padding: 32px 16px; color: var(--ink-2); border: 1px solid var(--border); border-radius: 8px; background: white; }
+.file-hash { display: block; margin-top: 12px; }
+
+/* Apply moves the approved document and current task ahead of the batch queue. */
+.apply-workspace, .apply-workspace > .main { display: grid; gap: 20px; min-width: 0; }
+.apply-workspace .cockpit { min-width: 0; gap: 18px; }
+.steps { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 18px 8px; background: #f5f8f3; border: 1px solid var(--border); border-radius: var(--radius); }
+.steps li { position: relative; display: grid; justify-items: center; align-content: start; gap: 7px; padding: 0 4px; text-align: center; }
+.steps li + li::before { content: ""; position: absolute; top: 15px; right: 50%; width: 100%; height: 2px; background: var(--border); }
+.steps li.cur::before { background: var(--teal); }
+.steps li > span { position: relative; z-index: 1; width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--border-strong); border-radius: 50%; background: var(--surface); }
+.steps :is(.done,.cur) > span { background: var(--teal); color: white; border-color: var(--teal); }
+.steps b { font-size: 14px; line-height: 1.3; }
+.application-spread { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); gap: 16px; }
+.application-facts { min-width: 0; display: flex; flex-direction: column; align-items: start; gap: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: clamp(18px, 2vw, 28px); }
+.application-facts:only-child { grid-column: 1 / -1; }
+.fact-list { width: 100%; margin: 12px 0; }
+.fact-list > div { display: flex; justify-content: space-between; gap: 8px; padding: 12px 0; border-top: 1px solid var(--border); }
+.fact-list dd { margin: 0; color: var(--teal); font-weight: 600; }
+.application-facts .primary { margin-top: auto; width: 100%; min-height: 44px; justify-content: center; }
+.cockpit .boundary, .cockpit .fields, .cockpit .why-box { padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+
+@media (max-width: 900px) {
+  .review-grid { grid-template-columns: minmax(0,1fr); grid-template-areas: "summary" "document" "evidence" "decision"; }
+  .application-spread, .settings-page .grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 760px) {
+  .nav { padding: 0; gap: 0; }
+  .topbar { position: static; }
+  .review-grid .action-bar { border-radius: 10px; padding: 8px; }
+  .decide button.quiet { flex: 1; border: 1px solid var(--border); }
+  .topbar .meta { max-width: 100%; }
+  .document-pane, .application-facts, .role-summary { padding: 16px; }
+  .steps b { font-size: 12px; }
+  .outcomes-page .kpis.three { grid-template-columns: 1fr 1fr; }
+  .outcomes-page .kpis.three > :first-child { grid-column: 1 / -1; }
+  .kpi h2 { white-space: normal; }
+}
