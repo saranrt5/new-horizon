@@ -233,13 +233,13 @@ export async function handleMcp(msg: RpcRequest, deps: McpDeps): Promise<object 
 }
 
 /**
- * The HTTP side: checks Muse's token (Authorization: Bearer <MUSE_TOKEN>, or
- * ?key=<MUSE_TOKEN> for MCP clients that cannot send headers), then answers
+ * The HTTP side: checks Muse's token (Authorization: Bearer <MUSE_TOKEN> only: a token in the URL
+ * would land in request logs), then answers
  * one JSON-RPC message or a batch. Muse never gets the app password.
  */
 export async function serveMcp(req: Request, token: string | undefined, deps: () => McpDeps | null): Promise<Response> {
   const auth = req.headers.get("authorization");
-  const given = auth?.startsWith("Bearer ") ? auth.slice(7) : (new URL(req.url).searchParams.get("key") ?? "");
+  const given = auth?.startsWith("Bearer ") ? auth.slice(7) : "";
   if (!sameSecret(given, token)) return Response.json({ error: "unauthorized" }, { status: 401 });
   if (req.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
   const d = deps();

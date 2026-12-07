@@ -35,7 +35,7 @@ describe("Muse MCP endpoint", () => {
       TOKEN,
       () => ({ muse: new MemoryMuseStore(), readyToApply: async () => [], report: async () => ({ weeks: [], overdue: [] }) }),
     );
-    expect(byKey.status).toBe(200);
+    expect(byKey.status).toBe(401); // the token is accepted only as a Bearer header
   });
 
   it("initializes, lists the Muse tools (no skip), and answers notifications with 202", async () => {

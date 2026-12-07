@@ -141,8 +141,7 @@ refuses to read a mailbox other than the email on the form.
 ## Muse MCP endpoint (`/api/mcp`, `src/lib/muse`)
 
 An MCP server (Streamable HTTP, stateless, tools only) so Muse can work alongside the app.
-Muse signs in with its own token, `MUSE_TOKEN`, sent as `Authorization: Bearer <token>` (or
-`?key=<token>` for MCP clients that cannot send headers). Muse never gets `APP_PASSWORD`, so it
+Muse signs in with its own token, `MUSE_TOKEN`, sent as `Authorization: Bearer <token>` only (a token in the URL would end up in logs). Muse never gets `APP_PASSWORD`, so it
 cannot reach the review screen's approve, skip or submitted buttons.
 
 | Tool | Does |
