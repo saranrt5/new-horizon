@@ -85,7 +85,7 @@ export class MemoryStore implements DiscoveryStore {
       .sort(
         (a, b) =>
           geographyRank(a.candidate.geography) - geographyRank(b.candidate.geography) ||
-          a.discoveredAt.getTime() - b.discoveredAt.getTime(),
+          b.discoveredAt.getTime() - a.discoveredAt.getTime(),
       )
       .slice(0, limit)
       .map((r) => ({

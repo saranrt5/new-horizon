@@ -154,7 +154,7 @@ describe("htmlToText", () => {
 });
 
 describe("scoringOrder", () => {
-  it("scores hand-added roles first, then by geography, then oldest first", () => {
+  it("scores hand-added roles first, then by geography, then newest first", () => {
     const r = (id: string, geography: Geography, discovered_at: string, added_by = "app") => ({ id, geography, discovered_at, added_by });
     const rows = [
       r("sf-new", "bay_area", "2026-12-02"),
@@ -163,6 +163,6 @@ describe("scoringOrder", () => {
       r("blr-muse", "bengaluru", "2026-12-03", "muse"),
       r("hyd-user", "hyderabad", "2026-12-03", "user"),
     ];
-    expect(rows.sort(scoringOrder).map((x) => x.id)).toEqual(["blr-muse", "hyd-user", "sf-old", "sf-new", "ca"]);
+    expect(rows.sort(scoringOrder).map((x) => x.id)).toEqual(["blr-muse", "hyd-user", "sf-new", "sf-old", "ca"]);
   });
 });

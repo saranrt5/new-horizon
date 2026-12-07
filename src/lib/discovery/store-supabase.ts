@@ -146,7 +146,7 @@ export class SupabaseStore implements DiscoveryStore {
     let q = this.db
       .from("unscored_new_roles")
       .select("id, company, title, jd_text, geography, discovered_at, added_by")
-      .order("discovered_at", { ascending: true })
+      .order("discovered_at", { ascending: false })
       .limit(2000);
     if (pending.length) q = q.not("id", "in", `(${pending.join(",")})`);
     const rows = check(await q, "read new roles") as { id: string; company: string; title: string; jd_text: string | null; geography: Geography; discovered_at: string; added_by: string }[];
