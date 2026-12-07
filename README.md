@@ -11,8 +11,21 @@ geographies, with a $90 monthly cap.
 
 ## Status
 
-Milestone M3 foundation: app skeleton, data model and CI. Vercel and Supabase projects are **not
-created yet**; the app builds and renders without them.
+Live at https://new-horizon-rose.vercel.app (Vercel Hobby, deploys from `main`) on Supabase
+project `bajlsejxxqntqswdllcl`, in pilot mode until the Claude API credits arrive (12 roles scored,
+12 reviewed and 10 US roles a day). The app still builds and renders without a database, and
+`APP_PASSWORD=x REVIEW_SAMPLE_DATA=1 npm run dev` shows sample roles.
+
+Scheduled runs (UTC; `vercel.json`): discover 10:00, rank 14:00, tailor 15:00 and 18:00, watch 20:00
+(Telegram alert for silent run failures and applications with Muse for over four hours). While a
+tailoring batch is pending, Supabase `pg_cron` calls `/api/cron/collect` every 5 minutes
+(`supabase/collect-schedule.sql`).
+
+Database changes: a production build applies the release migration in
+`scripts/release-migrate.mjs` (once, checksum-guarded); merging the PR is the approval. Other
+migrations in `supabase/migrations/` are run by hand in the Supabase SQL editor.
+
+Look and feel: see `DESIGN.md`.
 
 ## Discovery and ranking (`src/lib/discovery`)
 
@@ -65,8 +78,9 @@ Extract-only, per the approved rule: one template (layout) plus up to three mast
   present with title, location and dates as written; competency items copied exactly; every
   "Why <company>" sentence quotes the job post or a master. A resume with any error is not
   stored; the role is retried once with the errors in the prompt.
-- **Output** (`render.ts`): a PDF in the template layout that must fit 2 pages (font steps down
-  from 10 to 8.5 pt before giving up), always named `Saran_Ravindranath_Resume.pdf`; markdown
+- **Output** (`render.ts`): a PDF in the template layout aiming at 2.5 pages (prompt v2) at a fixed
+  10 pt body, never reached by shrinking type; over 3 pages is rejected and a near miss is saved
+  with its layout audit marked Fail. Always named `Saran_Ravindranath_Resume.pdf`; markdown
   with and without source tags; the "Why <company>" draft; the gap list.
 - **Daily run**: `/api/cron/tailor` (7 AM and 10 AM Pacific) collects finished batches, then
   sends queued roles that have no resume. Past $75 month-to-date only US roles are tailored; the
