@@ -117,7 +117,17 @@ describe("app password (middleware)", () => {
   const req = (auth?: string) => new NextRequest("https://app/review", { headers: auth ? { authorization: auth } : {} });
   const basic = (pw: string) => `Basic ${btoa(`saran:${pw}`)}`;
 
+  it("answers 503 everywhere unless APP_RUNNING=1", () => {
+    vi.stubEnv("APP_PASSWORD", "pw");
+    vi.stubEnv("APP_RUNNING", "");
+    expect(middleware(req(basic("pw"))).status).toBe(503);
+    expect(middleware(new NextRequest("https://app/api/cron/discover")).status).toBe(503);
+    vi.stubEnv("APP_RUNNING", "1");
+    expect(middleware(new NextRequest("https://app/api/cron/discover")).headers.get("x-middleware-next")).toBe("1");
+  });
+
   it("lets nobody in without APP_PASSWORD set, refuses a wrong one, admits the right one", () => {
+    vi.stubEnv("APP_RUNNING", "1");
     vi.stubEnv("APP_PASSWORD", "");
     expect(middleware(req(basic(""))).status).toBe(401);
     vi.stubEnv("APP_PASSWORD", "pw");

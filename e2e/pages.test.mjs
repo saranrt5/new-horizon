@@ -20,7 +20,7 @@ let browser;
 
 before(async () => {
   server = spawn("npx", ["next", "start", "-p", String(PORT)], {
-    env: { ...process.env, APP_PASSWORD: "smoke", REVIEW_SAMPLE_DATA: "1", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "" },
+    env: { ...process.env, APP_PASSWORD: "smoke", APP_RUNNING: "1", REVIEW_SAMPLE_DATA: "1", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "" },
     stdio: "ignore",
   });
   for (let i = 0; i < 60; i++) {
