@@ -25,8 +25,8 @@ export interface TargetInput {
 }
 
 export function targetRates(i: TargetInput): TargetRates {
-  // An API failure ('failed') or a try retired without errors was never judged by the fact check.
-  const judged = i.firstTries.filter((t) => t.status === "done" || t.status === "invalid" || (t.status === "retired" && (t.errors?.length ?? 0) > 0));
+  // An API failure ('failed', or retired with an "api: " error) or a try retired without errors was never judged by the fact check.
+  const judged = i.firstTries.filter((t) => t.status === "done" || t.status === "invalid" || (t.status === "retired" && (t.errors?.length ?? 0) > 0 && !t.errors![0].startsWith("api: ")));
   const rejected = new Set(i.resumes.filter((r) => r.status === "rejected").map((r) => r.role_id));
   const approved = i.resumes.filter((r) => r.status === "approved");
   const sent = new Set(i.sentIds);
