@@ -2088,6 +2088,3 @@ h2, .who, .document-head, .file-hash, .role-summary, .meta code { overflow-wrap:
 .skip:focus {
   top: 8px;
 }
-main:focus {
-  outline: none;
-}
