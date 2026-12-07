@@ -53,6 +53,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
       </head>
       <body>
+        <a className="skip" href="#main">
+          Skip to content
+        </a>
         <div className="shell">
           <aside className="side">
             <Link href="/" className="brand">
@@ -74,7 +77,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </Link>
             ) : null}
           </aside>
-          <main className="content">
+          <main className="content" id="main" tabIndex={-1}>
             {busy ? (
               <NotOnToday>
                 <p className="busy-banner" role="status">

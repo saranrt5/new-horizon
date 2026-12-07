@@ -42,7 +42,7 @@ export interface DiscoveryStore {
   addFind(c: Candidate): Promise<"added" | "promoted" | "exists">;
   /** Boards of HiringCafe finds, read every day from then on. */
   learnedBoards(): Promise<Board[]>;
-  /** Unfiltered 'new' roles with no pre-tailor score and not in a pending batch, best geography first, oldest first. */
+  /** Unfiltered 'new' roles with no pre-tailor score and not in a pending batch, best geography first, newest first. */
   rolesToScore(limit: number): Promise<ScoreTask[]>;
   monthToDateSpendUsd(now: Date): Promise<number>;
   /** Starts a run. Refuses (throws) while another run is still running: one discover run at a time. */

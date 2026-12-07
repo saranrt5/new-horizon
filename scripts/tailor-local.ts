@@ -19,6 +19,10 @@
  * --mode live calls the Anthropic API (one request per role, not a batch) and
  * needs ANTHROPIC_API_KEY. It spends real money: about $0.05 per US role.
  * Default is mock (no API calls). Nothing here submits anything anywhere.
+ *
+ * Model test set (testing strategy item 7): run it live on the golden jobs before any prompt or
+ * validator change. It ends with the first-try fact-check pass rate (PRD target 60%) and the error
+ * codes behind first-try failures, also saved as <out>/eval-summary.json.
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -87,6 +91,7 @@ async function main() {
   const mode = arg("mode", "mock");
   const client = mode === "live" ? new Anthropic() : null;
   let total = 0;
+  const firstTry: { id: string; ok: boolean; codes: string[] }[] = [];
 
   for (const j of jobs) {
     const jdText = readFileSync(resolve(dirname(jobsPath), j.jd), "utf8");
@@ -108,6 +113,7 @@ async function main() {
         output = mockOutput(bank, job);
       }
       report = validateOutput(bank, output, jdText);
+      if (attempt === 1) firstTry.push({ id: j.id, ok: report.ok, codes: report.errors.map((e) => e.code) });
       if (report.ok) break;
       job.previousErrors = report.errors.map((e) => `${e.path}: ${e.message}`);
     }
@@ -133,6 +139,11 @@ async function main() {
     );
   }
   console.log(`total cost $${total.toFixed(3)}`);
+  const passed = firstTry.filter((f) => f.ok).length;
+  const codes: Record<string, number> = {};
+  for (const c of firstTry.flatMap((f) => f.codes)) codes[c] = (codes[c] ?? 0) + 1;
+  console.log(`first try passed ${passed} of ${firstTry.length} (target 60%) | first-try errors: ${JSON.stringify(codes)}`);
+  writeFileSync(join(outDir, "eval-summary.json"), JSON.stringify({ firstTryPassed: passed, firstTries: firstTry.length, codes, roles: firstTry, cost: total }, null, 2));
 }
 
 main().catch((e) => {

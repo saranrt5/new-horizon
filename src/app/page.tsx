@@ -296,7 +296,8 @@ export default async function Today() {
               <Link href="/settings#runs">All runs</Link>
             </span>
           </div>
-          <ol className="runs">
+          {/* Scrolls on narrow screens, so it takes focus for keyboard scrolling (WCAG scrollable-region-focusable). */}
+          <ol className="runs" tabIndex={0} aria-labelledby="timeline-h">
             {[...shown, sitting].map((c, i) => (
               <Fragment key={`${c.label}-${c.at.getTime()}`}>
                 {i === (nowAt === -1 ? shown.length : nowAt) ? (

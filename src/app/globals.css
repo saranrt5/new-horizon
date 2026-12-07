@@ -44,7 +44,10 @@ a {
 a:focus-visible,
 button:focus-visible,
 summary:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
   outline: 2px solid var(--teal);
   outline-offset: 2px;
 }
@@ -2069,4 +2072,19 @@ h2, .who, .document-head, .file-hash, .role-summary, .meta code { overflow-wrap:
   width: 100%;
   min-width: 0;
   font: inherit;
+}
+
+/* Keyboard users jump past the menu to the screen (WCAG 2.4.1); hidden until focused. */
+.skip {
+  position: absolute;
+  left: 8px;
+  top: -48px;
+  z-index: 100;
+  padding: 8px 12px;
+  background: var(--teal);
+  color: var(--on-teal);
+  border-radius: 8px;
+}
+.skip:focus {
+  top: 8px;
 }
