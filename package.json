@@ -19,6 +19,7 @@
     "tailor:local": "tsx scripts/tailor-local.ts",
     "sources:load": "tsx scripts/load-sources.ts",
     "test:extension": "node --test extension/test/*.test.mjs",
+    "test:pages": "node --test e2e/pages.test.mjs",
     "smoke": "node scripts/smoke.mjs",
     "postbuild": "node scripts/release-migrate.mjs"
   },

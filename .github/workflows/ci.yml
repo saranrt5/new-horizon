@@ -33,6 +33,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:pages
 
   extension:
     name: Autofill extension (sample Greenhouse, Lever, Ashby forms)
