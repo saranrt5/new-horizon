@@ -145,7 +145,8 @@ async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult
   // Saved on an earlier run that stopped before closing the job: close it, don't save again.
   const existing = await deps.store.resumeIdFor(r.roleId);
   if (existing) return { status: "done", tailoredResumeId: existing };
-  if (!r.output) return { status: "failed", errors: [r.error ?? "no output"] };
+  // "api: " marks a provider failure, so a retired try can still be told apart from a fact-check miss.
+  if (!r.output) return { status: "failed", errors: [`api: ${r.error ?? "no output"}`] };
   const report = validateOutput(bank, r.output, await deps.store.jdText(r.roleId), minSupport);
   const errors = report.errors.map((e) => `${e.path}: ${e.message}`);
   if (!report.ok) return { status: "invalid", errors };

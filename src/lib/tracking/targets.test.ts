@@ -8,7 +8,8 @@ describe("targetRates", () => {
         { status: "done", errors: null },
         { status: "invalid", errors: ["summary[0]: x"] },
         { status: "retired", errors: ["tagline: x"] },
-        { status: "retired", errors: [] }, // retired after an API failure: not judged
+        { status: "retired", errors: [] }, // retired without errors: not judged
+        { status: "retired", errors: ["api: overloaded"] }, // retired after an API failure: not judged
         { status: "failed", errors: null },
         { status: "pending", errors: null },
       ],
