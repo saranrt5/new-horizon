@@ -4,6 +4,7 @@ import { monthSpendUsd } from "@/lib/spend";
 import { getSupabase } from "@/lib/supabase";
 import { interviewBoard } from "@/lib/tracking/board";
 import { interviewsSince, trackingReport } from "@/lib/tracking/supabase";
+import { loadTargetRates, TARGETS, type Rate } from "@/lib/tracking/targets";
 import { InterviewBoard } from "../interview-board";
 import Link from "next/link";
 import { TopBar } from "../top-bar";
@@ -21,6 +22,8 @@ const COLS = [
   ["rejections", "Rejections"],
 ] as const;
 
+const pct = (r: Rate) => (r.total ? `${Math.round((100 * r.hits) / r.total)}%` : "–");
+
 const day = (d: string, opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }) =>
   new Date(d).toLocaleDateString("en-US", { timeZone: "UTC", ...opts });
 
@@ -34,12 +37,13 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         <div className="page"><p className="notice">Database not connected yet, so there is nothing to report.</p></div>
       </>
     );
-  const [{ weeks, overdue }, spend, { data: recent }, board, settings] = await Promise.all([
+  const [{ weeks, overdue }, spend, { data: recent }, board, settings, rates] = await Promise.all([
     trackingReport(db),
     monthSpendUsd(db, new Date()),
     db.from("roles").select("id, company, title, status, created_at").order("created_at", { ascending: false }).limit(25),
     interviewBoard(db).catch(() => []),
     db.from("app_settings").select("weekly_interview_target").single(),
+    loadTargetRates(db).catch(() => null),
   ]);
   const oldestFirst = [...weeks].reverse();
   const top = Math.max(1, ...weeks.map((w) => Number(w.interviews)));
@@ -79,6 +83,28 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
             <small>{overdue.length ? "No receipt after 48 hours" : "Every receipt matched"}</small>
           </div>
         </section>
+
+        {rates ? (
+          <section className="kpis three" aria-label="Targets since the start">
+            {(
+              [
+                ["Fact check passed first try", rates.firstTryPass, TARGETS.firstTryPass, "first tries"],
+                ["Approved as first drafted", rates.approvedFirstDraft, TARGETS.approvedFirstDraft, "approved; edits made outside the app aren't seen"],
+                ["Applications to interview", rates.applyToInterview, TARGETS.applyToInterview, "sent applications"],
+              ] as const
+            ).map(([label, rate, target, of]) => (
+              <div className="kpi" key={label}>
+                <h2>{label}</h2>
+                <strong>
+                  {pct(rate)} <small>target {Math.round(target * 100)}%</small>
+                </strong>
+                <small>
+                  {rate.hits} of {rate.total} {of}
+                </small>
+              </div>
+            ))}
+          </section>
+        ) : null}
 
         <details className="panel">
           <summary>Match a Gmail receipt</summary>
