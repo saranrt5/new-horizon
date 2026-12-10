@@ -53,6 +53,7 @@ export default async function InsightsPage() {
                 <input type="hidden" name="floor" value={rec.floor} />
                 <PendingButton label={`Set floor to ${rec.floor}`} busy="Saving…" className="button primary" />
               </ActionForm>
+              <small className="muted">Nothing changes until you click.</small>
             </>
           ) : (
             <p className="muted">No change suggested. It needs 30 scored applications, and a band under half the overall reply rate.</p>
@@ -73,20 +74,31 @@ export default async function InsightsPage() {
                       <th scope="col">Sent</th>
                       <th scope="col">Replies</th>
                       <th scope="col">Rate</th>
+                      <th scope="col" className="bar-col">
+                        <span className="sr-only">Rate as a bar</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     {attribution(facts, by).map((r) => (
                       <tr key={r.key}>
-                        <td>{r.key}</td>
-                        <td>{r.n}</td>
-                        <td>{r.replies}</td>
-                        <td className={r.pct == null ? "muted" : undefined}>{pct(r.pct)}</td>
+                        <td className="nowrap">{r.key}</td>
+                        <td className="num">{r.n}</td>
+                        <td className="num">{r.replies}</td>
+                        <td className={r.pct == null ? "muted" : "num"}>{pct(r.pct)}</td>
+                        <td className="bar-col" aria-hidden="true">
+                          {/* No bar for a group too small to have a rate: an empty track would read as 0%. */}
+                          {r.pct == null ? null : (
+                            <span className="rate-bar">
+                              <i style={{ width: `${Math.min(100, r.pct)}%` }} />
+                            </span>
+                          )}
+                        </td>
                       </tr>
                     ))}
                     {facts.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="muted">
+                        <td colSpan={5} className="muted">
                           Nothing submitted yet.
                         </td>
                       </tr>
