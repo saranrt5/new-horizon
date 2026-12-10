@@ -55,6 +55,9 @@ const LABELS = [
   "Confirmed",
   "Interviews",
 ];
+/** Status words for Needs attention rows: colour never carries the status alone. */
+const TONE_WORD: Record<string, string> = { urgent: "Urgent", attention: "Needs you", ready: "Ready", good: "Done" };
+
 const CHIP: Record<RunStatus, [string, string]> = {
   done: ["Done", "tone-good"],
   warn: ["Issues", "tone-attention"],
@@ -546,8 +549,7 @@ export default async function Today() {
               review: 0, submit: 0, withMuse: 0, handedBack: 0, suggestions: 0, followUps: 0, rounds: [],
             })[0]}
           </p>
-          {decidable.length || mine ? (
-            <div className="hero-actions">
+          <div className="hero-actions">
               {decidable.length ? (
                 <Link className="button primary" href="/review">
                   Review {decidable.length === 1 ? "1 ready role" : `${decidable.length} ready roles`} →
@@ -558,8 +560,10 @@ export default async function Today() {
                   Continue application sitting · {mine}
                 </Link>
               ) : null}
+              <Link className={decidable.length || mine ? "text-link" : "button primary"} href="/inbox">
+                Upload a HiringCafe extract
+              </Link>
             </div>
-          ) : null}
         </header>
         <div className="workspace">
           <div className="main">
@@ -612,7 +616,7 @@ export default async function Today() {
                 {attention.map((t) => (
                   <li key={t.key}>
                     <div className="what">
-                      <i className={`dot ${t.tone}`} aria-hidden="true" />
+                      <span className={`chip tone-${TONE_WORD[t.tone] ? t.tone : "neutral"}`}>{TONE_WORD[t.tone] ?? "Waiting"}</span>
                       <div>
                         <b>{t.title}</b>
                         <span>{t.detail}</span>
@@ -638,7 +642,7 @@ export default async function Today() {
                 {attention.length === 0 ? (
                   <li>
                     <div className="what">
-                      <i className="dot good" aria-hidden="true" />
+                      <span className="chip tone-good">Clear</span>
                       <div>
                         <b>Nothing else needs you</b>
                         <span>

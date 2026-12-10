@@ -901,13 +901,36 @@ table.data tr.current td.key {
   }
 }
 
-/* Nav counts: roles to review, applications to submit. */
+/* Nav counts (roles to review, applications to submit) as a pill; the shortcut key stays faint and apart. */
 .nav .count {
   margin-left: auto;
-  font-weight: 500;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--ink);
+  font-weight: 600;
   font-size: 12px;
-  color: var(--ink-3);
+  line-height: 18px;
+  text-align: center;
   font-variant-numeric: tabular-nums;
+}
+.nav a[aria-current="page"] .count {
+  background: var(--teal);
+  color: var(--on-teal);
+}
+.nav .key {
+  color: var(--ink-3);
+  opacity: 0.75;
+}
+.nav a:not(:has(.count)) .key {
+  margin-left: auto;
+}
+@media (max-width: 760px) {
+  .nav .key {
+    display: none;
+  }
 }
 @media (max-width: 760px) {
   .nav a {
@@ -2091,10 +2114,22 @@ h2, .who, .document-head, .file-hash, .role-summary, .meta code { overflow-wrap:
 
 
 .settings-form label:has(input[type="file"]),
-.settings-form label:has(input[type="url"]) {
+.settings-form label:has(input[type="url"]),
+.settings-form label:has(textarea) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
+}
+.settings-form textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
 }
 .settings-form input:is([type="file"], [type="url"]) {
   width: 100%;
@@ -2254,4 +2289,53 @@ textarea.mono {
 }
 table.outline td:first-child {
   width: 1%;
+}
+
+/* Insights: a rate bar beside each group big enough to have a rate. */
+.bar-col {
+  width: 28%;
+}
+.rate-bar {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.rate-bar i {
+  display: block;
+  height: 100%;
+  background: var(--teal);
+}
+td.nowrap {
+  white-space: nowrap;
+}
+td.num {
+  font-variant-numeric: tabular-nums;
+}
+.text-link {
+  align-self: center;
+  color: var(--teal);
+  font-weight: 500;
+  text-underline-offset: 3px;
+}
+/* Needs attention: status word sits beside the title on desktop, above it on phones. */
+.list.stack .what > .chip {
+  flex: none;
+  align-self: flex-start;
+}
+@media (max-width: 760px) {
+  .list.stack .what {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+}
+
+/* Inbox: the file picker reads as a drop zone (V7 02). */
+.settings-form label:has(input[type="file"]) {
+  padding: 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  background: var(--canvas);
 }

@@ -67,11 +67,11 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
           </div>
           <ActionForm action={importExtractAction} className="settings-form">
             <label>
-              <span>CSV or markdown file (up to 500 rows)</span>
+              <span>Drop or choose a HiringCafe CSV or markdown extract (up to 500 rows)</span>
               <input type="file" name="file" accept=".csv,.md,.markdown,.txt,text/csv,text/markdown,text/plain" />
             </label>
             <label>
-              <span>Or paste it</span>
+              <span>Or paste the extract</span>
               <textarea name="text" rows={6} placeholder={"## Staff Product Manager, Risk at Stripe\nLocation: San Francisco, CA\n$240k - $290k\nhttps://boards.greenhouse.io/stripe/jobs/123"} />
               <small className="muted">
                 A CSV needs a <b>url</b> column (the employer&apos;s job link); <b>company</b>, <b>title</b>, <b>location</b>, <b>pay</b> and{" "}

@@ -38,7 +38,12 @@ export function Nav({ counts }: { counts: Record<string, number> }) {
         <Link key={l.href} href={l.href} title={`${l.label} (press ${LINKS.indexOf(l) + 1})`} aria-current={path === l.href ? "page" : undefined}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{l.icon}</svg>
           {l.label}
-          {counts[l.href] ? <b className="count">{counts[l.href]}</b> : null}
+          {counts[l.href] ? (
+            <b className="count" aria-label={`, ${counts[l.href]} waiting`}>
+              {counts[l.href]}
+            </b>
+          ) : null}
+          <kbd className="key" aria-hidden="true">{LINKS.indexOf(l) + 1}</kbd>
         </Link>
       ))}
     </nav>

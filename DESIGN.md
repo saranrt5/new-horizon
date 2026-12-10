@@ -1,7 +1,8 @@
 # New Horizon design
 
-Source of truth for the app's look and the input to the Stitch project ("MIGRATED COPY of New
-Horizon v5 Review", id 11548190946852920009). Saran designs screens in Stitch; code follows them.
+Source of truth for the app's look. Stitch projects: V6 in "MIGRATED COPY of New Horizon v5 Review"
+(id 11548190946852920009, read-only to the API); V7 in "New Horizon V7 — Finalize revamp"
+(id 15469394325844426857). Saran designs screens in Stitch; code follows them.
 Tokens live in one place: the `:root` block of `src/app/globals.css`.
 
 ## Product
@@ -67,6 +68,21 @@ Side nav on desktop, bottom tabs on phones, keys 1-8, plus a ⌘K command palett
 - Every focusable control shows the teal focus ring; a "Skip to content" link leads each page.
 - Status words come with colour, never colour alone ("Needs you", "Ready", "Waiting").
 - Icons are text arrows and checkmarks today; new icons use lucide at one stroke width.
+
+## V7 decisions (Dec 10)
+
+Six Stitch iterations reviewed: Today desktop, Inbox, Track, Insights (two rounds), Today phone, plus three
+Today layout variants. Chosen and built:
+
+- **Today:** V7 01 (hero, one Needs attention list, side rail). Every attention row leads with a status word
+  (Needs you, Ready, Urgent, Waiting, Clear), never a colour dot alone; on phones the word sits above the title.
+  The hero always offers "Upload a HiringCafe extract".
+- **Nav:** count as a white pill (teal when current); the shortcut key is a faint kbd after it, hidden on phones.
+- **Inbox:** V7 02. The file picker is a dashed drop zone; the paste box is full width with a visible label.
+- **Insights:** V7 04 revised. A rate bar only for groups with a rate (an empty track reads as 0%); group
+  labels never wrap; "Nothing changes until you click" under the fit-floor action.
+- **Rejected:** V7 05 phone action buttons on their own line (doubles list height); generated avatars or names
+  (the app has one user and shows none).
 
 ## Do / don't
 
