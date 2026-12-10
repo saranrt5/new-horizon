@@ -14,7 +14,7 @@ export const maxDuration = 60;
  * Also collects upload scores and queues them (queueFinds). Quiet when nothing finished: no run_log line, no Telegram.
  */
 export async function GET(req: Request) {
-  const stop = guardCron(req);
+  const stop = await guardCron(req);
   if (stop) return stop;
   const deps = tailoringDeps();
   if (!deps) return Response.json({ error: "Supabase is not configured" }, { status: 503 });

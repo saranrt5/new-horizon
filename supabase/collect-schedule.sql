@@ -1,3 +1,4 @@
+-- Superseded by schedule.sql, which schedules this job with the rest. Kept for reference.
 -- Collect finished resumes within ~5 minutes instead of waiting for the next daily cron.
 -- Run once in the Supabase dashboard (SQL editor). Claude batches have no "done" webhook, so the
 -- database checks every 5 minutes and calls the app only while a tailoring job is pending.

@@ -4,7 +4,7 @@ import { getSupabase } from "@/lib/supabase";
 import { notify, silentFailureAlerts, type Alert } from "@/lib/telegram";
 
 export async function GET(req: Request) {
-  const stop = guardCron(req);
+  const stop = await guardCron(req);
   if (stop) return stop;
   const db = getSupabase();
   if (!db) return Response.json({error: "Database unavailable"}, {status: 503});

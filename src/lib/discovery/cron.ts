@@ -9,12 +9,16 @@ import { SupabaseStore } from "./store-supabase";
  * Vercel Cron calls these routes with `Authorization: Bearer $CRON_SECRET`.
  * Returns a Response to send back when the request must stop here.
  */
-export function guardCron(req: Request): Response | null {
+export async function guardCron(req: Request): Promise<Response | null> {
   const secret = process.env.CRON_SECRET;
   if (!secret) return Response.json({ error: "CRON_SECRET is not set" }, { status: 503 });
   if (req.headers.get("authorization") !== `Bearer ${secret}`) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
+  // Settings > Schedule > Pause: every scheduled run answers "paused" and does nothing.
+  const db = getSupabase();
+  const { data } = db ? await db.from("app_settings").select("paused").maybeSingle() : { data: null };
+  if (data?.paused) return Response.json({ paused: true });
   return null;
 }
 
