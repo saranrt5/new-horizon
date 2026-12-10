@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useContext, useEffect, useState, useTransition } from "react";
-import { tailorNowAction, type ActionResult } from "./actions";
+import { tailorNowAction, unskipAction, type ActionResult } from "./actions";
 
 type Toast = ActionResult & { id: number };
 const EVENT = "nh-toast";
@@ -137,7 +137,8 @@ export function Toaster() {
     const on = (e: Event) => {
       const t = { ...(e as CustomEvent<ActionResult>).detail, id: ++id };
       setList((l) => [...l.slice(-2), t]);
-      if (t.ok) setTimeout(() => setList((l) => l.filter((x) => x.id !== t.id)), 5000);
+      // An undo stays a little longer so it can be reached (U on Review).
+      if (t.ok) setTimeout(() => setList((l) => l.filter((x) => x.id !== t.id)), t.undo ? 8000 : 5000);
     };
     window.addEventListener(EVENT, on);
     return () => window.removeEventListener(EVENT, on);
@@ -148,6 +149,21 @@ export function Toaster() {
         <div key={t.id} className={`toast ${t.ok ? "good" : "bad"}`}>
           <i aria-hidden="true">{t.ok ? "✓" : "!"}</i>
           <span>{t.message}</span>
+          {t.undo ? (
+            <button
+              type="button"
+              className="undo"
+              data-key="u"
+              onClick={async () => {
+                setList((l) => l.filter((x) => x.id !== t.id));
+                const fd = new FormData();
+                fd.set("roleId", t.undo!.roleId);
+                toast(await unskipAction(fd));
+              }}
+            >
+              Undo
+            </button>
+          ) : null}
           <button type="button" aria-label="Dismiss" onClick={() => setList((l) => l.filter((x) => x.id !== t.id))}>
             ×
           </button>

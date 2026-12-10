@@ -47,7 +47,8 @@ export async function resetStuckRoles(deps: TailorDeps): Promise<number> {
   return stuck.length;
 }
 
-export async function runTailorSubmit(deps: TailorDeps): Promise<SubmitSummary> {
+/** `only`: send just these roles (Tailor again with a chosen model); the daily limit and cap still apply. */
+export async function runTailorSubmit(deps: TailorDeps, only?: string[]): Promise<SubmitSummary> {
   const now = deps.now?.() ?? new Date();
   if (!deps.tailorer) return { status: "skipped", reason: "ANTHROPIC_API_KEY is not set" };
   const sources = await deps.store.getSources();
@@ -55,7 +56,7 @@ export async function runTailorSubmit(deps: TailorDeps): Promise<SubmitSummary> 
   const bank = buildBank(sources.templateText, sources.masters);
   const settings = await deps.store.getSettings();
   if (settings.dailyTailoringLimit <= 0) return { status: "nothing_to_do" };
-  const tasks = await deps.store.rolesToTailor(settings.dailyTailoringLimit, MAX_ATTEMPTS);
+  const tasks = (await deps.store.rolesToTailor(only ? 500 : settings.dailyTailoringLimit, MAX_ATTEMPTS)).filter((t) => !only || only.includes(t.roleId)).slice(0, settings.dailyTailoringLimit);
   if (tasks.length === 0) return { status: "nothing_to_do" };
 
   let spend = await deps.store.monthToDateSpendUsd(now);
