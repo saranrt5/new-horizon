@@ -1,6 +1,8 @@
 import { matchConfirmations, type Mail } from "@/lib/tracking/match";
 import { pendingConfirmations, recordConfirmation, trackingReport, usedReceipts } from "@/lib/tracking/supabase";
 import { getSupabase } from "@/lib/supabase";
+import { suggestOutcomes } from "@/lib/tracking/loop";
+import { openApps, recordSuggestions } from "@/lib/tracking/loop-db";
 import { applicationName, notify } from "@/lib/telegram";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +11,7 @@ export const dynamic = "force-dynamic";
  * For the autofill extension (behind the app password). GET: submitted
  * applications waiting for a receipt. POST { mails }: headers of emails the
  * extension read (read-only) from the user's mailbox; matched receipts mark
- * those applications confirmed. Returns what matched and what is overdue.
+ * those applications confirmed, and interview, offer or rejection mails become suggestions to confirm on Track.
  */
 export async function GET() {
   const db = getSupabase();
@@ -39,5 +41,11 @@ export async function POST(req: Request) {
     const names = await Promise.all(matches.map((m) => applicationName(db, m.applicationId)));
     await notify(db, matches.map((m, i) => ({ event: "submission" as const, key: `receipt:${m.applicationId}`, text: `Receipt matched: ${names[i]}.`, path: "/report" })));
   }
-  return Response.json({ confirmed: matches, overdue: (await trackingReport(db, 0)).overdue });
+  // Interview, offer and rejection mails become suggestions on Track; Saran confirms each one, nothing moves on its own.
+  const suggested = await recordSuggestions(db, suggestOutcomes(await openApps(db), mails.filter((m) => m.id && m.date)));
+  if (suggested.length) {
+    const names = await Promise.all(suggested.map((x) => applicationName(db, x.applicationId)));
+    await notify(db, suggested.map((x, i) => ({ event: "tracking" as const, key: `suggest:${x.mailId}`, text: `Looks like ${x.kind === "rejection" ? "a rejection" : `an ${x.kind}`}: ${names[i]}. Confirm on Track.`, path: "/track" })));
+  }
+  return Response.json({ confirmed: matches, suggested: suggested.length, overdue: (await trackingReport(db, 0)).overdue });
 }

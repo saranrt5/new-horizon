@@ -1,6 +1,11 @@
 "use server";
 import { KEY_WORDS, PROVIDER_NAME, PROVIDERS as KEY_PROVIDERS, testKey, type Provider } from "@/lib/ai/keys";
 import { revalidatePath } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { draft } from "@/lib/ai/draft";
+import { SupabaseStore } from "@/lib/discovery/store-supabase";
+import { STAGES } from "@/lib/tracking/loop-db";
+import { context, FOLLOW_UP_SYSTEM, PREP_SYSTEM, THANK_YOU_SYSTEM } from "@/lib/tracking/prompts";
 import { reviewStore } from "@/lib/review/server";
 import { attachCollect, describe, logRun } from "@/lib/runs";
 import { PRESETS, WIDGET_KEYS } from "@/lib/dashboard-widgets";
@@ -487,5 +492,184 @@ export async function matchReceiptAction(fd: FormData): Promise<ActionResult> {
     revalidatePath("/report");
     const role = pending.find(p => p.applicationId === match.applicationId)!;
     return `Receipt confirmed for ${role.company} · ${role.title}.`;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Track: status after Submit, mail suggestions, follow-ups, interview rounds, offers.
+// ---------------------------------------------------------------------------
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuid = (fd: FormData, k: string) => {
+  const v = field(fd, k);
+  if (!UUID.test(v)) throw new Error(`${k} is not a valid id`);
+  return v;
+};
+const TRACK_STATUSES = ["confirmed", "interview", "offer", "rejected", "withdrawn"];
+
+async function db_(): Promise<SupabaseClient> {
+  const db = getSupabase();
+  if (!db) throw new Error("Database is not configured");
+  return db;
+}
+
+/** Track: move an application after Submit (recorded as yours). */
+export async function trackStatusAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const status = field(fd, "status");
+    if (!TRACK_STATUSES.includes(status)) throw new Error("unknown status");
+    const note = optional(fd, "note").trim().slice(0, 500) || null;
+    const { error } = await db.rpc("user_update_tracking", { p_application: uuid(fd, "applicationId"), p_status: status, p_note: note });
+    if (error) throw new Error(error.message);
+    revalidatePath("/track");
+    return `Marked ${status}.`;
+  });
+}
+
+/** Track: a mail suggestion confirmed (moves the application) or dismissed (nothing changes). */
+export async function suggestionAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const id = Number(field(fd, "id"));
+    const accept = field(fd, "decision") === "accept";
+    const { data: s, error } = await db.from("email_suggestions").select("application_id, kind, subject, status").eq("id", id).single();
+    if (error || !s || s.status !== "open") throw new Error("That suggestion is already handled");
+    if (accept) {
+      const status = s.kind === "rejection" ? "rejected" : s.kind;
+      const r = await db.rpc("user_update_tracking", { p_application: s.application_id, p_status: status, p_note: `from email: ${s.subject}`.slice(0, 300) });
+      if (r.error) throw new Error(r.error.message);
+    }
+    await db.from("email_suggestions").update({ status: accept ? "accepted" : "dismissed" }).eq("id", id);
+    revalidatePath("/track");
+    revalidatePath("/");
+    return accept ? "Confirmed and updated." : "Dismissed. Nothing changed.";
+  });
+}
+
+async function roleContext(db: SupabaseClient, applicationId: string) {
+  const { data, error } = await db.from("applications").select("role_id, roles(company, title, jd_text)").eq("id", applicationId).single();
+  if (error || !data) throw new Error("Application not found");
+  const role = data.roles as unknown as { company: string; title: string; jd_text: string | null };
+  const masters = await new SupabaseStore(db).getMastersText();
+  if (!masters.trim()) throw new Error("Fill at least one master resume first: drafts use only your masters.");
+  return { roleId: data.role_id as string, company: role.company, title: role.title, jdText: role.jd_text ?? "", masters };
+}
+
+/** Track: draft a follow-up with the Drafts model. You send it yourself, then mark it sent. */
+export async function followUpDraftAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const appId = uuid(fd, "applicationId");
+    const c = await roleContext(db, appId);
+    const d = await draft(db, { purpose: "email", system: FOLLOW_UP_SYSTEM, user: context(c), roleId: c.roleId, maxTokens: 600 });
+    const { error } = await db.from("follow_ups").insert({ application_id: appId, draft: d.text.slice(0, 4000) });
+    if (error) throw new Error(error.message);
+    revalidatePath("/track");
+    return `Follow-up drafted (${d.model}, $${d.costUsd.toFixed(4)}). Copy it, send it, then mark it sent.`;
+  });
+}
+
+export async function followUpSentAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const { error } = await db.from("follow_ups").update({ sent_at: new Date().toISOString() }).eq("id", Number(field(fd, "id"))).is("sent_at", null);
+    if (error) throw new Error(error.message);
+    revalidatePath("/track");
+    return "Marked sent. The next follow-up is due in 7 days if there is still no reply.";
+  });
+}
+
+/** Track: add an interview round. */
+export async function addRoundAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const stage = field(fd, "stage");
+    if (!STAGES.some(([k]) => k === stage)) throw new Error("unknown stage");
+    const when = optional(fd, "scheduledAt");
+    const at = when ? new Date(when) : null;
+    if (at && Number.isNaN(at.getTime())) throw new Error("That date and time could not be read");
+    const { error } = await db.from("interview_rounds").insert({
+      application_id: uuid(fd, "applicationId"),
+      stage,
+      scheduled_at: at?.toISOString() ?? null,
+      interviewer: optional(fd, "interviewer").trim().slice(0, 200) || null,
+    });
+    if (error) throw new Error(error.message);
+    revalidatePath("/track");
+    return "Round added.";
+  });
+}
+
+/** Track: a round's status, debrief notes and chosen STAR lines. */
+export async function saveRoundAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const status = field(fd, "status");
+    if (!["scheduled", "done", "cancelled"].includes(status)) throw new Error("unknown round status");
+    const refs = fd.getAll("star").filter((v): v is string => typeof v === "string" && /^M\d:\d{1,5}$/.test(v)).slice(0, 12);
+    const { error } = await db
+      .from("interview_rounds")
+      .update({ status, debrief: optional(fd, "debrief").slice(0, 4000) || null, star_refs: refs })
+      .eq("id", uuid(fd, "roundId"));
+    if (error) throw new Error(error.message);
+    revalidatePath("/track");
+    return "Round saved.";
+  });
+}
+
+/** Track: prep brief or thank-you note for a round, written by the Drafts model from your masters and the job post only. */
+export async function roundDraftAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const kind = field(fd, "kind");
+    if (kind !== "prep" && kind !== "thanks") throw new Error("unknown draft");
+    const { data: round, error } = await db.from("interview_rounds").select("application_id, stage, interviewer, star_refs, debrief").eq("id", uuid(fd, "roundId")).single();
+    if (error || !round) throw new Error("Round not found");
+    if (kind === "thanks" && !round.debrief?.trim()) throw new Error("Write a few debrief notes first: the note uses only what you write there.");
+    const c = await roleContext(db, round.application_id);
+    const lines = round.star_refs?.length ? `Master lines chosen for this round: ${round.star_refs.join(", ")}` : "";
+    const extra = kind === "prep" ? `Round: ${round.stage}${round.interviewer ? ` with ${round.interviewer}` : ""}\n${lines}` : `Round: ${round.stage}\nDebrief notes:\n${round.debrief}`;
+    const d = await draft(db, { purpose: kind === "prep" ? "research" : "email", system: kind === "prep" ? PREP_SYSTEM : THANK_YOU_SYSTEM, user: context({ ...c, extra }), roleId: c.roleId, maxTokens: kind === "prep" ? 2500 : 600 });
+    const col = kind === "prep" ? { prep_brief: d.text.slice(0, 12000) } : { thank_you: d.text.slice(0, 4000) };
+    const r = await db.from("interview_rounds").update(col).eq("id", uuid(fd, "roundId"));
+    if (r.error) throw new Error(r.error.message);
+    revalidatePath("/track");
+    return `${kind === "prep" ? "Prep brief" : "Thank-you note"} written (${d.model}, $${d.costUsd.toFixed(4)}).`;
+  });
+}
+
+/** Track: record or update an offer; the page works out steady and year-one total comp. */
+export async function saveOfferAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const num = (k: string, min: number, max: number, req = false) => {
+      const v = optional(fd, k).replace(/[,\s]/g, "");
+      if (!v) {
+        if (req) throw new Error(`${k} is required`);
+        return 0;
+      }
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < min || n > max) throw new Error(`${k} must be between ${min} and ${max}`);
+      return n;
+    };
+    const currency = field(fd, "currency");
+    if (!["USD", "CAD", "INR", "SGD", "AED"].includes(currency)) throw new Error("unknown currency");
+    const deadline = optional(fd, "deadline");
+    if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) throw new Error("Deadline must be a date");
+    const { error } = await db.from("offers").upsert({
+      application_id: uuid(fd, "applicationId"),
+      currency,
+      base: num("base", 0, 1e9, true),
+      bonus_pct: num("bonusPct", 0, 200),
+      equity_total: num("equityTotal", 0, 1e10),
+      vest_years: num("vestYears", 0.25, 10) || 4,
+      sign_on: num("signOn", 0, 1e9),
+      deadline: deadline || null,
+      notes: optional(fd, "notes").slice(0, 2000) || null,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(error.message);
+    revalidatePath("/track");
+    return "Offer saved.";
   });
 }

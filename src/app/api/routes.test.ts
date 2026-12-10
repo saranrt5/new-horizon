@@ -15,6 +15,8 @@ const tracking = vi.hoisted(() => ({
   usedReceipts: vi.fn(),
 }));
 vi.mock("@/lib/tracking/supabase", () => tracking);
+const loop = vi.hoisted(() => ({ openApps: vi.fn(), recordSuggestions: vi.fn() }));
+vi.mock("@/lib/tracking/loop-db", () => loop);
 
 const { middleware, config } = await import("@/middleware");
 const crons = {
@@ -84,6 +86,8 @@ describe("/api/tracking (receipt headers from the extension)", () => {
     tracking.usedReceipts.mockResolvedValue(new Set<string>());
     tracking.trackingReport.mockResolvedValue({ overdue: [] });
     tracking.recordConfirmation.mockReset();
+    loop.openApps.mockResolvedValue([]);
+    loop.recordSuggestions.mockImplementation(async (_db: unknown, s: unknown[]) => s);
   });
 
   it("503 without a database", async () => {
@@ -110,6 +114,16 @@ describe("/api/tracking (receipt headers from the extension)", () => {
     expect(tracking.recordConfirmation).toHaveBeenCalledTimes(1);
     expect(tracking.recordConfirmation.mock.calls[0][1]).toMatchObject({ applicationId: "a1", mailId: "new" });
     expect(tracking.recordConfirmation.mock.calls[0][1].subject.length).toBeLessThanOrEqual(300);
+  });
+
+  it("turns an interview email into a suggestion, and changes no status", async () => {
+    tracking.usedReceipts.mockResolvedValue(new Set());
+    loop.openApps.mockResolvedValue([{ applicationId: "a1", company: "Acme", title: "Staff PM", status: "confirmed", submittedAt: "2026-11-01T00:00:00Z" }]);
+    const res = await trackingRoute.POST(post("https://app/api/tracking", { mails: [{ id: "iv", from: "talent@acme.com", subject: "Acme interview: your availability", snippet: "", date: Date.parse("2026-12-01") }] }));
+    const body = await res.json();
+    expect(body.suggested).toBe(1);
+    expect(loop.recordSuggestions.mock.calls[0][1]).toMatchObject([{ applicationId: "a1", mailId: "iv", kind: "interview" }]);
+    expect(tracking.recordConfirmation).not.toHaveBeenCalled();
   });
 });
 

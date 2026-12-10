@@ -25,12 +25,12 @@ export interface Match {
 const RECEIPT =
   /thanks?( you)? for (applying|your (application|interest))|application (has been |was )?(received|submitted)|received your application|your application (to|for|with)|we('ve| have) received|application confirmation/i;
 // A rejection also proves receipt, but it is an outcome: leave it to the user or Muse.
-const OUTCOME = /unable to (proceed|move forward)|unfortunately|not (to )?(move|moving) forward|other candidates|decided to pursue|no longer (being )?considered/i;
+export const OUTCOME = /unable to (proceed|move forward)|unfortunately|not (to )?(move|moving) forward|other candidates|decided to pursue|no longer (being )?considered/i;
 const SLACK_MS = 10 * 60 * 1000; // clocks and "mark submitted" can lag the real Submit
 
-const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-const companyName = (c: string) => words(c).replace(/\b(inc|llc|ltd|corp|corporation|co|plc|gmbh|technologies|labs)\b/g, "").trim();
-const has = (text: string, phrase: string) => phrase !== "" && ` ${text} `.includes(` ${phrase} `);
+export const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+export const companyName = (c: string) => words(c).replace(/\b(inc|llc|ltd|corp|corporation|co|plc|gmbh|technologies|labs)\b/g, "").trim();
+export const has = (text: string, phrase: string) => phrase !== "" && ` ${text} `.includes(` ${phrase} `);
 
 /**
  * Matches receipt emails to submitted applications: the email came after the

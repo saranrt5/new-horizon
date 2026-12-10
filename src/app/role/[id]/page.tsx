@@ -37,7 +37,7 @@ export default async function RolePage({ params }: { params: Promise<{ id: strin
   return (
     <>
       <TopBar title={`${role.company} · ${role.title}`}>
-        <Link href="/report">Back to Pipeline</Link>
+        <Link href="/track">Back to Track</Link>
       </TopBar>
       <div className="page">
         <section className="panel role-head">
