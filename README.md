@@ -21,9 +21,10 @@ Scheduled runs (UTC; `vercel.json`): discover 10:00, rank 14:00, tailor 15:00 an
 tailoring batch is pending, Supabase `pg_cron` calls `/api/cron/collect` every 5 minutes
 (`supabase/collect-schedule.sql`).
 
-Database changes: a production build applies the release migration in
-`scripts/release-migrate.mjs` (once, checksum-guarded); merging the PR is the approval. Other
-migrations in `supabase/migrations/` are run by hand in the Supabase SQL editor.
+Database changes: a production build runs `scripts/release-migrate.mjs`, which applies every
+migration in `supabase/migrations/` from `20261220000000` on, in order, once each and
+checksum-guarded; merging the PR is the approval. Earlier migrations were run by hand in the
+Supabase SQL editor.
 
 Look and feel: see `DESIGN.md`.
 
