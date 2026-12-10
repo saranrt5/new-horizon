@@ -43,6 +43,11 @@ const field = (fd: FormData, k: string) => {
   if (typeof v !== "string" || !v) throw new Error(`missing ${k}`);
   return v;
 };
+/** An optional text field: "" when missing or a file. */
+const optional = (fd: FormData, k: string) => {
+  const v = fd.get(k);
+  return typeof v === "string" ? v : "";
+};
 
 /** One Telegram message for a status change you made. The minute in the key lets a later change of the same kind send again. */
 async function statusAlert(kind: string, id: string, text: (name: string) => string, byRole = false) {
@@ -356,7 +361,7 @@ export async function importExtractAction(fd: FormData): Promise<ActionResult> {
     const db = getSupabase();
     if (!deps || !db) throw new Error("Database is not configured");
     const file = fd.get("file");
-    const pasted = field(fd, "text");
+    const pasted = optional(fd, "text");
     let text = pasted;
     let name: string | null = null;
     if (file instanceof File && file.size) {
