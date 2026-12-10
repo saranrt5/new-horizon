@@ -1,3 +1,4 @@
+import { FOLLOW_UP_AFTER_DAYS } from "@/lib/tracking/loop";
 import Link from "next/link";
 import { ActionForm, PendingButton } from "../action-form";
 import { CopyButton } from "../copy-button";
@@ -76,6 +77,20 @@ export default async function TrackPage({ searchParams }: { searchParams: Promis
         </span>
       </TopBar>
       <div className="page">
+        <section className="kpis" aria-label="Track at a glance">
+          {[
+            ["Submitted this week", apps.filter((x) => (daysSince(x.submittedAt) ?? 99) < 7).length, "since last week"],
+            ["Interviewing", apps.filter((x) => x.status === "interview").length, "with a round open"],
+            ["Follow-ups due", due.length, `${FOLLOW_UP_AFTER_DAYS}+ days, no reply`],
+            ["Mail to confirm", suggestions.length, "from your mailbox"],
+          ].map(([label, n, note]) => (
+            <div className="kpi" key={label}>
+              <h2>{label}</h2>
+              <strong>{n}</strong>
+              <small>{note}</small>
+            </div>
+          ))}
+        </section>
         {suggestions.length ? (
           <section className="panel flush" aria-labelledby="confirm">
             <div className="panel-head">

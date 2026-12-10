@@ -81,6 +81,14 @@ Today layout variants. Chosen and built:
 - **Inbox:** V7 02. The file picker is a dashed drop zone; the paste box is full width with a visible label.
 - **Insights:** V7 04 revised. A rate bar only for groups with a rate (an empty track reads as 0%); group
   labels never wrap; "Nothing changes until you click" under the fit-floor action.
+- **Track:** V7 03 (screen 1ea3ce10…). Took its KPI strip (submitted this week, interviewing, follow-ups due, mail to
+  confirm); kept the app's lanes + detail drawer, which do more than the design's cards. The weekly funnel stays on
+  Weekly numbers. Dropped "+ Log application" (the app has no manual logging).
+- **Today variants** (A single column, B by stage, C split view): kept V7 01. A wastes the desktop width; B loses
+  "most urgent first" across stages and repeats the nav; C costs a click and client state for 2–6 items.
+- **Phone nav:** Today, Inbox, Review, Apply as tabs, the rest under More (teal when you're on one of them).
+- **Settings > Queue and cache:** clear chosen parts of the queue (typed CLEAR; roles dropped, never deleted;
+  approved roles never touched) and Clear cache (reload screens, new prompt-cache prefix).
 - **Rejected:** V7 05 phone action buttons on their own line (doubles list height); generated avatars or names
   (the app has one user and shows none).
 

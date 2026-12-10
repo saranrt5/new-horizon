@@ -25,6 +25,7 @@ import { ActionForm, PendingButton } from "../action-form";
 import { TopBar } from "../top-bar";
 import { RangeField } from "./range-field";
 import { PromptPanel, type PromptRow } from "./prompt-panel";
+import { QueuePanel, queueCounts } from "./queue-panel";
 import { MODELS, TAILOR_MODELS } from "@/lib/domain";
 import { typicalResumeUsd } from "@/lib/tailoring/tailorer";
 import { SCHEDULE } from "@/lib/runs";
@@ -73,7 +74,7 @@ export default async function SettingsPage() {
         </p></div>
       </>
     );
-  const [byProvider, instructions, prompts] = await Promise.all([
+  const [byProvider, instructions, prompts, queue] = await Promise.all([
     spendByProvider(db!, new Date()).catch(() => ({}) as Record<string, number>),
     db!
       .from("tailor_instructions")
@@ -87,6 +88,7 @@ export default async function SettingsPage() {
       .order("id", { ascending: false })
       .limit(6)
       .then((r) => (r.data ?? []) as PromptRow[]),
+    queueCounts(db!),
   ]);
   const off = new Set((s.alerts_off as string[] | null) ?? []);
   const shown = dashboardOrder(s);
@@ -96,7 +98,7 @@ export default async function SettingsPage() {
     <>
       <TopBar title="Settings & runs" />
       <div className="page settings-page">
-        <nav className="tabs" aria-label="Settings sections"><a href="#dashboard">Dashboard</a><a href="#intake">Add roles</a><a href="#limits">Limits</a><a href="#provider">AI provider</a><a href="#alerts">Alerts</a><a href="#runs">Run history</a></nav>
+        <nav className="tabs" aria-label="Settings sections"><a href="#dashboard">Dashboard</a><a href="#intake">Add roles</a><a href="#limits">Limits</a><a href="#provider">AI provider</a><a href="#alerts">Alerts</a><a href="#queue">Queue and cache</a><a href="#runs">Run history</a></nav>
         <div className="grid">
           <section className="panel">
             <div className="panel-head">
@@ -322,6 +324,7 @@ export default async function SettingsPage() {
             ))}
           </section>
           <PromptPanel rows={prompts} />
+          <QueuePanel {...queue} />
           <section className="panel">
             <div className="panel-head">
               <h2 id="alerts">Telegram alerts</h2>

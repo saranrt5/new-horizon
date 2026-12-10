@@ -16,6 +16,8 @@ const LINKS = [
   { href: "/settings", label: "Settings", icon: <><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></> },
 ];
 
+const TABS = 4;
+
 /** Side menu on wide screens, bottom tab bar on phones (CSS decides). */
 export function Nav({ counts }: { counts: Record<string, number> }) {
   const path = usePathname();
@@ -32,20 +34,34 @@ export function Nav({ counts }: { counts: Record<string, number> }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [router]);
+  const link = (l: (typeof LINKS)[number], i: number) => (
+    <Link key={l.href} href={l.href} className={i >= TABS ? "extra" : undefined} title={`${l.label} (press ${i + 1})`} aria-current={path === l.href ? "page" : undefined}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{l.icon}</svg>
+      {l.label}
+      {counts[l.href] ? (
+        <b className="count" aria-label={`, ${counts[l.href]} waiting`}>
+          {counts[l.href]}
+        </b>
+      ) : null}
+      <kbd className="key" aria-hidden="true">{i + 1}</kbd>
+    </Link>
+  );
+  const extras = LINKS.slice(TABS);
+  const extraCount = extras.reduce((n, l) => n + (counts[l.href] ?? 0), 0);
   return (
     <nav className="nav" aria-label="Main">
-      {LINKS.map((l) => (
-        <Link key={l.href} href={l.href} title={`${l.label} (press ${LINKS.indexOf(l) + 1})`} aria-current={path === l.href ? "page" : undefined}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{l.icon}</svg>
-          {l.label}
-          {counts[l.href] ? (
-            <b className="count" aria-label={`, ${counts[l.href]} waiting`}>
-              {counts[l.href]}
-            </b>
-          ) : null}
-          <kbd className="key" aria-hidden="true">{LINKS.indexOf(l) + 1}</kbd>
-        </Link>
-      ))}
+      {LINKS.map(link)}
+      {/* Phones show the first four as tabs and the rest under More (CSS hides one or the other). */}
+      <details className="more" key={path}>
+        <summary aria-current={extras.some((l) => l.href === path) ? "page" : undefined}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" />
+          </svg>
+          More
+          {extraCount ? <b className="count" aria-label={`, ${extraCount} waiting`}>{extraCount}</b> : null}
+        </summary>
+        <div className="more-menu">{extras.map((l, i) => link(l, TABS + i))}</div>
+      </details>
     </nav>
   );
 }
