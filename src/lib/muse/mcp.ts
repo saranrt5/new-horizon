@@ -1,3 +1,4 @@
+import { classifyPosting } from "../discovery/filters";
 import { sameSecret } from "../auth";
 import { GEOGRAPHIES, ROLE_FAMILIES, type Geography, type RoleFamily } from "../domain";
 import type { Item } from "../review/store";
@@ -24,6 +25,8 @@ export interface McpDeps {
   report: () => Promise<Report>;
   /** Called after a tool succeeds (the route sends Telegram alerts for submits and tracking updates). */
   onTool?: (name: string, args: Record<string, unknown>) => Promise<void>;
+  /** Uploads a HiringCafe extract as Muse (src/lib/intake/run.ts). Missing when there is no database. */
+  importExtract?: (text: string, fileName: string | null) => Promise<unknown>;
 }
 
 const str = { type: "string" } as const;
@@ -58,6 +61,15 @@ export const TOOLS = [
         source: { type: "string", enum: ["muse", "hiringcafe"], description: "Where the role was found (default muse)" },
       },
       required: ["company", "title", "jd_url", "jd_text"],
+    },
+  },
+  {
+    name: "import_hiringcafe",
+    description: "Upload a HiringCafe extract the user exported or you copied from a HiringCafe page they opened: CSV (with a url column) or markdown job cards, up to 500 rows. Each row is added by the same rules as the user's uploads, recorded in the Inbox as uploaded by Muse, and scoring starts at once. Returns one result per row: added, already_had, filtered or needs_info, with the reason. Never fetch hiringcafe.com yourself to build it.",
+    inputSchema: {
+      type: "object",
+      properties: { extract: { type: "string", description: "The CSV or markdown text" }, file_name: str },
+      required: ["extract"],
     },
   },
   {
@@ -142,8 +154,8 @@ async function callTool(name: string, args: Args, deps: McpDeps): Promise<unknow
       if (!role) throw new InputError("no such role");
       return role;
     }
-    case "add_role":
-      return deps.muse.addRole({
+    case "add_role": {
+      const role = {
         company: text(args, "company", { required: true, max: 200 })!,
         title: text(args, "title", { required: true, max: 200 })!,
         jdUrl: url(args, "jd_url", true)!,
@@ -153,7 +165,21 @@ async function callTool(name: string, args: Args, deps: McpDeps): Promise<unknow
         roleFamily: text(args, "role_family", { oneOf: ROLE_FAMILIES }) as RoleFamily | undefined,
         jdText: text(args, "jd_text", { required: true, max: 50_000 })!,
         source: text(args, "source", { oneOf: ["muse", "hiringcafe"] }) as "muse" | "hiringcafe" | undefined,
-      });
+      };
+      // Same title and place rules as every other source; fills geography and role family when Muse left them out.
+      if (!role.geography || !role.roleFamily) {
+        const c = classifyPosting({ source: "hiringcafe", externalId: role.jdUrl, company: role.company, title: role.title, locations: role.locationText ? [role.locationText] : [], jdUrl: role.jdUrl, jdText: role.jdText });
+        if (c.kind === "skip")
+          throw new InputError(c.reason === "title_not_target" ? `"${role.title}" is not one of the 7 target roles` : "location_text is outside the 10 target places (or missing)");
+        role.geography ??= c.candidate.geography;
+        role.roleFamily ??= c.candidate.roleFamily;
+      }
+      return deps.muse.addRole(role);
+    }
+    case "import_hiringcafe": {
+      if (!deps.importExtract) throw new Error("Uploads need the database");
+      return deps.importExtract(text(args, "extract", { required: true, max: 900_000 })!, text(args, "file_name", { max: 200 }) ?? null);
+    }
     case "approve_resume":
       return {
         applicationId: await deps.muse.approveResume(

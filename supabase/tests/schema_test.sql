@@ -410,4 +410,7 @@ begin
 end $$;
 reset role;
 
+select pg_temp.expect_error($$insert into intake_batches (uploaded_by, format) values ('friday', 'csv')$$, 'an upload by someone other than the user or Muse');
+select pg_temp.expect_error($$insert into intake_rows (batch_id, position, outcome) values (gen_random_uuid(), 1, 'added')$$, 'an upload row without its upload');
+
 do $$ begin raise notice 'ALL SCHEMA CHECKS PASSED'; end $$;

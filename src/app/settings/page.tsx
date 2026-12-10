@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import {
   dashboardOrder,
@@ -8,8 +9,6 @@ import {
 import { LIMITS } from "@/lib/settings";
 import { ALERT_EVENTS } from "@/lib/telegram";
 import {
-  addHiringCafeAction,
-  importHiringCafeCsvAction,
   saveAlertsAction,
   saveDashboardAction,
   saveLimitsAction,
@@ -120,32 +119,12 @@ export default async function SettingsPage() {
           </section>
           <section className="panel">
             <div className="panel-head">
-              <h2 id="intake">Add a HiringCafe find</h2>
-              <span>Scored and queued first</span>
+              <h2 id="intake">Add roles</h2>
+              <span>Moved</span>
             </div>
-            <ActionForm action={addHiringCafeAction} className="settings-form">
-              <label>
-                <span>Employer job link</span>
-                <input type="url" name="url" required placeholder="https://job-boards.greenhouse.io/company/jobs/123" />
-                <small className="muted">
-                  Press Apply on HiringCafe and paste the page it opens (Greenhouse, Lever or Ashby). The app reads the job from that
-                  company&apos;s own board, never from HiringCafe, and adds the board to the daily run.
-                </small>
-              </label>
-              <PendingButton label="Add role" busy="Adding…" className="button primary" />
-            </ActionForm>
-            <ActionForm action={importHiringCafeCsvAction} className="settings-form">
-              <label>
-                <span>Or upload a CSV of finds (up to 100 rows)</span>
-                <input type="file" name="csv" accept=".csv,text/csv" required />
-                <small className="muted">
-                  First row is the header. Columns: <b>url</b> (required: the employer&apos;s job link), and <b>company</b>, <b>title</b>,{" "}
-                  <b>location</b>, <b>description</b>. A Greenhouse, Lever or Ashby link is read from the company&apos;s board; any other link
-                  needs company, title, location and description. Every row gets the same rules and priority as a pasted find.
-                </small>
-              </label>
-              <PendingButton label="Upload CSV" busy="Uploading…" className="button primary" />
-            </ActionForm>
+            <p>
+              HiringCafe extracts and single job links now go in the <Link href="/inbox">Inbox</Link>, with a record of every upload.
+            </p>
           </section>
           <section className="panel">
             <div className="panel-head">

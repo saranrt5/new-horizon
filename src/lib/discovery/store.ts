@@ -39,7 +39,7 @@ export interface DiscoveryStore {
    * Stores a role the user found on HiringCafe (source 'hiringcafe', added by the user).
    * A role already stored and still 'new' is re-tagged and counted as found now, so it gets the same priority.
    */
-  addFind(c: Candidate): Promise<"added" | "promoted" | "exists">;
+  addFind(c: Candidate, by?: "user" | "muse"): Promise<"added" | "promoted" | "exists">;
   /** Boards of HiringCafe finds, read every day from then on. */
   learnedBoards(): Promise<Board[]>;
   /** Unfiltered 'new' roles with no pre-tailor score and not in a pending batch, best geography first, newest first. */
@@ -58,4 +58,6 @@ export interface DiscoveryStore {
   /** True when a queue was already built for this date (keeps the rank run idempotent). */
   hasQueue(date: string): Promise<boolean>;
   applyQueue(date: string, out: QueueOutput): Promise<void>;
+  /** Highest queue rank on this date (0 when none). */
+  maxQueueRank(date: string): Promise<number>;
 }

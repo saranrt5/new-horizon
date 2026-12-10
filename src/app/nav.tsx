@@ -3,9 +3,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-// Lucide icons (calendar, clipboard-check, send, kanban, file-text, circle-play, settings).
+// Lucide icons (calendar, inbox, clipboard-check, send, kanban, file-text, circle-play, settings).
 const LINKS = [
   { href: "/", label: "Today", icon: <><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01" /></> },
+  { href: "/inbox", label: "Inbox", icon: <><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /></> },
   { href: "/review", label: "Review", icon: <><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="m9 14 2 2 4-4" /></> },
   { href: "/apply", label: "Apply", icon: <><path d="M14.5 21.7a.5.5 0 0 0 .9-.1L22 3.6a.5.5 0 0 0-.6-.6L3.4 9.6a.5.5 0 0 0-.1.9l7.5 3.1a2 2 0 0 1 1.1 1.1z" /><path d="m21.9 2.1-10.9 10.9" /></> },
   { href: "/report", label: "Outcomes", icon: <><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M8 7v7M12 7v4M16 7v9" /></> },
@@ -17,7 +18,7 @@ const LINKS = [
 export function Nav({ counts }: { counts: Record<string, number> }) {
   const path = usePathname();
   const router = useRouter();
-  // Keys 1-6 jump to a screen, in menu order (browsers keep Cmd+1-9 for their own tabs).
+  // Keys 1-7 jump to a screen, in menu order (browsers keep Cmd+1-9 for their own tabs).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement).closest("input, textarea, select, [contenteditable]");

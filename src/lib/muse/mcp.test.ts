@@ -49,7 +49,7 @@ describe("Muse MCP endpoint", () => {
     );
     expect(note.status).toBe(202);
     const names = (await rpc("tools/list")).body.result.tools.map((t: { name: string }) => t.name);
-    expect(names).toEqual(["list_roles", "get_role", "add_role", "approve_resume", "list_ready_to_apply", "mark_submitted", "post_email_code", "update_tracking", "weekly_report"]);
+    expect(names).toEqual(["list_roles", "get_role", "add_role", "import_hiringcafe", "approve_resume", "list_ready_to_apply", "mark_submitted", "post_email_code", "update_tracking", "weekly_report"]);
     expect(names.join(" ")).not.toMatch(/skip/);
     expect((await rpc("resources/list")).body.error.code).toBe(-32601);
   });
@@ -59,9 +59,14 @@ describe("Muse MCP endpoint", () => {
     const added = await call("add_role", { company: "Acme", title: "Staff PM", jd_url: "https://acme.example/jobs/1", geography: "usa", role_family: "staff_pm", jd_text: "Own risk." });
     expect(added.structuredContent).toEqual({ roleId: "role_1", existing: false });
     expect(muse.roles[0]).toMatchObject({ addedBy: "muse", status: "new" });
-    expect((await call("add_role", { company: "Acme", title: "Staff PM", jd_url: "https://acme.example/jobs/1", jd_text: "x" })).structuredContent.existing).toBe(true);
+    expect((await call("add_role", { company: "Acme", title: "Staff Product Manager", jd_url: "https://acme.example/jobs/1", location_text: "New York, NY", jd_text: "x" })).structuredContent.existing).toBe(true);
+    // Left out, geography and role family come from the title and place rules; out-of-scope roles are refused.
+    await call("add_role", { company: "Wise", title: "Senior Product Manager, Payments", jd_url: "https://wise.example/2", location_text: "Singapore", jd_text: "x" });
+    expect(muse.roles[1]).toMatchObject({ geography: "singapore" });
+    expect((await call("add_role", { company: "Wise", title: "Software Engineer", jd_url: "https://wise.example/3", location_text: "Singapore", jd_text: "x" })).content[0].text).toMatch(/not one of the 7 target roles/);
+    expect((await call("import_hiringcafe", { extract: "url\nhttps://x" })).isError).toBe(true); // no database in this test
 
-    expect((await call("list_roles", { status: "new" })).structuredContent.roles).toHaveLength(1);
+    expect((await call("list_roles", { status: "new" })).structuredContent.roles).toHaveLength(2);
     expect((await call("get_role", { role_id: "role_1" })).structuredContent.role.company).toBe("Acme");
     expect((await call("get_role", { role_id: "nope" })).isError).toBe(true);
   });
@@ -145,6 +150,6 @@ describe("Muse MCP endpoint", () => {
     for (const f of ["mcp.ts", "store-supabase.ts", "../../app/api/mcp/route.ts"]) {
       expect(readFileSync(new URL(f, import.meta.url), "utf8")).not.toMatch(/user_approve_resume|user_skip_role|user_mark_submitted|\.approve\(|markSubmitted\(|\.skip\(/);
     }
-    expect(TOOLS).toHaveLength(9);
+    expect(TOOLS).toHaveLength(10);
   });
 });

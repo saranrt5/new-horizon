@@ -17,7 +17,7 @@ function check<T>(res: { data: T; error: { message: string } | null }, what: str
 const chunks = <T,>(xs: T[], n = 200): T[][] =>
   Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
-function roleRow(c: Candidate, addedBy: "app" | "user" = "app") {
+function roleRow(c: Candidate, addedBy: "app" | "user" | "muse" = "app") {
   return {
     source: c.source,
     added_by: addedBy,
@@ -94,20 +94,20 @@ export class SupabaseStore implements DiscoveryStore {
     }
   }
 
-  async addFind(c: Candidate) {
+  async addFind(c: Candidate, by: "user" | "muse" = "user") {
     type Found = { id: string; status: string; source: string; jd_url: string } | undefined;
     // Same link, or the same role reached through another link (company, title, place).
     const found =
       (check(await this.db.from("roles").select("id, status, source, jd_url").eq("jd_url", c.jdUrl).limit(1), "find role") as Found[])[0] ??
       (check(await this.db.from("roles").select("id, status, source, jd_url").eq("dedupe_key", dedupeKey(c)).limit(1), "find role") as Found[])[0];
     if (!found) {
-      check(await this.db.from("roles").insert(roleRow(c, "user")), "add role");
+      check(await this.db.from("roles").insert(roleRow(c, by)), "add role");
       return "added" as const;
     }
     if (found.status !== "new" || found.source === "hiringcafe") return "exists" as const;
     // Keep the pasted board link when the stored one isn't a board link, so learnedBoards() can read it.
     const jd_url = boardFromUrl(found.jd_url) ? found.jd_url : c.jdUrl;
-    check(await this.db.from("roles").update({ source: "hiringcafe", added_by: "user", discovered_at: new Date().toISOString(), jd_url }).eq("id", found.id), "tag role");
+    check(await this.db.from("roles").update({ source: "hiringcafe", added_by: by, discovered_at: new Date().toISOString(), jd_url }).eq("id", found.id), "tag role");
     return "promoted" as const;
   }
 
@@ -285,6 +285,11 @@ export class SupabaseStore implements DiscoveryStore {
     const res = await this.db.from("roles").select("id", { count: "exact", head: true }).eq("queue_date", date);
     if (res.error) throw new Error(`check queue: ${res.error.message}`);
     return (res.count ?? 0) > 0;
+  }
+
+  async maxQueueRank(date: string) {
+    const rows = check(await this.db.from("roles").select("queue_rank").eq("queue_date", date).order("queue_rank", { ascending: false }).limit(1), "read queue rank") as { queue_rank: number | null }[];
+    return rows[0]?.queue_rank ?? 0;
   }
 
   async applyQueue(date: string, out: QueueOutput) {

@@ -8,7 +8,8 @@ import { AI_PROVIDERS, type AiProvider } from "@/lib/gemini";
 import { ALERT_EVENTS, applicationName, linkAndTest, notify, roleName } from "@/lib/telegram";
 import { getSupabase } from "@/lib/supabase";
 import { productionDeps } from "@/lib/discovery/cron";
-import { addHiringCafeFind, importHiringCafeCsv, runDiscover, runRank } from "@/lib/discovery/pipeline";
+import { addHiringCafeFind, runDiscover, runRank } from "@/lib/discovery/pipeline";
+import { importExtract } from "@/lib/intake/run";
 import { submitTailoringNow, tailoringDeps } from "@/lib/tailoring/cron";
 import {
   type CollectSummary,
@@ -41,6 +42,11 @@ const field = (fd: FormData, k: string) => {
   const v = fd.get(k);
   if (typeof v !== "string" || !v) throw new Error(`missing ${k}`);
   return v;
+};
+/** An optional text field: "" when missing or a file. */
+const optional = (fd: FormData, k: string) => {
+  const v = fd.get(k);
+  return typeof v === "string" ? v : "";
 };
 
 /** One Telegram message for a status change you made. The minute in the key lets a later change of the same kind send again. */
@@ -340,7 +346,7 @@ export async function addHiringCafeAction(fd: FormData): Promise<ActionResult> {
     const deps = productionDeps();
     if (!deps) throw new Error("Database is not configured");
     const r = await addHiringCafeFind(deps, field(fd, "url"));
-    revalidatePath("/settings");
+    revalidatePath("/inbox");
     const name = `${r.title} at ${r.company}`;
     if (r.result === "exists") return `${name} is already in the app.`;
     if (r.filtered) return `${name} added, but held back by your rules (${r.filtered.replace(/_/g, " ")}). Its company's board is now read every day.`;
@@ -348,26 +354,27 @@ export async function addHiringCafeAction(fd: FormData): Promise<ActionResult> {
   });
 }
 
-/** A CSV of roles you exported from HiringCafe yourself: each row is added like a pasted find. One line per row in the result. */
-export async function importHiringCafeCsvAction(fd: FormData): Promise<ActionResult> {
+/** A HiringCafe extract (CSV or markdown), uploaded as a file or pasted, from the Inbox. Recorded as a batch you can look back at. */
+export async function importExtractAction(fd: FormData): Promise<ActionResult> {
   return attempt(async () => {
     const deps = productionDeps();
-    if (!deps) throw new Error("Database is not configured");
-    const file = fd.get("csv");
-    if (!(file instanceof File) || !file.size) throw new Error("Choose a CSV file");
-    if (file.size > 900_000) throw new Error("CSV is over 900 KB (the upload limit is 1 MB): split it");
-    const rows = await importHiringCafeCsv(deps, await file.text());
-    revalidatePath("/settings");
-    const count = (k: string) => rows.filter((r) => ("error" in r ? "error" : r.filtered ? "held" : r.result) === k).length;
-    const lines = rows.map((r, i) => {
-      const name = r.title ? `${r.title}${r.company ? ` at ${r.company}` : ""}` : r.url;
-      if ("error" in r) return `Row ${i + 2}: skipped, ${r.error}`;
-      if (r.result === "exists") return `Row ${i + 2}: ${name} already in the app`;
-      if (r.filtered) return `Row ${i + 2}: ${name} held back (${r.filtered.replace(/_/g, " ")})`;
-      return `Row ${i + 2}: ${name} ${r.result === "added" ? "added" : "moved up"}`;
-    });
-    const head = `${rows.length} rows: ${count("added")} added, ${count("promoted")} moved up, ${count("exists")} already in, ${count("held")} held back by your rules, ${count("error")} skipped. New ones are scored in the next 2 AM run and shown first.`;
-    return [head, ...lines].join("\n");
+    const db = getSupabase();
+    if (!deps || !db) throw new Error("Database is not configured");
+    const file = fd.get("file");
+    const pasted = optional(fd, "text");
+    let text = pasted;
+    let name: string | null = null;
+    if (file instanceof File && file.size) {
+      if (file.size > 900_000) throw new Error("File is over 900 KB: split it");
+      text = await file.text();
+      name = file.name;
+    }
+    if (!text.trim()) throw new Error("Choose a file or paste the extract");
+    const r = await importExtract(deps, db, text, "user", name);
+    revalidatePath("/inbox");
+    revalidatePath("/");
+    const next = r.scoring?.batchId ? " Scoring started; scored roles join today's queue and get tailored." : r.counts.added ? ` ${r.scoring?.note ?? "Scored in the next run."}` : "";
+    return r.summary + next;
   });
 }
 

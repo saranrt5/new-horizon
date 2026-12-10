@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { fakeFetch } from "./__fixtures__/feeds";
 import { boardFromUrl, mergeBoards } from "./boards";
-import { addHiringCafeFind, importHiringCafeCsv } from "./pipeline";
+import { addHiringCafeFind, importFindRows, queueFinds } from "./pipeline";
+import { parseExtract } from "../intake/extract";
 import { selectDailyQueue } from "./select";
 import { MemoryStore } from "./store-memory";
 
@@ -64,7 +65,7 @@ describe("HiringCafe finds", () => {
     expect(queue.map((q) => q.roleId)).toEqual(["find-blr", "us-high"]);
   });
 
-  it("imports a CSV: board links, other links with a description, and bad rows, one result per row", async () => {
+  it("imports extract rows: board links, other links with a description, and bad rows, one result per row", async () => {
     const store = new MemoryStore();
     const csv = [
       "Job URL,Company Name,Job Title,Location,Job Description",
@@ -73,23 +74,43 @@ describe("HiringCafe finds", () => {
       "https://careers.example.com/pm-2,Example Co,Senior Product Manager,Seattle WA,",
       "https://job-boards.greenhouse.io/acme/jobs/1003,,,,",
       "https://job-boards.greenhouse.io/acme/jobs/1001,,,,",
+      "not a link,Example Co,Senior Product Manager,Seattle WA,Text",
     ].join("\n");
-    const rows = await importHiringCafeCsv({ store, fetch: fakeFetch }, csv);
-    expect(rows.map((r) => ("error" in r ? "error" : r.result))).toEqual(["added", "added", "error", "error", "error"]);
-    expect(rows[2]).toMatchObject({ error: expect.stringMatching(/company, title and job description/) });
-    expect(rows[3]).toMatchObject({ error: expect.stringMatching(/not one of the 7 target roles/) });
-    expect(rows[4]).toMatchObject({ error: "Same link as an earlier row." });
+    const rows = await importFindRows({ store, fetch: fakeFetch }, parseExtract(csv).rows, "muse");
+    expect(rows.map((r) => r.outcome)).toEqual(["added", "added", "needs_info", "filtered", "already_had", "needs_info"]);
+    expect(rows[2].reason).toMatch(/company, title and job description/);
+    expect(rows[3].reason).toMatch(/not one of the 7 target roles/);
+    expect(rows[4].reason).toBe("Same link as an earlier row.");
+    expect(rows[0]).toMatchObject({ company: "Acme", title: "Senior Product Manager, Risk" });
     expect(store.roles.map((r) => [r.candidate.source, r.candidate.ats, r.candidate.geography]).sort()).toEqual([
       ["hiringcafe", null, "usa"],
       ["hiringcafe", "greenhouse", "bay_area"],
     ]);
     // Only board links teach a board.
     expect(await store.learnedBoards()).toHaveLength(1);
+    // Uploading again: already had.
+    expect((await importFindRows({ store, fetch: fakeFetch }, parseExtract(csv).rows.slice(0, 1)))[0].outcome).toBe("already_had");
   });
 
-  it("refuses a CSV with no link column or too many rows", async () => {
+  it("refuses an extract with no link column or too many rows", async () => {
     const deps = { store: new MemoryStore(), fetch: fakeFetch };
-    await expect(importHiringCafeCsv(deps, "company,title\nA,B")).rejects.toThrow(/No job link column/);
-    await expect(importHiringCafeCsv(deps, ["url", ...Array(101).fill("https://x.com/1")].join("\n"))).rejects.toThrow(/at most 100/);
+    expect(() => parseExtract("company,title\nA,B")).toThrow(/No job link column/);
+    const many = parseExtract(["url", ...Array.from({ length: 501 }, (_, i) => `https://x.com/${i}`)].join("\n")).rows;
+    await expect(importFindRows(deps, many)).rejects.toThrow(/at most 500/);
+  });
+
+  it("adds scored uploads that pass the fit line to today's queue, after what is there", async () => {
+    const store = new MemoryStore();
+    const now = () => new Date("2026-12-09T18:00:00Z"); // a Wednesday
+    await addHiringCafeFind({ store, fetch: fakeFetch }, "https://job-boards.greenhouse.io/acme/jobs/1001");
+    const find = store.roles[0];
+    // Nothing queued today yet: the 6 AM run takes them, first.
+    find.score = 80;
+    expect((await queueFinds({ store, fetch: fakeFetch, scorer: null, now })).queued).toBe(0);
+    Object.assign(find, { score: 80, discoveredAt: now() });
+    store.roles.push({ ...find, id: "old", candidate: { ...find.candidate, source: "greenhouse", jdUrl: "https://x/1" }, status: "queued", queueDate: "2026-12-09", queueRank: 7 });
+    const r = await queueFinds({ store, fetch: fakeFetch, scorer: null, now });
+    expect(r.queued).toBe(1);
+    expect(find).toMatchObject({ status: "queued", queueDate: "2026-12-09", queueRank: 8 });
   });
 });
