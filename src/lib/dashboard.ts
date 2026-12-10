@@ -56,6 +56,19 @@ export function hotTopics(queue: Item[], ready: Item[], overdue: Overdue[], spen
     });
   }
 
+  const back = ready.filter((i) => i.blocker);
+  if (back.length) {
+    out.push({
+      key: "blocked",
+      count: back.length,
+      title: `Muse handed back ${plural(back.length, "application")}`,
+      detail: `${back[0].company}: ${back[0].blocker!.reason}`.slice(0, 200),
+      action: "Clear it",
+      href: "/apply",
+      tone: "urgent",
+    });
+  }
+
   const codes = ready.filter((i) => i.codeRequested);
   if (codes.length) {
     out.push({
@@ -122,6 +135,21 @@ export function hotTopics(queue: Item[], ready: Item[], overdue: Overdue[], spen
     });
   }
 
+  return out;
+}
+
+/** Track work: mail to confirm, follow-ups due, interviews in the next 7 days. */
+export function trackTopics(t: { suggestions: number; followUps: number; rounds: { company: string; at: string }[] }): HotTopic[] {
+  const out: HotTopic[] = [];
+  if (t.suggestions)
+    out.push({ key: "mail", count: t.suggestions, title: `Confirm ${plural(t.suggestions, "email")} about your applications`, detail: "Interview, offer or rejection emails. Nothing changes until you confirm.", action: "Confirm", href: "/track", tone: "attention" });
+  if (t.rounds.length) {
+    const first = t.rounds[0];
+    const when = new Date(first.at).toLocaleString("en-US", { timeZone: "America/Los_Angeles", weekday: "short", hour: "numeric", minute: "2-digit" });
+    out.push({ key: "rounds", count: t.rounds.length, title: `${plural(t.rounds.length, "interview")} in the next 7 days`, detail: `Next: ${first.company}, ${when} Pacific. Prep briefs are on Track.`, action: "Prepare", href: "/track", tone: "ready" });
+  }
+  if (t.followUps)
+    out.push({ key: "followups", count: t.followUps, title: `${plural(t.followUps, "follow-up")} due`, detail: "No reply 5 days after Submit. Draft one, send it yourself.", action: "Draft", href: "/track", tone: "routine" });
   return out;
 }
 

@@ -2,7 +2,9 @@ import { PROVIDER_NAME } from "@/lib/ai/keys";
 import Link from "next/link";
 import { TopBar } from "./top-bar";
 import { Fragment } from "react";
-import { hotTopics, runTopics, stuckTopic } from "@/lib/dashboard";
+import { hotTopics, runTopics, stuckTopic, trackTopics } from "@/lib/dashboard";
+import { trackSummary } from "@/lib/tracking/loop-db";
+import { digestLines } from "@/lib/digest";
 import { reviewStore } from "@/lib/review/server";
 import {
   pacificDay,
@@ -102,6 +104,8 @@ export default async function Today() {
     board,
     busy,
     tailoredToday,
+    track,
+    fresh,
   ] = await Promise.all([
     store ? store.queue() : [],
     store ? store.readyToApply() : [],
@@ -149,6 +153,15 @@ export default async function Today() {
               ).length,
           )
       : 0,
+    db ? trackSummary(db, now).catch(() => null) : null,
+    db
+      ? db
+          .from("roles")
+          .select("source")
+          .gte("created_at", new Date(now.getTime() - 864e5).toISOString())
+          .limit(5000)
+          .then((r) => (r.data ?? []) as { source: string }[])
+      : [],
   ]);
   const cap = Number(settings.monthly_spend_cap_usd ?? 90);
   const cards = todayRuns(runRows, now, firstRun);
@@ -157,6 +170,7 @@ export default async function Today() {
     // Nothing tailoring: every queued role without a resume needs a press, not only those that used both tries.
     ...(busy ? stuckTopic(stuck) : stuckTopic(queue.filter((i) => !i.resume), stuck.length)),
     ...hotTopics(queue, ready, report?.overdue ?? [], spend, cap),
+    ...(track ? trackTopics(track) : []),
   ];
   const mine = ready.filter((i) => !i.handedToMuse).length;
   const withMuse = ready.length - mine;
@@ -192,7 +206,8 @@ export default async function Today() {
   const iv = n(thisWeek, "interviews") - n(lastWeek, "interviews");
   // Response rate over the 4 weeks on screen: interviews per application sent.
   const sent4 = table.reduce((t, w) => t + n(w, "submitted"), 0);
-  const iv4 = table.reduce((t, w) => t + n(w, "interviews"), 0);
+  const iv4 = table.reduce((t, w) => t + n(w, "interviews") + n(w, "offers"), 0);
+  const conf4 = table.reduce((t, w) => t + n(w, "confirmed"), 0);
   const waiting = topics.reduce((t, x) => t + x.count, 0);
   const limit = (k: string) => Number(settings[k] ?? 0);
   const limits: [string, number, number][] = [
@@ -252,15 +267,17 @@ export default async function Today() {
           <div className="kpi">
             <h2>Submitted this week</h2>
             <strong>{n(thisWeek, "submitted")}</strong>
-            <small>{n(thisWeek, "confirmed")} receipts matched</small>
+            <small>
+              {n(thisWeek, "confirmed")} receipts matched{sent4 ? ` · ${Math.round((100 * conf4) / sent4)}% in 4 weeks` : ""}
+            </small>
           </div>
           <div className="kpi">
             <h2>Response rate, 4 weeks</h2>
             <strong>
-              {sent4 ? `${((100 * iv4) / sent4).toFixed(1)}%` : "–"}
+              {sent4 >= 10 ? `${((100 * iv4) / sent4).toFixed(1)}%` : "–"}
             </strong>
             <small>
-              {iv4} interviews of {sent4} sent
+              {sent4 >= 10 ? `${iv4} replies of ${sent4} sent` : `Shown from 10 sent (${sent4} so far)`}
             </small>
           </div>
           <div className="kpi">
@@ -523,6 +540,12 @@ export default async function Today() {
           </div>
           <h2>Your next move</h2>
           <p>{nextMove}</p>
+          <p className="muted">
+            {digestLines({
+              newRoles: fresh.reduce<Record<string, number>>((m, r) => ((m[r.source] = (m[r.source] ?? 0) + 1), m), {}),
+              review: 0, submit: 0, withMuse: 0, handedBack: 0, suggestions: 0, followUps: 0, rounds: [],
+            })[0]}
+          </p>
           {decidable.length || mine ? (
             <div className="hero-actions">
               {decidable.length ? (

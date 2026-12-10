@@ -4,6 +4,7 @@ import { reviewStore } from "@/lib/review/server";
 import { monthSpendUsd } from "@/lib/spend";
 import { busyLine, pendingTailoring } from "@/lib/runs";
 import { getSupabase } from "@/lib/supabase";
+import { CommandPalette } from "./command-palette";
 import { Nav } from "./nav";
 import { NotOnToday } from "./not-on-today";
 import { RefreshEvery } from "./refresh-every";
@@ -63,6 +64,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <img src="/logo.png" alt="New Horizon, job application automation" width={184} height={59} />
             </Link>
             <Nav counts={navCounts} />
+            <CommandPalette />
             {ai ? (
               <Link href="/report#spend" className="side-foot">
                 <span className="row">
