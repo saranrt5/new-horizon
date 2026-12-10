@@ -7,11 +7,29 @@ Tokens live in one place: the `:root` block of `src/app/globals.css`.
 ## Product
 
 - **User:** one senior product manager running a daily job search alongside Muse (an AI agent).
-- **Core job:** decide quickly which tailored applications go out, and see whether they turn into interviews.
-- **Top tasks:** review and approve a tailored resume (Review); send the day's applications (Apply);
-  check interviews and receipts (Outcomes).
-- **Success signal:** 3 interviews a week; 60% of resumes pass the fact check on the first try;
-  50% approved as first drafted; 10% of applications reach an interview.
+- **Core job:** turn HiringCafe extracts (uploaded by Saran or by Muse) into submitted, tracked
+  applications, and learn from outcomes which roles turn into interviews.
+- **Workflow:** Inbox (upload) → Review (approve a tailored resume) → Apply (submit or hand to Muse)
+  → Track (receipts, follow-ups, interviews, offers) → Insights (what converts, fit floor).
+- **Top tasks:** drop an extract and see what it added (Inbox); approve or skip a tailored resume
+  (Review); send the day's applications (Apply); act on follow-ups and interviews (Track).
+- **Success signal:** 3 interviews a week; 10% of submissions reach an interview; 60% of resumes
+  pass the fact check on the first try; 90% of submissions confirmed by receipt within 48 hours.
+
+## Screens and navigation
+
+Side nav on desktop, bottom tabs on phones, keys 1-8, plus a ⌘K command palette.
+
+| # | Screen | Holds |
+|---|---|---|
+| 1 | Today | "Your next move", one Action Center list (badge = rows), KPI strip, morning digest |
+| 2 | Inbox | Drop zone for HiringCafe CSV or markdown, batch history (by you or Muse), one line per row: added, already had, filtered with reason, needs info |
+| 3 | Review | Decision desk: decisions left, resume right; job→resume trace, Master-2 diff, re-tailor with a model, skip with undo |
+| 4 | Apply | Yours to submit / With Muse / Submitted; Muse blockers on top |
+| 5 | Track | Pipeline board (waiting, interview, offer) with a drawer: outcome, follow-up, prep, interview loop and offer |
+| 6 | Insights | Conversion by fit band, source, ATS, model and region; fit-floor recommendation; variant stats |
+| 7 | Library | Master sources, verification, candidate profile |
+| 8 | Settings | AI Studio (models, routing, credit pools, prompt, editing settings, skills), limits, schedule and pause, alerts, export |
 
 ## Archetype and genre
 
