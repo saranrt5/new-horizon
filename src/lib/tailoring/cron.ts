@@ -2,13 +2,14 @@ import "server-only";
 import { getSupabase } from "../supabase";
 import type { TailorDeps } from "./pipeline";
 import { SupabaseTailoringStore } from "./store-supabase";
-import { aiProvider, geminiFirstTailorer } from "../gemini";
+import { aiProvider, geminiFirstTailorer, type AiProvider } from "../gemini";
 import { AnthropicBatchTailorer } from "./tailorer";
 import { runTailorSubmit } from "./pipeline";
 import { logRun } from "../runs";
 
 /** Production wiring. Null (and a 503) until Supabase exists. */
-export function tailoringDeps(): TailorDeps | null {
+/** `provider` pins one provider for this call (Tailor again with a chosen model) instead of reading Settings. */
+export function tailoringDeps(provider?: AiProvider): TailorDeps | null {
   const db = getSupabase();
   if (!db) return null;
   const claude = process.env.ANTHROPIC_API_KEY ? new AnthropicBatchTailorer() : null;
@@ -17,7 +18,7 @@ export function tailoringDeps(): TailorDeps | null {
   const sendToGemini = process.env.GEMINI_TAILORING !== "off";
   return {
     store: new SupabaseTailoringStore(db),
-    tailorer: claude && geminiFirstTailorer(claude, sendToGemini, aiProvider(db, "tailor")),
+    tailorer: claude && geminiFirstTailorer(claude, provider === "gemini" || sendToGemini, provider ? async () => provider : aiProvider(db, "tailor")),
   };
 }
 

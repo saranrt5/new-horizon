@@ -72,20 +72,24 @@ export class SupabaseTailoringStore implements TailoringStore {
     ) as { id: string; company: string; title: string; jd_text: string; geography: Geography | null }[];
     if (roles.length === 0) return [];
     const ids = roles.map((r) => r.id);
-    const resumes = check(await this.db.from("tailored_resumes").select("role_id").in("role_id", ids), "read resumes") as {
+    const resumes = check(await this.db.from("tailored_resumes").select("id, role_id, status").in("role_id", ids), "read resumes") as {
+      id: string;
       role_id: string;
+      status: string;
     }[];
     const jobs = check(
-      await this.db.from("tailoring_jobs").select("role_id, attempt, status, errors").in("role_id", ids).order("attempt"),
+      await this.db.from("tailoring_jobs").select("role_id, attempt, status, errors, tailored_resume_id").in("role_id", ids).order("attempt"),
       "read tailoring jobs",
-    ) as { role_id: string; attempt: number; status: string; errors: string[] }[];
-    const hasResume = new Set(resumes.map((r) => r.role_id));
+    ) as { role_id: string; attempt: number; status: string; errors: string[]; tailored_resume_id: string | null }[];
+    // A draft thrown out with Tailor again (rejected) neither blocks the role nor uses up one of its tries.
+    const rejected = new Set(resumes.filter((r) => r.status === "rejected").map((r) => r.id));
+    const hasResume = new Set(resumes.filter((r) => r.status !== "rejected").map((r) => r.role_id));
     return roles
       .filter((r) => !hasResume.has(r.id))
       .map((r) => {
         const all = jobs.filter((j) => j.role_id === r.id);
         // Retired tries stay for the record but don't count; numbering keeps going so (role_id, attempt) stays unique.
-        return { ...r, past: all.filter((j) => j.status !== "retired"), last: all.at(-1), next: (all.at(-1)?.attempt ?? 0) + 1 };
+        return { ...r, past: all.filter((j) => j.status !== "retired" && !(j.tailored_resume_id && rejected.has(j.tailored_resume_id))), last: all.at(-1), next: (all.at(-1)?.attempt ?? 0) + 1 };
       });
   }
 

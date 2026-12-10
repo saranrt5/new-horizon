@@ -1702,6 +1702,34 @@ button:disabled,
   color: var(--ink-2);
   font-size: 16px;
 }
+.toast > button.undo {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.toast > button:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+.diff-row {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.diff-row:first-of-type {
+  border-top: 0;
+}
+.diff-row .src {
+  grid-column: 2;
+  color: var(--ink-2);
+  font-size: 13px;
+}
 @keyframes toast-in {
   from {
     opacity: 0;
@@ -2087,4 +2115,26 @@ h2, .who, .document-head, .file-hash, .role-summary, .meta code { overflow-wrap:
 }
 .skip:focus {
   top: 8px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.inline-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.inline-form select {
+  height: 36px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 0 8px;
 }

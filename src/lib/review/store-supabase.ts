@@ -107,6 +107,14 @@ export class SupabaseReviewStore implements ReviewStore {
     check(await this.db.rpc("user_skip_role", { p_role: roleId }), "skip role");
   }
 
+  async unskip(roleId: string) {
+    check(await this.db.rpc("user_unskip_role", { p_role: roleId }), "undo skip");
+  }
+
+  async retailor(roleId: string) {
+    check(await this.db.rpc("user_retailor_role", { p_role: roleId }), "tailor again");
+  }
+
   async markSubmitted(applicationId: string) {
     check(await this.db.rpc("user_mark_submitted", { p_application: applicationId }), "mark submitted");
   }
@@ -119,6 +127,7 @@ export class SupabaseReviewStore implements ReviewStore {
         .from("tailored_resumes")
         .select("id, role_id, version, status, file_name, pdf_sha256, pdf_path, docx_path, gaps, review_flags, why_company, assessment:output_json->assessment, layout:output_json->layout, questions:output_json->questions")
         .in("role_id", ids)
+        .neq("status", "rejected")
         .order("version", { ascending: false }),
       this.db.from("scores").select("role_id, stage, score, breakdown, top_misses").in("role_id", ids).order("created_at", { ascending: false }),
       this.db.from("answer_bank").select("question_key, question, answer, status, use_in"),

@@ -48,6 +48,15 @@ export class MemoryReviewStore implements ReviewStore {
       throw new Error(`role ${roleId} is not in the review queue`);
     this.skipped.add(roleId);
   }
+  async unskip(roleId: string) {
+    if (!this.skipped.delete(roleId)) throw new Error(`role ${roleId} was not skipped in the last hour`);
+  }
+  async retailor(roleId: string) {
+    const i = this.items.find((x) => x.roleId === roleId);
+    if (!i || this.skipped.has(roleId)) throw new Error(`role ${roleId} is not in the review queue`);
+    if (i.applicationId) throw new Error(`role ${roleId} already has an approved resume`);
+    i.resume = null;
+  }
   async readyToApply() {
     return this.items.filter(
       (i) => i.applicationId && !this.submitted.has(i.applicationId),

@@ -106,6 +106,10 @@ export interface ReviewStore {
   /** The user approves the resume they saw (bound to its PDF hash); the application becomes ready_for_user. */
   approve(roleId: string, resumeId: string, pdfSha256: string): Promise<void>;
   skip(roleId: string): Promise<void>;
+  /** Puts a role skipped in the last hour back where it was. */
+  unskip(roleId: string): Promise<void>;
+  /** Throws out the role's draft so the next batch tailors it again. Refused once approved. */
+  retailor(roleId: string): Promise<void>;
   /** Approved and not yet submitted: the daily Submit sitting. */
   readyToApply(): Promise<Item[]>;
   /** The user pressed Submit on the employer site. */

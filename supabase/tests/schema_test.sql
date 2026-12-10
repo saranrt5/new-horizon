@@ -418,4 +418,7 @@ select pg_temp.expect_error($$update app_settings set tailor_provider = 'mistral
 select pg_temp.expect_error($$update app_settings set credit_openai_usd = -1$$, 'a negative credit pool');
 update app_settings set ai_provider = 'auto', draft_provider = null;
 
+select pg_temp.expect_error($$select user_unskip_role(gen_random_uuid())$$, 'undoing a skip that never happened');
+select pg_temp.expect_error($$select user_retailor_role(gen_random_uuid())$$, 'tailoring again a role that is not in the queue');
+
 do $$ begin raise notice 'ALL SCHEMA CHECKS PASSED'; end $$;

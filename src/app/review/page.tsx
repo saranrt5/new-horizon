@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { firstDraftAction, approveAction, clearQueueAction, skipAction } from "../actions";
+import { firstDraftAction, approveAction, clearQueueAction, retailorAction, skipAction } from "../actions";
+import { diffLine, sourceLines, summarize, type DiffRow } from "@/lib/review/diff";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { ActionForm, PendingButton, TailorNowButton } from "../action-form";
 import { ResumePreview } from "../resume-preview";
 import { GEO, RoleCard, RoleSummary } from "../role-card";
@@ -88,6 +90,57 @@ function Trace({ item }: { item: Item }) {
   );
 }
 
+const DIFF_WORD = { exact: ["Same wording", "good"], tightened: ["Tightened", "neutral"], reframed: ["Reframed", "attention"] } as const;
+
+/** Each line of the resume beside the master lines it cites, with how far it moved and whether its numbers are backed. */
+async function loadDiff(db: SupabaseClient, resumeId: string): Promise<DiffRow[]> {
+  const { data } = await db
+    .from("tailored_bullets")
+    .select("section, position, text, master_line, master_excerpt, master:resume_sources(slot, label, content_text)")
+    .eq("tailored_resume_id", resumeId)
+    .order("section")
+    .order("position");
+  return ((data ?? []) as unknown as { section: string; position: number; text: string; master_line: string; master_excerpt: string; master: { slot: number; label: string | null; content_text: string | null } | null }[]).map((b) =>
+    diffLine({
+      section: b.section,
+      position: b.position,
+      text: b.text,
+      master: b.master?.label || `Master ${b.master?.slot ?? "?"}`,
+      source: sourceLines(b.master?.content_text, b.master_line, b.master_excerpt),
+    }),
+  );
+}
+
+function Diff({ rows }: { rows: DiffRow[] }) {
+  const sum = summarize(rows);
+  return (
+    <section className="panel" aria-labelledby="diff">
+      <div className="panel-head">
+        <h2 id="diff">Lines against your masters</h2>
+        <span>
+          {sum.exact} same · {sum.tightened} tightened · {sum.reframed} reframed
+          {sum.unbacked ? <b className="amber"> · {sum.unbacked} with a number not in the source</b> : null}
+        </span>
+      </div>
+      {rows.length === 0 ? <p className="muted">No cited lines saved for this resume.</p> : null}
+      {rows.map((r) => (
+        <div key={`${r.section}-${r.position}`} className="diff-row">
+          <em className={`state ${r.unbackedNumbers.length ? "attention" : DIFF_WORD[r.status][1]}`}>
+            {r.unbackedNumbers.length ? "Check number" : DIFF_WORD[r.status][0]}
+          </em>
+          <span>
+            {r.text}
+            {r.unbackedNumbers.length ? <b className="amber"> ({r.unbackedNumbers.join(", ")} not in the source)</b> : null}
+          </span>
+          <span className="src">
+            {r.master}: {r.source}
+          </span>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export const dynamic = "force-dynamic";
 // Tailor now runs the tailoring job inside this page's function.
 export const maxDuration = 60;
@@ -137,6 +190,7 @@ export default async function ReviewPage({
   // Schedule only: the next tailor cron still ahead today.
   const nextTailor = todayRuns([], new Date()).find((c) => c.job === "tailor" && c.status === "upcoming");
   const r = item?.resume;
+  const diff = db && r ? await loadDiff(db, r.id).catch(() => []) : [];
   return (
     <>
       <TopBar title="Review">
@@ -206,6 +260,7 @@ export default async function ReviewPage({
             <div className="review-evidence">
               <RoleCard key={item.roleId} item={item} hideResume />
               <Trace item={item} />
+              <Diff rows={diff} />
               <ReviewKeys />
             </div>
             <div className="decide action-bar">
@@ -218,9 +273,24 @@ export default async function ReviewPage({
                   data-key="s"
                 />
               </ActionForm>
+              {r.status === "draft" ? (
+                <ActionForm action={retailorAction} className="inline-form">
+                  <input type="hidden" name="roleId" value={item.roleId} />
+                  <label>
+                    <span className="sr-only">Model for the new draft</span>
+                    <select name="provider" defaultValue="auto">
+                      <option value="auto">Usual order</option>
+                      <option value="claude">Claude</option>
+                      <option value="openai">OpenAI</option>
+                      <option value="gemini">Gemini</option>
+                    </select>
+                  </label>
+                  <PendingButton label="Tailor again" busy="Sending…" className="quiet" data-key="t" />
+                </ActionForm>
+              ) : null}
               <span className="keys muted">
-                <kbd>←</kbd> <kbd>→</kbd> move · <kbd>A</kbd> approve ·{" "}
-                <kbd>S</kbd> skip · <kbd>P</kbd> PDF · Approval prepares this role only
+                <kbd>←</kbd> <kbd>→</kbd> or <kbd>J</kbd> <kbd>K</kbd> move · <kbd>A</kbd> approve · <kbd>S</kbd> skip ·{" "}
+                <kbd>U</kbd> undo skip · <kbd>T</kbd> tailor again · <kbd>P</kbd> PDF
               </span>
               {r.status === "draft" && r.pdfSha256 ? (
                 <ActionForm action={approveAction}>

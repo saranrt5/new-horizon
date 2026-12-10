@@ -30,6 +30,8 @@ export type ActionResult = {
   ok: boolean;
   message: string;
   tailorRun?: { id: string; pending: number };
+  /** A skip that can be taken back: the toast offers Undo (or U) for a few seconds. */
+  undo?: { roleId: string };
 };
 // Errors come back as a result, not a throw: Next hides thrown messages in production and shows its error page instead.
 async function attempt(fn: () => Promise<string>): Promise<ActionResult> {
@@ -73,11 +75,40 @@ export async function approveAction(fd: FormData): Promise<ActionResult> {
 }
 
 export async function skipAction(fd: FormData): Promise<ActionResult> {
-  return attempt(async () => {
+  const roleId = optional(fd, "roleId");
+  const r = await attempt(async () => {
     await store().skip(field(fd, "roleId"));
-    await statusAlert("skipped", field(fd, "roleId"), (n) => `Skipped: ${n}.`, true);
+    await statusAlert("skipped", roleId, (n) => `Skipped: ${n}.`, true);
     revalidatePath("/review");
     return "Skipped. Showing the next role.";
+  });
+  return r.ok ? { ...r, undo: { roleId } } : r;
+}
+
+/** Undo on the skip toast: the role goes back to the queue where it was (within an hour of the skip). */
+export async function unskipAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    await store().unskip(field(fd, "roleId"));
+    revalidatePath("/review");
+    return "Skip undone. The role is back in the queue.";
+  });
+}
+
+/** Review: throw out this draft and send the role to the chosen provider now. Refused once the resume is approved. */
+export async function retailorAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const roleId = field(fd, "roleId");
+    const provider = field(fd, "provider") as AiProvider;
+    if (!AI_PROVIDERS.includes(provider)) throw new Error("unknown AI provider");
+    const deps = tailoringDeps(provider);
+    const db = getSupabase();
+    if (!deps || !db) throw new Error("Database is not configured");
+    await store().retailor(roleId);
+    const r = await logRun(db, "tailor", async () => ({ submitted: await runTailorSubmit(deps, [roleId]), provider }));
+    revalidatePath("/review");
+    const sub = (r as { submitted?: { status?: string; reason?: string } }).submitted;
+    if (sub?.status === "skipped") return `Draft thrown out, but tailoring did not start: ${sub.reason}. It is retried with the next run.`;
+    return `Draft thrown out and sent to ${provider === "auto" ? "the usual provider order" : provider}. The new resume appears here when it is collected.`;
   });
 }
 
