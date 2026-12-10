@@ -7,6 +7,7 @@ import { SupabaseStore } from "@/lib/discovery/store-supabase";
 import { STAGES } from "@/lib/tracking/loop-db";
 import { compilePrompt, DEFAULT_PROMPT, MAX_PROMPT_CHARS } from "@/lib/tailoring/prompt-graph";
 import { TAILOR_PROMPT_VERSION } from "@/lib/tailoring/prompt";
+import { isTailorModel } from "@/lib/domain";
 import { context, FOLLOW_UP_SYSTEM, PREP_SYSTEM, THANK_YOU_SYSTEM } from "@/lib/tracking/prompts";
 import { reviewStore } from "@/lib/review/server";
 import { attachCollect, describe, logRun } from "@/lib/runs";
@@ -739,4 +740,21 @@ async function storePrompt(db: SupabaseClient, body: string, excluded: string[])
   if (error) throw new Error(error.message);
   revalidatePath("/settings");
   return `Saved ${c.version}: about ${c.tokens.toLocaleString()} tokens per resume. The next tailoring run uses it.`;
+}
+
+/** Settings > AI models: which Claude model tailors US roles and every other region. */
+export async function saveTailorModelsAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const pick = (k: string) => {
+      const v = optional(fd, k);
+      if (v === "") return null;
+      if (!isTailorModel(v)) throw new Error(`unknown model for ${k}`);
+      return v;
+    };
+    const { error } = await db.from("app_settings").update({ tailor_model_us: pick("tailor_model_us"), tailor_model_other: pick("tailor_model_other") }).eq("id", true);
+    if (error) throw new Error(error.message);
+    revalidatePath("/settings");
+    return "Saved. The next tailoring run uses these models.";
+  });
 }

@@ -430,4 +430,5 @@ select pg_temp.expect_error($$insert into email_suggestions (application_id, mai
 
 select pg_temp.expect_error($$insert into tailor_prompts (body, compiled, version, raw_tokens, tokens) values ('short', 'short', 'tailor-x1', 1, 1)$$, 'a tailoring prompt too short to be real');
 
+select pg_temp.expect_error($$update app_settings set tailor_model_us = 'gpt-5' where id$$, 'a tailoring model that is not on the Claude list');
 do $$ begin raise notice 'ALL SCHEMA CHECKS PASSED'; end $$;

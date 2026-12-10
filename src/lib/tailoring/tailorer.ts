@@ -1,14 +1,18 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { MODELS, US_GEOGRAPHIES, type Geography } from "../domain";
+import { MODELS, US_GEOGRAPHIES, type Geography, type TailorModel } from "../domain";
 import { costUsd, estimateTokens, type Usage } from "../discovery/scorer";
 import { jobMessage, RULES, systemBlocks, TAILOR_PROMPT_VERSION, type TailorJob } from "./prompt";
 import { isTailoredOutput, parseJsonReply, type Line, type TailoredOutput } from "./schema";
 import { bankForPrompt, norm, type SourceBank } from "./sources";
 
-/** Approved routing: Sonnet 5.5 for US roles, Haiku 5.5 for every other geography. */
-export function modelFor(geography: Geography | null): string {
-  return geography && US_GEOGRAPHIES.includes(geography) ? MODELS.us : MODELS.otherGeos;
+/** US roles and every other geography each get their own model: Saran's pick in Settings, else Sonnet 5.5 / Haiku 5.5. */
+export function modelFor(geography: Geography | null, picked: { us?: TailorModel; other?: TailorModel } = {}): string {
+  return geography && US_GEOGRAPHIES.includes(geography) ? (picked.us ?? MODELS.us) : (picked.other ?? MODELS.otherGeos);
 }
+
+/** Batch price of one typical resume (cached prompt + masters, a JD, a reply with thinking), shown next to each model in Settings. */
+export const typicalResumeUsd = (model: string) =>
+  costUsd(model, { inputTokens: 3000, cacheWriteTokens: 0, cacheReadTokens: 12000, outputTokens: 8000 }, true);
 
 export interface TailorRequest extends TailorJob {
   model: string;
