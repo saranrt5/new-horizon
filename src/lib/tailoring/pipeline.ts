@@ -62,7 +62,7 @@ export async function runTailorSubmit(deps: TailorDeps): Promise<SubmitSummary> 
   const picked: (TailorRequest & { attempt: number; est: number })[] = [];
   let held = 0;
   for (const t of tasks) {
-    const req = { ...t, model: modelFor(t.geography) };
+    const req = { ...t, model: modelFor(t.geography), instructions: settings.instructions };
     const est = estimateTailorCost(req, bank);
     const us = !!t.geography && US_GEOGRAPHIES.includes(t.geography);
     const limit = us ? settings.monthlySpendCapUsd : Math.min(settings.tailoringThrottleUsd, settings.monthlySpendCapUsd);

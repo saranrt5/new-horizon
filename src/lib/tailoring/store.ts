@@ -12,6 +12,8 @@ export interface TailoringSettings {
   dailyTailoringLimit: number;
   /** Share (0-1) of a line's words its cited lines must back (fact check tolerance). */
   factCheckMinSupport: number;
+  /** Newest standing instructions, if any. */
+  instructions?: string;
 }
 
 export interface Sources {

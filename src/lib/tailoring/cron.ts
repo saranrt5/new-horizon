@@ -17,7 +17,7 @@ export function tailoringDeps(): TailorDeps | null {
   const sendToGemini = process.env.GEMINI_TAILORING !== "off";
   return {
     store: new SupabaseTailoringStore(db),
-    tailorer: claude && geminiFirstTailorer(claude, sendToGemini, aiProvider(db)),
+    tailorer: claude && geminiFirstTailorer(claude, sendToGemini, aiProvider(db, "tailor")),
   };
 }
 

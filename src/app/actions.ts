@@ -1,4 +1,5 @@
 "use server";
+import { KEY_WORDS, PROVIDER_NAME, PROVIDERS as KEY_PROVIDERS, testKey, type Provider } from "@/lib/ai/keys";
 import { revalidatePath } from "next/cache";
 import { reviewStore } from "@/lib/review/server";
 import { attachCollect, describe, logRun } from "@/lib/runs";
@@ -277,20 +278,64 @@ export async function saveDashboardAction(fd: FormData): Promise<ActionResult> {
   });
 }
 
-/** Settings: which AI runs scoring and tailoring from the next run. Batches already sent are collected as before. */
+/** Settings > AI models: the default and per-job provider, and the credit pools. Batches already sent are collected as before. */
 export async function saveProviderAction(fd: FormData): Promise<ActionResult> {
   return attempt(async () => {
     const db = getSupabase();
     if (!db) throw new Error("Database is not configured");
-    const p = fd.get("ai_provider") as AiProvider;
-    if (!AI_PROVIDERS.includes(p)) throw new Error("unknown AI provider");
+    const route = (k: string, allowEmpty: boolean) => {
+      const v = optional(fd, k);
+      if (allowEmpty && v === "") return null;
+      if (!AI_PROVIDERS.includes(v as AiProvider)) throw new Error(`unknown AI provider for ${k}`);
+      return v;
+    };
+    const credit = (p: string) => {
+      const v = optional(fd, `credit_${p}_usd`).trim();
+      if (!v) return null;
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0 || n > 10_000) throw new Error(`Credit for ${p} must be between 0 and 10,000`);
+      return Math.round(n * 100) / 100;
+    };
     const { error } = await db
       .from("app_settings")
-      .update({ ai_provider: p })
+      .update({
+        ai_provider: route("ai_provider", false),
+        score_provider: route("score_provider", true),
+        tailor_provider: route("tailor_provider", true),
+        draft_provider: route("draft_provider", true),
+        credit_claude_usd: credit("claude"),
+        credit_openai_usd: credit("openai"),
+        credit_gemini_usd: credit("gemini"),
+      })
       .eq("id", true);
     if (error) throw new Error(error.message);
     revalidatePath("/settings");
-    return saved("AI provider");
+    return saved("AI models");
+  });
+}
+
+/** Settings > AI models: asks the provider's free model list whether the key in Vercel works. The key never leaves the server. */
+export async function testKeyAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const p = field(fd, "provider") as Provider;
+    if (!KEY_PROVIDERS.includes(p)) throw new Error("unknown provider");
+    const r = await testKey(p);
+    if (r !== "works") throw new Error(`${PROVIDER_NAME[p]}: ${KEY_WORDS[r]}.`);
+    return `${PROVIDER_NAME[p]}: ${KEY_WORDS[r]}.`;
+  });
+}
+
+/** Settings: a new version of the standing tailoring instructions (empty clears them). Used from the next tailoring batch. */
+export async function saveInstructionsAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = getSupabase();
+    if (!db) throw new Error("Database is not configured");
+    const body = optional(fd, "body").trim();
+    if (body.length > 4000) throw new Error("Keep instructions under 4,000 characters");
+    const { error } = await db.from("tailor_instructions").insert({ body });
+    if (error) throw new Error(error.message);
+    revalidatePath("/settings");
+    return body ? "Instructions saved as a new version. Used from the next tailoring batch." : "Instructions cleared.";
   });
 }
 

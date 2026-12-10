@@ -1,8 +1,7 @@
 /**
- * Gemini first, Claude after: scoring and tailoring send each batch to Gemini's free tier and
- * fall back to the Claude batch when Gemini refuses it (daily free limit reached, model not
- * offered, outage), so the work moves to Claude on its own. Batch ids tell the providers apart when results are collected:
- * Gemini names start with "batches/", Claude ids with "msgbatch_".
+ * Gemini first, then OpenAI, then Claude: scoring and tailoring send each batch to the first provider that accepts it
+ * (credits gone, quota, outage, model not offered move it on; a malformed request does not). Batch ids tell the providers
+ * apart when results are collected: Gemini "batches/" (paid key "paid:batches/"), OpenAI "batch_", Claude "msgbatch_".
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { GoogleGenAI, type BatchJob, type GenerateContentResponse } from "@google/genai";
@@ -12,6 +11,7 @@ import { isTailoredOutput, parseJsonReply, TAILOR_SHAPE } from "./tailoring/sche
 import { bankForPrompt, type SourceBank } from "./tailoring/sources";
 import { MAX_OUTPUT_TOKENS, type TailorCollect, type Tailorer, type TailorRequest, type TailorResult } from "./tailoring/tailorer";
 import { TAILOR_PROMPT_VERSION } from "./tailoring/prompt";
+import { isOpenAIBatch, OpenAIBatchScorer, OpenAIBatchTailorer } from "./openai";
 
 /**
  * Gemini's free tier (Saran's pick: the $300 Cloud trial can't pay for the Gemini API).
@@ -186,37 +186,49 @@ export class GeminiBatchTailorer implements Tailorer {
 
 type Batcher<A extends unknown[], C> = { submit(...a: A): Promise<string>; collect(id: string): Promise<C> };
 
-/** Settings > AI provider. auto: Gemini first, Claude when Gemini refuses. gemini: never Claude. claude: skip Gemini. */
-export const AI_PROVIDERS = ["auto", "gemini", "claude"] as const;
+/**
+ * Settings > AI models. auto: paid Gemini, free Gemini, OpenAI, then Claude, each when the one before refuses.
+ * gemini / openai: that provider only, never another. claude: straight to Claude. Scoring and tailoring can each be set apart.
+ */
+export const AI_PROVIDERS = ["auto", "gemini", "openai", "claude"] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 export type ProviderMode = () => Promise<AiProvider>;
+type Layer = "gemini" | "openai";
 const AUTO: ProviderMode = async () => "auto";
+const LABEL: Record<Layer, string> = { gemini: "Gemini", openai: "OpenAI" };
 
-/** Reads Settings > AI provider at submit time, so a change applies from the next run. Auto if unset or unreadable. */
+/**
+ * Reads the setting at submit time, so a change applies from the next run. `task` reads score_provider or tailor_provider,
+ * which fall back to ai_provider; auto if unset or unreadable.
+ */
 export const aiProvider =
-  (db: SupabaseClient): ProviderMode =>
+  (db: SupabaseClient, task?: "score" | "tailor"): ProviderMode =>
   async () => {
-    const { data } = await db.from("app_settings").select("ai_provider").single();
-    return AI_PROVIDERS.includes(data?.ai_provider) ? data!.ai_provider : "auto";
+    const { data } = await db.from("app_settings").select("*").single();
+    const v = (task && data?.[`${task}_provider`]) || data?.ai_provider;
+    return AI_PROVIDERS.includes(v) ? v : "auto";
   };
 
 /**
- * Tries Gemini; on any refusal (credits gone, quota, outage) sends the same batch to the fallback.
- * In gemini-only mode the fallback is used only when it is another Gemini key, so nothing reaches Claude.
+ * A request the provider found malformed (400/422 that is not about the model, quota or billing): another provider would
+ * refuse it too and bill for trying, so it is reported instead of passed on. Every other refusal moves the batch on.
  */
-async function submitGeminiFirst<A extends unknown[]>(
-  gemini: Batcher<A, unknown>,
-  fallback: Batcher<A, unknown>,
-  args: A,
-  mode: AiProvider,
-): Promise<string> {
-  if (mode === "claude") return fallback.submit(...args);
+export function isRequestError(e: unknown): boolean {
+  const status = (e as { status?: number })?.status ?? Number(/^(\d{3})\b/.exec((e as Error)?.message ?? "")?.[1]);
+  return (status === 400 || status === 422) && !/model|support|not found|quota|billing|credit|exhaust|limit/i.test((e as Error)?.message ?? "");
+}
+
+const layerOf = (b: unknown): Layer | null => ((b as { layer?: Layer })?.layer ?? null);
+
+async function submitLayer<A extends unknown[]>(first: Batcher<A, unknown>, fallback: Batcher<A, unknown>, args: A, mode: AiProvider, layer: Layer): Promise<string> {
+  if (mode !== "auto" && mode !== layer) return fallback.submit(...args);
   try {
-    return await gemini.submit(...args);
+    return await first.submit(...args);
   } catch (e) {
-    const onlyGemini = mode === "gemini" && !(fallback instanceof GeminiFirstScorer || fallback instanceof GeminiFirstTailorer);
-    if (onlyGemini) throw new Error(`Gemini refused the batch and the AI provider is set to Gemini only: ${(e as Error).message}`);
-    console.warn(`Gemini refused the batch, trying the next provider: ${(e as Error).message}`);
+    if (isRequestError(e)) throw e;
+    if (mode === layer && layerOf(fallback) !== layer)
+      throw new Error(`${LABEL[layer]} refused the batch and the AI provider is set to ${LABEL[layer]} only: ${(e as Error).message}`);
+    console.warn(`${LABEL[layer]} refused the batch, trying the next provider: ${(e as Error).message}`);
     return fallback.submit(...args);
   }
 }
@@ -224,17 +236,18 @@ async function submitGeminiFirst<A extends unknown[]>(
 export class GeminiFirstScorer implements Scorer {
   readonly model: string;
   readonly promptVersion = SCORER_PROMPT_VERSION;
-  /** `owns` picks the batches this wrapper's Gemini key sent; the rest go to the fallback. */
+  /** `owns` picks the batches this layer's key sent; the rest go to the fallback. `layer` names its provider (Gemini or OpenAI). */
   constructor(
     private readonly gemini: Scorer,
     private readonly claude: Scorer,
     private readonly owns = isGeminiBatch,
     private readonly mode: ProviderMode = AUTO,
+    readonly layer: Layer = "gemini",
   ) {
     this.model = claude.model;
   }
   async submit(requests: ScoreRequest[], mastersText: string) {
-    return submitGeminiFirst(this.gemini, this.claude, [requests, mastersText], await this.mode());
+    return submitLayer(this.gemini, this.claude, [requests, mastersText], await this.mode(), this.layer);
   }
   collect(batchId: string) {
     return (this.owns(batchId) ? this.gemini : this.claude).collect(batchId);
@@ -243,17 +256,18 @@ export class GeminiFirstScorer implements Scorer {
 
 export class GeminiFirstTailorer implements Tailorer {
   readonly promptVersion = TAILOR_PROMPT_VERSION;
-  /** sendToGemini false: new batches go to Claude, but Gemini batches already sent are still collected. */
+  /** sendToGemini false: new batches skip this layer, but batches it already sent are still collected. */
   constructor(
     private readonly gemini: Tailorer,
     private readonly claude: Tailorer,
     private readonly sendToGemini = true,
     private readonly owns = isGeminiBatch,
     private readonly mode: ProviderMode = AUTO,
+    readonly layer: Layer = "gemini",
   ) {}
   async submit(requests: TailorRequest[], bank: SourceBank) {
     if (!this.sendToGemini) return this.claude.submit(requests, bank);
-    return submitGeminiFirst(this.gemini, this.claude, [requests, bank], await this.mode());
+    return submitLayer(this.gemini, this.claude, [requests, bank], await this.mode(), this.layer);
   }
   collect(batchId: string) {
     return (this.owns(batchId) ? this.gemini : this.claude).collect(batchId);
@@ -262,28 +276,30 @@ export class GeminiFirstTailorer implements Tailorer {
 
 const paidAi = () => new GoogleGenAI({ apiKey: process.env.GEMINI_PAID_API_KEY });
 
-/** Paid Neon (GEMINI_PAID_API_KEY), then the free tier (GEMINI_API_KEY), then Claude; each key optional. */
+/** Paid Neon (GEMINI_PAID_API_KEY), free Gemini (GEMINI_API_KEY), OpenAI (OPENAI_API_KEY), then Claude; each key optional. */
 export function geminiFirstScorer(claude: Scorer, mode: ProviderMode = AUTO): Scorer {
-  let s = noGeminiKeys(claude, mode);
+  let s = onlyWhenAllowed(claude, mode);
+  if (process.env.OPENAI_API_KEY) s = new GeminiFirstScorer(new OpenAIBatchScorer(), s, isOpenAIBatch, mode, "openai");
   if (process.env.GEMINI_API_KEY) s = new GeminiFirstScorer(new GeminiBatchScorer(), s, isGeminiBatch, mode);
   if (process.env.GEMINI_PAID_API_KEY) s = new GeminiFirstScorer(new GeminiBatchScorer(paidAi(), [GEMINI_NEON], PAID_TAG), s, isPaidBatch, mode);
   return s;
 }
 
-/** With no Gemini key the chain is Claude alone; Gemini only must still keep batches off Claude. */
-function noGeminiKeys<T extends { submit(...a: never[]): Promise<string> }>(claude: T, mode: ProviderMode): T {
-  if (process.env.GEMINI_API_KEY || process.env.GEMINI_PAID_API_KEY) return claude;
+/** Claude is last in the chain: reaching it in Gemini-only or OpenAI-only mode means that provider has no key. */
+function onlyWhenAllowed<T extends { submit(...a: never[]): Promise<string> }>(claude: T, mode: ProviderMode): T {
   return Object.assign(Object.create(claude), {
     async submit(...a: Parameters<T["submit"]>) {
-      if ((await mode()) === "gemini") throw new Error("The AI provider is set to Gemini only, but no Gemini key is set");
+      const m = await mode();
+      if (m === "gemini" || m === "openai") throw new Error(`The AI provider is set to ${LABEL[m]} only, but no ${LABEL[m]} key is set`);
       return claude.submit(...a);
     },
   });
 }
 
-/** Same order for tailoring. sendToGemini false keeps new batches on Claude but still collects Gemini ones. */
+/** Same order for tailoring. sendToGemini false keeps new batches off Gemini but still collects Gemini ones. */
 export function geminiFirstTailorer(claude: Tailorer, sendToGemini: boolean, mode: ProviderMode = AUTO): Tailorer {
-  let t = noGeminiKeys(claude, mode);
+  let t = onlyWhenAllowed(claude, mode);
+  if (process.env.OPENAI_API_KEY) t = new GeminiFirstTailorer(new OpenAIBatchTailorer(), t, true, isOpenAIBatch, mode, "openai");
   if (process.env.GEMINI_API_KEY) t = new GeminiFirstTailorer(new GeminiBatchTailorer(), t, sendToGemini, isGeminiBatch, mode);
   if (process.env.GEMINI_PAID_API_KEY) t = new GeminiFirstTailorer(new GeminiBatchTailorer(paidAi(), [GEMINI_NEON], PAID_TAG), t, sendToGemini, isPaidBatch, mode);
   return t;

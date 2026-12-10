@@ -15,7 +15,9 @@ export class SupabaseTailoringStore implements TailoringStore {
 
   async getSettings(): Promise<TailoringSettings> {
     const s = check(await this.db.from("app_settings").select("*").single(), "read settings") as Record<string, number>;
+    const ins = await this.db.from("tailor_instructions").select("body").order("id", { ascending: false }).limit(1);
     return {
+      instructions: (ins.data?.[0]?.body as string | undefined) ?? undefined,
       monthlySpendCapUsd: Number(s.monthly_spend_cap_usd),
       tailoringThrottleUsd: Number(s.tailoring_throttle_usd),
       dailyTailoringLimit: s.daily_tailoring_limit,

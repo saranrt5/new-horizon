@@ -413,4 +413,9 @@ reset role;
 select pg_temp.expect_error($$insert into intake_batches (uploaded_by, format) values ('friday', 'csv')$$, 'an upload by someone other than the user or Muse');
 select pg_temp.expect_error($$insert into intake_rows (batch_id, position, outcome) values (gen_random_uuid(), 1, 'added')$$, 'an upload row without its upload');
 
+update app_settings set ai_provider = 'openai', draft_provider = 'openai';
+select pg_temp.expect_error($$update app_settings set tailor_provider = 'mistral'$$, 'an AI provider the app does not know');
+select pg_temp.expect_error($$update app_settings set credit_openai_usd = -1$$, 'a negative credit pool');
+update app_settings set ai_provider = 'auto', draft_provider = null;
+
 do $$ begin raise notice 'ALL SCHEMA CHECKS PASSED'; end $$;

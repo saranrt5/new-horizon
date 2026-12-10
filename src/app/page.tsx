@@ -1,3 +1,4 @@
+import { PROVIDER_NAME } from "@/lib/ai/keys";
 import Link from "next/link";
 import { TopBar } from "./top-bar";
 import { Fragment } from "react";
@@ -19,7 +20,7 @@ import {
   WIDGETS,
   type WidgetKey,
 } from "@/lib/dashboard-widgets";
-import { monthSpendUsd } from "@/lib/spend";
+import { monthSpendUsd, spendByProvider } from "@/lib/spend";
 import { getSupabase } from "@/lib/supabase";
 import { MAX_ATTEMPTS } from "@/lib/tailoring/pipeline";
 import { SupabaseTailoringStore } from "@/lib/tailoring/store-supabase";
@@ -121,21 +122,7 @@ export default async function Today() {
           .gte("started_at", dayStart)
           .then((r) => (r.data ?? []) as RunRow[])
       : [],
-    db
-      ? db
-          .from("ai_usage")
-          .select("cost_usd")
-          .like("model", "gemini-%")
-          .gte(
-            "created_at",
-            new Date(
-              Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
-            ).toISOString(),
-          )
-          .then((r) =>
-            (r.data ?? []).reduce((t, x) => t + Number(x.cost_usd ?? 0), 0),
-          )
-      : 0,
+    db ? spendByProvider(db, now).catch(() => ({}) as Record<string, number>) : ({} as Record<string, number>),
     db
       ? db
           .from("run_log")
@@ -408,7 +395,7 @@ export default async function Today() {
           <section className="panel" id="spend">
             <div className="panel-head">
               <h2>
-                Claude spend,{" "}
+                AI spend,{" "}
                 {now.toLocaleDateString("en-US", {
                   timeZone: TZ,
                   month: "long",
@@ -420,7 +407,7 @@ export default async function Today() {
               </span>
             </div>
             <div className="metric">${spend.toFixed(2)}</div>
-            <p className="muted">Claude, counted toward the ${cap} cap</p>
+            <p className="muted">Claude, OpenAI and paid Gemini, counted toward the ${cap} cap</p>
             <div className={`meter${spend >= cap * 0.8 ? " high" : ""}`}>
               <span style={{ width: `${spendPct}%` }} />
               <i className="mark" style={{ left: "80%" }} aria-hidden="true" />
@@ -430,12 +417,14 @@ export default async function Today() {
               <span className="urgent-ink">Hard stop ${cap}</span>
             </p>
             <dl className="kv">
-              <dt>Claude, incl. batches still running</dt>
+              {(["claude", "openai", "gemini"] as const).map((p) => (
+                <Fragment key={p}>
+                  <dt>{PROVIDER_NAME[p]}, collected</dt>
+                  <dd>${(gemini[p] ?? 0).toFixed(2)}</dd>
+                </Fragment>
+              ))}
+              <dt>Incl. batches still running</dt>
               <dd>${spend.toFixed(2)}</dd>
-              <dt>Gemini, own credits (not in the cap)</dt>
-              <dd>${gemini.toFixed(2)}</dd>
-              <dt>All AI this month</dt>
-              <dd>${(spend + gemini).toFixed(2)}</dd>
             </dl>
             <h3>Daily limits</h3>
             {limits.map(([label, used, max]) => (
