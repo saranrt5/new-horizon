@@ -2,12 +2,14 @@ import { BOARDS, boardFromUrl, mergeBoards, type Board } from "./boards";
 import { classifyPosting, dedupe, dedupeKey } from "./filters";
 import { estimateBatchCost, type Scorer } from "./scorer";
 import { pacificDate, selectDailyQueue } from "./select";
+import { passesFitLine } from "../rules";
 import { fetchAshby } from "./sources/ashby";
 import { fetchGreenhouse } from "./sources/greenhouse";
-import { fetchJobBank, parseCsv } from "./sources/jobbank";
+import { fetchJobBank } from "./sources/jobbank";
 import { fetchLever } from "./sources/lever";
 import type { DiscoveryStore } from "./store";
 import type { Candidate, FetchLike, RawPosting, SkipReason } from "./types";
+import type { ExtractRow } from "../intake/extract";
 
 // This module discovers, filters, scores and ranks roles. It never creates,
 // fills or submits an application: the user presses Submit on every one.
@@ -94,12 +96,21 @@ async function fetchAll(deps: PipelineDeps) {
   return { postings: results.flat(), errors };
 }
 
+/** A HiringCafe find the rules turn down (title or place outside the targets): the Inbox shows it as filtered, not as missing info. */
+export class FindRejected extends Error {}
+
 /**
- * A role the user found on HiringCafe. HiringCafe's terms allow personal use only (no copying), so the app
+ * A role found on HiringCafe, uploaded by the user or by Muse. HiringCafe's terms allow personal use only (no copying), so the app
  * never reads HiringCafe: it reads the same job from the employer's public board, which is already allowed,
  * and from then on reads that whole board every day.
  */
-export async function addHiringCafeFind(deps: Pick<PipelineDeps, "store" | "fetch">, jobUrl: string, row?: FindRow, boards = new Map<string, Promise<RawPosting[]>>()): Promise<FindResult> {
+export async function addHiringCafeFind(
+  deps: Pick<PipelineDeps, "store" | "fetch">,
+  jobUrl: string,
+  row?: FindRow,
+  boards = new Map<string, Promise<RawPosting[]>>(),
+  by: "user" | "muse" = "user",
+): Promise<FindResult> {
   const url = jobUrl.trim();
   const board = boardFromUrl(url);
   let p: RawPosting | undefined;
@@ -111,7 +122,7 @@ export async function addHiringCafeFind(deps: Pick<PipelineDeps, "store" | "fetc
       postings.find((x) => x.externalId === board.jobId) ??
       postings.find((x) => new URL(x.jdUrl).pathname.split("/").includes(board.jobId));
   }
-  // No board, or the board no longer lists it: use what the user gave us, if it is enough to score.
+  // No board, or the board no longer lists it: use what the extract gave us, if it is enough to score.
   if (!p && row?.company && row.title && row.jdText) {
     p = { source: "hiringcafe", externalId: url, company: row.company, title: row.title, locations: row.locations, jdUrl: url, applyUrl: url, jdText: row.jdText };
   }
@@ -126,9 +137,9 @@ export async function addHiringCafeFind(deps: Pick<PipelineDeps, "store" | "fetc
   }
   const c = classifyPosting(p);
   if (c.kind === "skip")
-    throw new Error(c.reason === "title_not_target" ? `"${p.title}" is not one of the 7 target roles.` : `"${p.title}" is outside the 10 target places.`);
-  const result = await deps.store.addFind({ ...c.candidate, source: "hiringcafe" });
-  return { result, company: p.company, title: p.title, filtered: c.candidate.filterReason };
+    throw new FindRejected(c.reason === "title_not_target" ? `"${p.title}" is not one of the 7 target roles.` : `"${p.title}" is outside the 10 target places.`);
+  const result = await deps.store.addFind({ ...c.candidate, source: "hiringcafe" }, by);
+  return { result, company: p.company, title: p.title, filtered: c.candidate.filterReason, location: c.candidate.locationText };
 }
 
 export interface FindRow {
@@ -137,40 +148,47 @@ export interface FindRow {
   locations: string[];
   jdText: string;
 }
-export type FindResult = { result: "added" | "promoted" | "exists"; company: string; title: string; filtered: string | null };
+export type FindResult = { result: "added" | "promoted" | "exists"; company: string; title: string; filtered: string | null; location?: string };
 
-const CSV_COLUMNS: Record<keyof FindRow | "url", string[]> = {
-  url: ["url", "job url", "job link", "link", "apply url", "apply link", "application url", "job posting url", "posting url"],
-  company: ["company", "company name", "employer", "organization"],
-  title: ["title", "job title", "position", "role", "job"],
-  locations: ["location", "locations", "job location", "city", "workplace"],
-  jdText: ["description", "job description", "jd", "jd text", "details"],
-};
-export const MAX_CSV_ROWS = 100;
+export const MAX_EXTRACT_ROWS = 500;
+
+/** What happened to one row of an uploaded extract, as the Inbox shows it. */
+export interface IntakeRowResult {
+  url: string;
+  company: string;
+  title: string;
+  location: string;
+  outcome: "added" | "already_had" | "filtered" | "needs_info";
+  reason: string;
+}
+
+const FILTER_WORDS: Record<string, string> = { pay_below_floor: "Pay below your floor", no_sponsorship: "Rules out sponsorship" };
 
 /**
- * Roles Saran exported from HiringCafe himself, one per row. Header names are matched loosely (see CSV_COLUMNS);
- * only a job link is required. Each row goes through addHiringCafeFind, so it gets the same rules and priority.
+ * Rows of a HiringCafe extract (CSV or markdown, see src/lib/intake/extract.ts), uploaded by the user or by Muse.
+ * Each row goes through addHiringCafeFind, so it gets the same rules and priority. One result per row, never a throw per row.
  */
-export async function importHiringCafeCsv(deps: Pick<PipelineDeps, "store" | "fetch">, csv: string) {
-  const [header, ...rows] = parseCsv(csv);
-  const norm = (header ?? []).map((h) => h.toLowerCase().replace(/[_\s]+/g, " ").trim());
-  const col = Object.fromEntries(Object.entries(CSV_COLUMNS).map(([k, names]) => [k, norm.findIndex((h) => names.includes(h))])) as Record<keyof typeof CSV_COLUMNS, number>;
-  if (col.url < 0) throw new Error(`No job link column. Name one column "url" (also read: ${CSV_COLUMNS.url.slice(1, 4).join(", ")}).`);
-  if (rows.length > MAX_CSV_ROWS) throw new Error(`${rows.length} rows: upload at most ${MAX_CSV_ROWS} at a time.`);
-  const get = (r: string[], k: keyof typeof CSV_COLUMNS) => (col[k] >= 0 ? (r[col[k]] ?? "").trim() : "");
+export async function importFindRows(deps: Pick<PipelineDeps, "store" | "fetch">, rows: ExtractRow[], by: "user" | "muse" = "user"): Promise<IntakeRowResult[]> {
+  if (rows.length > MAX_EXTRACT_ROWS) throw new Error(`${rows.length} rows: upload at most ${MAX_EXTRACT_ROWS} at a time.`);
   const boards = new Map<string, Promise<RawPosting[]>>();
   const seen = new Set<string>();
-  return mapLimit(rows, 4, async (r) => {
-    const url = get(r, "url");
-    if (seen.has(url)) return { url, company: get(r, "company"), title: get(r, "title"), error: "Same link as an earlier row." };
-    seen.add(url);
-    const row: FindRow = { company: get(r, "company"), title: get(r, "title"), locations: get(r, "locations").split(/\s*[;|]\s*/).filter(Boolean), jdText: get(r, "jdText") };
+  return mapLimit(rows, 4, async (r): Promise<IntakeRowResult> => {
+    const base = { url: r.url, company: r.company, title: r.title, location: r.locations.join("; ") };
+    const key = r.url.toLowerCase().replace(/\/+$/, "");
+    if (seen.has(key)) return { ...base, outcome: "already_had", reason: "Same link as an earlier row." };
+    seen.add(key);
+    // Pay written apart from the description still counts toward the pay floor.
+    const row: FindRow = { company: r.company, title: r.title, locations: r.locations, jdText: [r.pay && `Pay: ${r.pay}`, r.jdText].filter(Boolean).join("\n") };
     try {
-      if (!/^https?:\/\//i.test(url)) throw new Error("No job link (http or https).");
-      return { url, ...(await addHiringCafeFind(deps, url, row, boards)) };
+      if (!/^https?:\/\//i.test(r.url)) throw new Error("No job link (http or https).");
+      const f = await addHiringCafeFind(deps, r.url, row, boards, by);
+      const named = { ...base, company: f.company, title: f.title, location: f.location ?? base.location };
+      if (f.result === "exists") return { ...named, outcome: "already_had", reason: "Already in the app." };
+      if (f.filtered) return { ...named, outcome: "filtered", reason: FILTER_WORDS[f.filtered] ?? f.filtered.replace(/_/g, " ") };
+      return { ...named, outcome: "added", reason: f.result === "promoted" ? "Found by the daily run; moved up." : "Scored and tailored next." };
     } catch (e) {
-      return { url, company: row.company, title: row.title, error: e instanceof Error ? e.message : String(e) };
+      const reason = e instanceof Error ? e.message : String(e);
+      return { ...base, outcome: e instanceof FindRejected ? "filtered" : "needs_info", reason };
     }
   });
 }
@@ -272,11 +290,9 @@ async function sendScoring(deps: PipelineDeps, now: Date, runId: string) {
   return { batchId, roleIds: tasks.map((t) => t.roleId), cost, note: undefined };
 }
 
-/** 6 AM run: read finished scoring batches, then build today's review queue (weekdays only). */
-export async function runRank(deps: PipelineDeps): Promise<RankReport> {
-  const now = (deps.now ?? (() => new Date()))();
+/** Reads finished scoring batches into fit scores. */
+async function collectScores(deps: PipelineDeps, now: Date): Promise<RankReport["batches"]> {
   const { store, scorer } = deps;
-
   const batches: RankReport["batches"] = [];
   for (const run of scorer ? await store.pendingRuns() : []) {
     const res = await scorer!.collect(run.batchId);
@@ -288,6 +304,57 @@ export async function runRank(deps: PipelineDeps): Promise<RankReport> {
     await store.finishRun(run.id, { status: "done" }, now);
     batches.push({ batchId: run.batchId, status: "scored", scored: res.results.length, failed: res.failedRoleIds.length });
   }
+  return batches;
+}
+
+/**
+ * Right after an upload: send the new roles to the scorer without reading every board (that is the 2 AM run's job).
+ * Same one-run-at-a-time rule and monthly cap as the daily run.
+ */
+export async function runScoreNow(deps: PipelineDeps): Promise<{ batchId: string | null; roles: number; note?: string }> {
+  const now = deps.now ?? (() => new Date());
+  await deps.store.failStaleRuns(new Date(now().getTime() - STALE_RUN_MS), now());
+  let runId: string;
+  try {
+    runId = await deps.store.startRun(now());
+  } catch (e) {
+    if (!/discovery_runs_one_running/.test((e as Error).message)) throw e;
+    return { batchId: null, roles: 0, note: "another run is going: these roles are scored with it" };
+  }
+  try {
+    const s = await sendScoring(deps, now(), runId);
+    await deps.store.finishRun(runId, { status: s.batchId ? "scoring" : "done", stats: { upload: true, note: s.note }, scoringBatchId: s.batchId, scoringRoleIds: s.roleIds, estimatedCostUsd: s.cost }, now());
+    return { batchId: s.batchId, roles: s.roleIds.length, note: s.note };
+  } catch (e) {
+    await deps.store.finishRun(runId, { status: "failed", error: e instanceof Error ? e.message : String(e) }, now());
+    throw e;
+  }
+}
+
+/**
+ * Every few minutes after an upload: collect finished scores and add scored uploads that pass the fit line to today's
+ * queue, after what is there, so they get tailored today instead of tomorrow. Before today's queue exists the 6 AM run
+ * builds it with them first.
+ */
+export async function queueFinds(deps: PipelineDeps): Promise<{ batches: RankReport["batches"]; queued: number }> {
+  const now = (deps.now ?? (() => new Date()))();
+  const batches = await collectScores(deps, now);
+  const { date } = pacificDate(now);
+  if (!(await deps.store.hasQueue(date))) return { batches, queued: 0 };
+  const settings = await deps.store.getSettings();
+  const state = await deps.store.queueState(date, new Date(now.getTime() - FRESH_DAYS * 86_400_000));
+  const finds = state.fresh.filter((c) => c.priority && passesFitLine(c.geography, c.score, settings.nonUsMinFitScore));
+  if (!finds.length) return { batches, queued: 0 };
+  const after = await deps.store.maxQueueRank(date);
+  await deps.store.applyQueue(date, { queue: finds.map((c, i) => ({ roleId: c.roleId, rank: after + i + 1, carriedOver: false })), dropped: [] });
+  return { batches, queued: finds.length };
+}
+
+/** 6 AM run: read finished scoring batches, then build today's review queue (weekdays only). */
+export async function runRank(deps: PipelineDeps): Promise<RankReport> {
+  const now = (deps.now ?? (() => new Date()))();
+  const { store } = deps;
+  const batches = await collectScores(deps, now);
 
   const { date, weekday } = pacificDate(now);
   if (!weekday || (await store.hasQueue(date))) {

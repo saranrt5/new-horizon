@@ -1,3 +1,5 @@
+import { productionDeps } from "@/lib/discovery/cron";
+import { importExtract } from "@/lib/intake/run";
 import { reviewStore } from "@/lib/review/server";
 import { serveMcp } from "@/lib/muse/mcp";
 import { SupabaseMuseStore } from "@/lib/muse/store-supabase";
@@ -16,6 +18,13 @@ function deps() {
     muse: new SupabaseMuseStore(db),
     readyToApply: () => review.readyToApply(),
     report: () => trackingReport(db),
+    importExtract: async (extract: string, fileName: string | null) => {
+      const deps = productionDeps();
+      if (!deps) throw new Error("Database is not configured");
+      const r = await importExtract(deps, db, extract, "muse", fileName);
+      await notify(db, [{ event: "progress", key: `muse-upload:${r.batchId}`, text: `Muse uploaded a HiringCafe extract: ${r.summary}`, path: `/inbox?b=${r.batchId}` }]);
+      return { batchId: r.batchId, summary: r.summary, scoringStarted: !!r.scoring?.batchId, rows: r.rows };
+    },
     onTool: async (name: string, args: Record<string, unknown>) => {
       const id = String(args.application_id ?? "");
       if (name === "approve_resume") {

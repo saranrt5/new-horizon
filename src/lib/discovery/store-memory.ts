@@ -154,6 +154,9 @@ export class MemoryStore implements DiscoveryStore {
   async hasQueue(date: string) {
     return this.roles.some((r) => r.queueDate === date);
   }
+  async maxQueueRank(date: string) {
+    return Math.max(0, ...this.roles.filter((r) => r.queueDate === date).map((r) => r.queueRank ?? 0));
+  }
   async applyQueue(date: string, out: QueueOutput) {
     for (const q of out.queue) {
       const r = this.roles.find((x) => x.id === q.roleId);

@@ -9,6 +9,7 @@ const PORT = 3199;
 const BASE = `http://127.0.0.1:${PORT}`;
 const PAGES = [
   ["/", "Today"],
+  ["/inbox", "Inbox"],
   ["/review", "Review"],
   ["/apply", "Apply"],
   ["/report", "Outcomes"],
