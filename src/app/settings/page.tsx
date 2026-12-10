@@ -11,6 +11,7 @@ import {
 import { LIMITS } from "@/lib/settings";
 import { ALERT_EVENTS } from "@/lib/telegram";
 import {
+  pauseAction,
   saveAlertsAction,
   saveDashboardAction,
   saveLimitsAction,
@@ -22,6 +23,7 @@ import {
 import { ActionForm, PendingButton } from "../action-form";
 import { TopBar } from "../top-bar";
 import { RangeField } from "./range-field";
+import { SCHEDULE } from "@/lib/runs";
 import { Runs } from "../runs/runs";
 
 export const dynamic = "force-dynamic";
@@ -321,6 +323,39 @@ export default async function SettingsPage() {
                 <PendingButton label="Link again" busy="Linking…" />
               </ActionForm>
             </div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <h2 id="schedule">Schedule</h2>
+              <span className={`chip ${s.paused ? "tone-attention" : "tone-good"}`}>{s.paused ? "Paused" : "On"}</span>
+            </div>
+            <p className="muted">
+              Daily, Pacific time. Uploads to the Inbox are scored and tailored right away, paused or not.
+            </p>
+            <ul className="plain">
+              {SCHEDULE.map((x) => (
+                <li key={`${x.job}-${x.utcHour}`}>
+                  {new Date(Date.UTC(2026, 0, 15, x.utcHour)).toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" })} · {x.label}
+                </li>
+              ))}
+              <li>6:30 AM · Morning digest to Telegram</li>
+              <li>Every 5 min while a batch is out · Collect finished resumes</li>
+            </ul>
+            <ActionForm action={pauseAction}>
+              <input type="hidden" name="paused" value={s.paused ? "0" : "1"} />
+              <PendingButton label={s.paused ? "Resume the schedule" : "Pause the schedule"} busy="Saving…" className={s.paused ? "button primary" : "button"} />
+            </ActionForm>
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <h2 id="export">Export</h2>
+            </div>
+            <p className="muted">Every table and every row as one JSON file: roles, resumes, applications, interviews, offers, AI spend. Emailed codes are left out.</p>
+            <a className="button" href="/api/export" download>
+              Download everything
+            </a>
           </section>
         </div>
         <h2 className="section-title" id="runs">Runs</h2>

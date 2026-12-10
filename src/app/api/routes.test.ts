@@ -54,6 +54,15 @@ describe("cron routes (Vercel Cron sends Bearer CRON_SECRET)", () => {
       expect(await ok.json()).toEqual({ error: "Supabase is not configured" });
     });
   }
+
+  it("does nothing while Settings > Schedule is paused", async () => {
+    vi.stubEnv("CRON_SECRET", "s3cret");
+    getSupabase.mockReturnValue({ from: () => ({ select: () => ({ maybeSingle: async () => ({ data: { paused: true } }) }) }) });
+    for (const GET of Object.values(crons)) {
+      const res = await GET(new Request("https://app/api/cron/x", { headers: { authorization: "Bearer s3cret" } }));
+      expect(await res.json()).toEqual({ paused: true });
+    }
+  });
 });
 
 describe("/api/apply (extension feed)", () => {
@@ -155,7 +164,7 @@ describe("app password (middleware)", () => {
   const guarded = (path: string) => new RegExp(`^${config.matcher[0]}$`).test(path);
 
   it("covers the pages and extension routes; skips only cron and Muse", () => {
-    for (const p of ["/", "/review", "/apply", "/resumes", "/report", "/api/apply", "/api/apply/code", "/api/tracking", "/api/telegram"]) expect(guarded(p), p).toBe(true);
+    for (const p of ["/", "/review", "/apply", "/resumes", "/report", "/api/apply", "/api/apply/code", "/api/tracking", "/api/telegram", "/api/export", "/track", "/insights"]) expect(guarded(p), p).toBe(true);
     for (const p of ["/api/cron/discover", "/api/cron/tailor", "/api/mcp", "/_next/static/x.js"]) expect(guarded(p), p).toBe(false);
   });
 

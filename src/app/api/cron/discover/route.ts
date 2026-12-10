@@ -9,7 +9,7 @@ export const maxDuration = 60;
 
 /** 2 AM Pacific: read job feeds, store target roles, send new ones for fit scoring. */
 export async function GET(req: Request) {
-  const stop = guardCron(req);
+  const stop = await guardCron(req);
   if (stop) return stop;
   const deps = productionDeps();
   if (!deps) return Response.json({ error: "Supabase is not configured" }, { status: 503 });

@@ -687,3 +687,16 @@ export async function applyFloorAction(fd: FormData): Promise<ActionResult> {
     return `Fit floor outside the US set to ${floor}. Tomorrow's queue uses it.`;
   });
 }
+
+/** Settings > Schedule: pause or resume every scheduled run (uploads still run on their own). */
+export async function pauseAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const paused = field(fd, "paused") === "1";
+    const { error } = await db.from("app_settings").update({ paused }).eq("id", true);
+    if (error) throw new Error(error.message);
+    revalidatePath("/settings");
+    revalidatePath("/");
+    return paused ? "Paused. Scheduled runs do nothing until you resume." : "Resumed. The next scheduled run goes ahead.";
+  });
+}

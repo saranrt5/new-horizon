@@ -62,7 +62,7 @@ export async function logRun<T>(db: SupabaseClient, job: Job, fn: () => Promise<
   }
 }
 
-/** The daily schedule in vercel.json, in UTC hours. */
+/** The daily schedule in supabase/schedule.sql, in UTC hours. */
 export const SCHEDULE: { utcHour: number; job: Job; label: string }[] = [
   { utcHour: 10, job: "discover", label: "Find new roles" },
   { utcHour: 14, job: "rank", label: "Rank and queue" },

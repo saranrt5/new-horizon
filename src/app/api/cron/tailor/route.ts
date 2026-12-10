@@ -15,7 +15,7 @@ export const maxDuration = 60;
  * then send queued roles without a resume as a new batch.
  */
 export async function GET(req: Request) {
-  const stop = guardCron(req);
+  const stop = await guardCron(req);
   if (stop) return stop;
   const deps = tailoringDeps();
   if (!deps) return Response.json({ error: "Supabase is not configured" }, { status: 503 });

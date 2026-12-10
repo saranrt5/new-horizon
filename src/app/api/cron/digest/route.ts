@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 /** Morning digest to Telegram, once a day (the key carries the date, so a second run sends nothing). */
 export async function GET(req: Request) {
-  const stop = guardCron(req);
+  const stop = await guardCron(req);
   if (stop) return stop;
   const db = getSupabase();
   if (!db) return Response.json({ error: "Database unavailable" }, { status: 503 });

@@ -12,7 +12,7 @@ export const maxDuration = 60;
 
 /** 6 AM Pacific: collect fit scores, then build today's review queue (weekdays). Also sends the morning alerts. */
 export async function GET(req: Request) {
-  const stop = guardCron(req);
+  const stop = await guardCron(req);
   if (stop) return stop;
   const deps = productionDeps();
   if (!deps) return Response.json({ error: "Supabase is not configured" }, { status: 503 });

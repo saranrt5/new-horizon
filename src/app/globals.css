@@ -2237,3 +2237,12 @@ dialog.palette li[aria-selected="true"] {
   background: var(--surface-2);
   box-shadow: inset 3px 0 0 var(--teal);
 }
+
+ul.plain {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  color: var(--ink-2);
+}
