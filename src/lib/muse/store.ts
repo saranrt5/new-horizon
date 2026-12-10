@@ -30,6 +30,8 @@ export interface MuseStore {
   markSubmittedByMuse(applicationId: string, note: string | null): Promise<void>;
   /** A code Muse read from the user's mail for an application waiting to be submitted (the extension fills it). */
   postEmailCode(applicationId: string, code: string): Promise<void>;
+  /** Muse stopped on a handed-off application: it goes back to the user with this reason. */
+  flagBlocker(applicationId: string, reason: string): Promise<void>;
   /** After the application was submitted: move to confirmed/interview/offer/rejected and/or add a note. Returns the status. */
   updateTracking(applicationId: string, status: TrackingStatus | null, note: string | null, confirmationRef: string | null): Promise<string>;
 }

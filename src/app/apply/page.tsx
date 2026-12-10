@@ -41,7 +41,9 @@ function Row({ item, selected }: { item: Item; selected: boolean }) {
         </b>
         <span>
           {place(item)} · <em className={`state ${tone}`}>{text}</em>
+          {item.blocker ? <em className="state attention"> Muse handed back</em> : null}
         </span>
+        {item.blocker ? <span className="amber">Muse: {item.blocker.reason}</span> : null}
       </Link>
       <div className="actions">
         {item.handedToMuse ? (
@@ -84,6 +86,11 @@ function Cockpit({ item }: { item: Item }) {
         <section className="application-facts">
           <h2>{item.title}</h2>
           <p>{item.company}</p>
+          {item.blocker ? (
+            <p className="notice" role="note">
+              <b>Muse stopped here:</b> {item.blocker.reason} Clear it, then submit yourself or hand it to Muse again.
+            </p>
+          ) : null}
           <p className="muted">{place(item)}{item.pay ? ` · ${item.pay}` : ""}</p>
           {item.fitScore != null && <span className="chip tone-ready">Fit {item.fitScore}</span>}
           <dl className="fact-list">

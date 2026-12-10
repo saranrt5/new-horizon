@@ -91,6 +91,8 @@ export interface Item {
   applicationId: string | null;
   /** The user pressed "Hand off to Muse": Muse may submit this one. */
   handedToMuse: boolean;
+  /** Muse stopped and handed it back: what stopped it. Cleared when it is handed off again. */
+  blocker?: { reason: string; at: string } | null;
   filingAttempted?: boolean;
   museHandoffAt?: string | null;
   /** The form asked for an emailed code and no code has been posted yet: Muse reads the mail and posts it. */

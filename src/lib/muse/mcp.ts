@@ -88,6 +88,21 @@ export const TOOLS = [
     inputSchema: { type: "object", properties: { application_id: str, note: { type: "string", description: "e.g. what the confirmation page said" } }, required: ["application_id"] },
   },
   {
+    name: "list_handed_off_applications",
+    description: "Applications the user handed to you to submit and not submitted yet, with apply link, resume files, form answers and open questions. Same data as list_ready_to_apply, only yours.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "get_application_packet",
+    description: "Everything for one approved application waiting to be submitted: apply link, resume PDF/DOCX links, form answers, open questions, Why-company text, any emailed code.",
+    inputSchema: { type: "object", properties: { application_id: str }, required: ["application_id"] },
+  },
+  {
+    name: "flag_application_blocker",
+    description: "You stopped on an application the user handed to you (CAPTCHA, a login, a question only the user can answer, a broken form). It goes back to the user's Submit sitting with your reason; do not call mark_submitted. The user can hand it to you again once it is cleared.",
+    inputSchema: { type: "object", properties: { application_id: str, reason: { type: "string", description: "What stopped you, in one or two sentences" } }, required: ["application_id", "reason"] },
+  },
+  {
     name: "post_email_code",
     description: "Post a verification code you read from the user's mail for an application waiting to be submitted (see codeRequested in list_ready_to_apply). The user's autofill extension fills it into the form. Backup to the extension's own Gmail read; whichever arrives first is used.",
     inputSchema: { type: "object", properties: { application_id: str, code: { type: "string", pattern: "^[A-Za-z0-9-]{4,12}$" } }, required: ["application_id", "code"] },
@@ -192,6 +207,19 @@ async function callTool(name: string, args: Args, deps: McpDeps): Promise<unknow
       const id = text(args, "application_id", { required: true })!;
       await deps.muse.markSubmittedByMuse(id, text(args, "note", { max: 2000 }) ?? null);
       return { applicationId: id, status: "submitted" };
+    }
+    case "list_handed_off_applications":
+      return { applications: (await deps.readyToApply()).filter((i) => i.handedToMuse) };
+    case "get_application_packet": {
+      const id = text(args, "application_id", { required: true })!;
+      const item = (await deps.readyToApply()).find((i) => i.applicationId === id);
+      if (!item) throw new InputError(`application ${id} is not approved and waiting to be submitted`);
+      return item;
+    }
+    case "flag_application_blocker": {
+      const id = text(args, "application_id", { required: true })!;
+      await deps.muse.flagBlocker(id, text(args, "reason", { required: true, max: 1000 })!);
+      return { applicationId: id, handedBack: true };
     }
     case "post_email_code": {
       const code = text(args, "code", { required: true, max: 12 })!;
