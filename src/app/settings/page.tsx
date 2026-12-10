@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { keyName, PROVIDER_NAME, PROVIDERS as KEY_PROVIDERS } from "@/lib/ai/keys";
 import { spendByProvider } from "@/lib/spend";
 import { getSupabase } from "@/lib/supabase";
@@ -30,6 +29,7 @@ import { MODELS, TAILOR_MODELS } from "@/lib/domain";
 import { typicalResumeUsd } from "@/lib/tailoring/tailorer";
 import { SCHEDULE } from "@/lib/runs";
 import { Runs } from "../runs/runs";
+import { SettingsIndex } from "./settings-index";
 
 export const dynamic = "force-dynamic";
 // Retry now (in Runs) runs the tailoring job inside this page's function.
@@ -68,7 +68,7 @@ export default async function SettingsPage() {
   if (!s)
     return (
       <>
-        <TopBar title="Settings & runs" />
+        <TopBar title="Settings" />
         <div className="page"><p className="notice">
           Database not connected yet, so there are no settings to show.
         </p></div>
@@ -94,73 +94,59 @@ export default async function SettingsPage() {
   const shown = dashboardOrder(s);
   // Shown widgets in their saved order, then the hidden ones.
   const rows = [...shown, ...WIDGET_KEYS.filter((k) => !shown.includes(k))];
+  const spent = Object.values(byProvider).reduce((a, b) => a + b, 0);
+  const cap = Number(s.monthly_spend_cap_usd ?? 90);
+  const keysSet = KEY_PROVIDERS.filter((p) => keyName(p)).length;
+  const pauseForm = (
+    <ActionForm action={pauseAction}>
+      <input type="hidden" name="paused" value={s.paused ? "0" : "1"} />
+      <PendingButton label={s.paused ? "Resume" : "Pause"} busy="Saving…" className={s.paused ? "button primary" : "button"} />
+    </ActionForm>
+  );
   return (
     <>
-      <TopBar title="Settings & runs" />
+      <TopBar title="Settings" />
       <div className="page settings-page">
-        <nav className="tabs" aria-label="Settings sections"><a href="#dashboard">Dashboard</a><a href="#intake">Add roles</a><a href="#limits">Limits</a><a href="#provider">AI provider</a><a href="#alerts">Alerts</a><a href="#queue">Queue and cache</a><a href="#runs">Run history</a></nav>
-        <div className="grid">
-          <section className="panel">
-            <div className="panel-head">
-              <h2 id="dashboard">Dashboard</h2>
-              <span>Today, after the pinned Needs you list</span>
-            </div>
-            <div className="actions" style={{ marginBottom: 12 }}>
-              {Object.entries(PRESETS).map(([k, [label]]) => (
-                <ActionForm key={k} action={saveDashboardAction}>
-                  <input type="hidden" name="preset" value={k} />
-                  <PendingButton label={label} busy="Saving…" />
-                </ActionForm>
+        <section className="status-strip" aria-label="Status at a glance">
+          <div>
+            <span>Schedule</span>
+            <span className={`chip ${s.paused ? "tone-attention" : "tone-good"}`}>{s.paused ? "Paused" : "On"}</span>
+            {pauseForm}
+          </div>
+          <div>
+            <span>AI spend this month</span>
+            <b className={spent >= cap * 0.8 ? "warn" : undefined}>
+              ${spent.toFixed(2)} <small>of ${cap}</small>
+            </b>
+          </div>
+          <div>
+            <span>API keys</span>
+            <span className={`chip ${keysSet === KEY_PROVIDERS.length ? "tone-good" : "tone-neutral"}`}>
+              {keysSet} of {KEY_PROVIDERS.length} set
+            </span>
+          </div>
+          <div>
+            <span>Telegram</span>
+            <span className={`chip ${s.telegram_chat_id ? "tone-good" : "tone-neutral"}`}>{s.telegram_chat_id ? "Connected" : "Not linked"}</span>
+          </div>
+        </section>
+        <div className="settings-layout">
+          <SettingsIndex items={GROUPS.map(([id, title]) => [id, title])} />
+          <div className="settings-main">
+            <Group id="running" title="Running" note="When jobs run and how much they do. Changes apply from the next run.">
+              <Row id="schedule" label="Schedule" help="Daily, Pacific time. Inbox uploads are scored and tailored right away, paused or not.">
+                <ul className="plain">
+              {SCHEDULE.map((x) => (
+                <li key={`${x.job}-${x.utcHour}`}>
+                  {new Date(Date.UTC(2026, 0, 15, x.utcHour)).toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" })} · {x.label}
+                </li>
               ))}
-            </div>
-            <ActionForm action={saveDashboardAction} className="settings-form">
-              {rows.map((k, i) => (
-                <label key={k} className="check widget-row">
-                  <input
-                    type="checkbox"
-                    name={`show_${k}`}
-                    defaultChecked={shown.includes(k)}
-                  />
-                  <span>
-                    {WIDGETS[k][0]}{" "}
-                    <span className="muted">
-                      {WIDGETS[k][1] === "rail" ? "side column" : "main column"}
-                    </span>
-                  </span>
-                  <input
-                    type="number"
-                    name={`pos_${k}`}
-                    min={1}
-                    max={WIDGET_KEYS.length}
-                    defaultValue={i + 1}
-                    aria-label={`Position of ${WIDGETS[k][0]}`}
-                  />
-                </label>
-              ))}
-              <p className="muted">
-                Tick to show. Lower numbers come first within each column.
-              </p>
-              <PendingButton
-                label="Save layout"
-                busy="Saving…"
-                className="button primary"
-              />
-            </ActionForm>
-          </section>
-          <section className="panel">
-            <div className="panel-head">
-              <h2 id="intake">Add roles</h2>
-              <span>Moved</span>
-            </div>
-            <p>
-              HiringCafe extracts and single job links now go in the <Link href="/inbox">Inbox</Link>, with a record of every upload.
-            </p>
-          </section>
-          <section className="panel">
-            <div className="panel-head">
-              <h2 id="limits">Daily limits</h2>
-              <span>Used from the next run</span>
-            </div>
+              <li>6:30 AM · Morning digest to Telegram</li>
+              <li>Every 5 min while a batch is out · Collect finished resumes</li>
+</ul>
+                {pauseForm}
+              </Row>
+              <div id="limits" className="set-anchor" />
             <ActionForm action={saveLimitsAction} className="settings-form">
               {LIMITS.map(([k, label, min, max]) =>
                 k === "fact_check_min_support" ? (
@@ -193,12 +179,10 @@ export default async function SettingsPage() {
                 className="button primary"
               />
             </ActionForm>
-          </section>
-          <section className="panel">
-            <div className="panel-head">
-              <h2 id="provider">AI models</h2>
-              <span>Keys stay in Vercel; changes apply from the next run</span>
-            </div>
+            </Group>
+
+            <Group id="provider" title="AI models" note="API keys live in Vercel environment variables, never in the app or the browser.">
+              <Row label="Provider keys" help={`Spend counts toward the $${cap} monthly cap across every provider.`}>
             <div className="table-wrap">
               <table className="data">
                 <thead>
@@ -231,6 +215,7 @@ export default async function SettingsPage() {
                 </tbody>
               </table>
             </div>
+              </Row>
             <ActionForm action={saveProviderAction} className="settings-form">
               {TASKS.map(([col, task, note]) => (
                 <fieldset key={col}>
@@ -267,9 +252,9 @@ export default async function SettingsPage() {
               <p className="muted">The ${String(s.monthly_spend_cap_usd ?? 90)} monthly cap counts every provider. A malformed request is reported, not passed to the next provider.</p>
               <PendingButton label="Save AI models" busy="Saving…" className="button primary" />
             </ActionForm>
+              <div id="tailor-model" className="set-anchor" />
             <ActionForm action={saveTailorModelsAction} className="settings-form">
-              <h3 id="tailor-model">Claude model for tailoring</h3>
-              {([
+                            {([
                 ["tailor_model_us", "US roles", MODELS.us],
                 ["tailor_model_other", "Every other region", MODELS.otherGeos],
               ] as const).map(([col, label, def]) => (
@@ -293,12 +278,10 @@ export default async function SettingsPage() {
               </p>
               <PendingButton label="Save tailoring models" busy="Saving…" className="button primary" />
             </ActionForm>
-          </section>
-          <section className="panel">
-            <div className="panel-head">
-              <h2 id="instructions">Tailoring instructions</h2>
-              <span>{instructions.length ? `Version ${instructions[0].id}, ${new Date(instructions[0].created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "None yet"}</span>
-            </div>
+            </Group>
+
+            <Group id="tailoring" title="Tailoring" note={instructions.length ? `Instructions version ${instructions[0].id}, saved ${new Date(instructions[0].created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "No standing instructions yet"}>
+              <div id="instructions" className="set-anchor" />
             <ActionForm action={saveInstructionsAction} className="settings-form">
               <label>
                 <span>Standing preferences for every tailored resume</span>
@@ -322,18 +305,56 @@ export default async function SettingsPage() {
                 <PendingButton label="Use again" busy="Saving…" />
               </ActionForm>
             ))}
-          </section>
-          <PromptPanel rows={prompts} />
-          <QueuePanel {...queue} />
-          <section className="panel">
-            <div className="panel-head">
-              <h2 id="alerts">Telegram alerts</h2>
-              <span
-                className={`chip ${s.telegram_chat_id ? "tone-good" : "tone-neutral"}`}
-              >
-                {s.telegram_chat_id ? "Connected" : "Not linked"}
-              </span>
+              <PromptPanel rows={prompts} />
+            </Group>
+
+            <Group id="dashboard" title="Today layout" note="What Today shows after the pinned Needs attention list.">
+              <Row label="Presets" help="Replace the layout in one click.">
+            <div className="actions" style={{ marginBottom: 12 }}>
+              {Object.entries(PRESETS).map(([k, [label]]) => (
+                <ActionForm key={k} action={saveDashboardAction}>
+                  <input type="hidden" name="preset" value={k} />
+                  <PendingButton label={label} busy="Saving…" />
+                </ActionForm>
+              ))}
             </div>
+              </Row>
+            <ActionForm action={saveDashboardAction} className="settings-form">
+              {rows.map((k, i) => (
+                <label key={k} className="check widget-row">
+                  <input
+                    type="checkbox"
+                    name={`show_${k}`}
+                    defaultChecked={shown.includes(k)}
+                  />
+                  <span>
+                    {WIDGETS[k][0]}{" "}
+                    <span className="muted">
+                      {WIDGETS[k][1] === "rail" ? "side column" : "main column"}
+                    </span>
+                  </span>
+                  <input
+                    type="number"
+                    name={`pos_${k}`}
+                    min={1}
+                    max={WIDGET_KEYS.length}
+                    defaultValue={i + 1}
+                    aria-label={`Position of ${WIDGETS[k][0]}`}
+                  />
+                </label>
+              ))}
+              <p className="muted">
+                Tick to show. Lower numbers come first within each column.
+              </p>
+              <PendingButton
+                label="Save layout"
+                busy="Saving…"
+                className="button primary"
+              />
+            </ActionForm>
+            </Group>
+
+            <Group id="alerts" title="Alerts" note="Telegram messages from @taarssbot.">
             <p className="muted">
               @taarssbot · quiet 10 PM to 6 AM Pacific, except email codes.
             </p>
@@ -363,44 +384,57 @@ export default async function SettingsPage() {
                 <PendingButton label="Link again" busy="Linking…" />
               </ActionForm>
             </div>
-          </section>
+            </Group>
 
-          <section className="panel">
-            <div className="panel-head">
-              <h2 id="schedule">Schedule</h2>
-              <span className={`chip ${s.paused ? "tone-attention" : "tone-good"}`}>{s.paused ? "Paused" : "On"}</span>
-            </div>
-            <p className="muted">
-              Daily, Pacific time. Uploads to the Inbox are scored and tailored right away, paused or not.
-            </p>
-            <ul className="plain">
-              {SCHEDULE.map((x) => (
-                <li key={`${x.job}-${x.utcHour}`}>
-                  {new Date(Date.UTC(2026, 0, 15, x.utcHour)).toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" })} · {x.label}
-                </li>
-              ))}
-              <li>6:30 AM · Morning digest to Telegram</li>
-              <li>Every 5 min while a batch is out · Collect finished resumes</li>
-            </ul>
-            <ActionForm action={pauseAction}>
-              <input type="hidden" name="paused" value={s.paused ? "0" : "1"} />
-              <PendingButton label={s.paused ? "Resume the schedule" : "Pause the schedule"} busy="Saving…" className={s.paused ? "button primary" : "button"} />
-            </ActionForm>
-          </section>
+            <Group id="data" title="Data" note="Take everything with you, or clear what's queued.">
+              <Row id="export" label="Export" help="Every table and row as one JSON file: roles, resumes, applications, interviews, offers, AI spend. Emailed codes are left out.">
+                <a className="button" href="/api/export" download>
+                  Download everything
+                </a>
+              </Row>
+              <QueuePanel {...queue} />
+            </Group>
 
-          <section className="panel">
-            <div className="panel-head">
-              <h2 id="export">Export</h2>
-            </div>
-            <p className="muted">Every table and every row as one JSON file: roles, resumes, applications, interviews, offers, AI spend. Emailed codes are left out.</p>
-            <a className="button" href="/api/export" download>
-              Download everything
-            </a>
-          </section>
+            <Group id="runs" title="Run history" note="Every scheduled and manual run, newest first.">
+              <Runs />
+            </Group>
+          </div>
         </div>
-        <h2 className="section-title" id="runs">Runs</h2>
-        <Runs />
       </div>
     </>
+  );
+}
+
+const GROUPS = [
+  ["running", "Running"],
+  ["provider", "AI models"],
+  ["tailoring", "Tailoring"],
+  ["dashboard", "Today layout"],
+  ["alerts", "Alerts"],
+  ["data", "Data"],
+  ["runs", "Run history"],
+] as const;
+
+function Group({ id, title, note, children }: { id: string; title: string; note: string; children: React.ReactNode }) {
+  return (
+    <section className="set-group" id={`g-${id}`} aria-labelledby={id}>
+      <header>
+        <h2 id={id}>{title}</h2>
+        <p className="muted">{note}</p>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function Row({ id, label, help, children }: { id?: string; label: string; help: string; children: React.ReactNode }) {
+  return (
+    <div className="set-row">
+      <div className="set-label">
+        <h3 id={id}>{label}</h3>
+        <p className="muted">{help}</p>
+      </div>
+      <div className="set-control">{children}</div>
+    </div>
   );
 }

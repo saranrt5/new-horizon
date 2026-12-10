@@ -6,14 +6,14 @@ import { queueParts } from "@/lib/review/queue";
 /** Settings > Queue and cache: empty chosen parts of the queue, or reload everything on a fresh prompt cache. */
 export function QueuePanel({ waiting, ready, running }: { waiting: number; ready: number; running: number }) {
   return (
-    <section className="panel" aria-labelledby="queue">
+    <div className="set-block">
       <div className="panel-head">
-        <h2 id="queue">Queue and cache</h2>
+        <h3 id="queue">Clear the queue or cache</h3>
         <span>
           {waiting} waiting · {ready} ready to review · {running} in a running batch
         </span>
       </div>
-      <ActionForm action={clearQueueAction} className="settings-form">
+      <ActionForm action={clearQueueAction} className="settings-form danger-zone">
         <input type="hidden" name="parts" value="1" />
         <fieldset>
           <legend>
@@ -55,7 +55,7 @@ export function QueuePanel({ waiting, ready, running }: { waiting: number; ready
         </p>
         <PendingButton label="Clear cache" busy="Clearing…" />
       </ActionForm>
-    </section>
+    </div>
   );
 }
 
