@@ -1,6 +1,7 @@
 "use server";
 import { KEY_WORDS, PROVIDER_NAME, PROVIDERS as KEY_PROVIDERS, testKey, type Provider } from "@/lib/ai/keys";
 import { revalidatePath } from "next/cache";
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { draft } from "@/lib/ai/draft";
 import { SupabaseStore } from "@/lib/discovery/store-supabase";
@@ -10,6 +11,7 @@ import { TAILOR_PROMPT_VERSION } from "@/lib/tailoring/prompt";
 import { isTailorModel } from "@/lib/domain";
 import { context, FOLLOW_UP_SYSTEM, PREP_SYSTEM, THANK_YOU_SYSTEM } from "@/lib/tracking/prompts";
 import { reviewStore } from "@/lib/review/server";
+import { QUEUE_PARTS, queueParts, type QueuePart } from "@/lib/review/queue";
 import { attachCollect, describe, logRun } from "@/lib/runs";
 import { PRESETS, WIDGET_KEYS } from "@/lib/dashboard-widgets";
 import { LIMITS } from "@/lib/settings";
@@ -392,35 +394,36 @@ export async function telegramTestAction(fd: FormData): Promise<ActionResult> {
 }
 
 /**
- * Clears today's review queue: every queued or carried-over role you have not approved is dropped,
- * its failed tailoring tries are removed (pending ones stay so their spend is still recorded), and its draft resumes become Skipped.
+ * Clears the queue, in the parts Saran ticks: waiting roles (no resume yet), roles ready to review (a draft
+ * resume), and roles whose tailoring batch is still running. Each is dropped, never deleted; its failed tries are
+ * removed and its draft resumes become Skipped. Running batches can't be cancelled at the provider, so their jobs
+ * stay pending: collecting them still records the real spend, and the resumes land on dropped roles Review never shows.
  * Approved roles, applications, interviews, scores and run history are not touched. Needs the word CLEAR typed.
  */
 export async function clearQueueAction(fd: FormData): Promise<ActionResult> {
   return attempt(async () => {
     if (String(fd.get("confirm") ?? "").trim().toUpperCase() !== "CLEAR") throw new Error("Type CLEAR to confirm. Nothing was changed.");
+    // The Settings form sends parts=1 plus a box per part; Review's one-click form means the whole queue.
+    const want = new Set(fd.has("parts") ? QUEUE_PARTS.filter((k) => fd.get(k) === "on") : QUEUE_PARTS);
+    if (!want.size) throw new Error("Tick at least one part of the queue to clear. Nothing was changed.");
     const db = getSupabase();
     if (!db) throw new Error("Database is not configured");
-    const { data: roles, error } = await db.from("roles").select("id").in("status", ["queued", "carried_over"]);
-    if (error) throw new Error(`read queue: ${error.message}`);
-    const { data: apps, error: e2 } = await db.from("applications").select("role_id").in("role_id", (roles ?? []).map((r) => r.id));
-    if (e2) throw new Error(`read applications: ${e2.message}`);
-    const approved = new Set((apps ?? []).map((a) => a.role_id));
-    const ids = (roles ?? []).map((r) => r.id).filter((id) => !approved.has(id));
-    if (!ids.length) return "The queue is already empty.";
+    const parts = await queueParts(db);
+    const drop = QUEUE_PARTS.filter((k) => want.has(k)).flatMap((k) => parts[k]);
+    if (!drop.length) return "Nothing in those parts of the queue.";
     const steps = [
-      // Pending tries stay: their batch is already paid for, and collecting it records the real spend. Their resumes land on dropped roles, so Review never shows them.
-      ["remove finished-but-failed tailoring tries", () => db.from("tailoring_jobs").delete().in("role_id", ids).not("status", "in", "(done,pending)")],
-      ["skip draft resumes", () => db.from("tailored_resumes").update({ status: "rejected" }).in("role_id", ids).eq("status", "draft")],
-      ["drop queued roles", () => db.from("roles").update({ status: "dropped", queue_rank: null }).in("id", ids)],
+      ["remove finished-but-failed tailoring tries", () => db.from("tailoring_jobs").delete().in("role_id", drop).not("status", "in", "(done,pending)")],
+      ["skip draft resumes", () => db.from("tailored_resumes").update({ status: "rejected" }).in("role_id", drop).eq("status", "draft")],
+      ["drop queued roles", () => db.from("roles").update({ status: "dropped", queue_rank: null }).in("id", drop)],
     ] as const;
     for (const [what, run] of steps) {
       const { error: e } = await run();
       if (e) throw new Error(`${what}: ${e.message}`);
     }
-    revalidatePath("/review");
-    revalidatePath("/");
-    return `Cleared ${ids.length} ${ids.length === 1 ? "role" : "roles"} from the queue. The next queue is built at 6:00 AM Pacific.`;
+    revalidatePath("/", "layout");
+    const count = (k: QueuePart, word: string) => (want.has(k) ? `${parts[k].length} ${word}` : "");
+    const said = [count("waiting", "waiting"), count("ready", "ready to review"), count("batches", "with a running batch")].filter(Boolean).join(", ");
+    return `Dropped ${drop.length} ${drop.length === 1 ? "role" : "roles"} (${said}). The next queue is built at 6:00 AM Pacific.`;
   });
 }
 
@@ -756,5 +759,24 @@ export async function saveTailorModelsAction(fd: FormData): Promise<ActionResult
     if (error) throw new Error(error.message);
     revalidatePath("/settings");
     return "Saved. The next tailoring run uses these models.";
+  });
+}
+
+/** Settings > Queue and cache: reload every screen from the database, and start the next tailoring run on a fresh prompt cache. */
+export async function clearCacheAction(): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const { data: last } = await db.from("tailor_prompts").select("body, excluded").order("id", { ascending: false }).limit(1);
+    const row = last?.[0] as { body: string; excluded: string[] } | undefined;
+    const c = compilePrompt(row?.body ?? DEFAULT_PROMPT, row?.excluded ?? []);
+    // Providers cache by exact bytes, so a stamped line gives the next run a new prefix (one full-price read, then cached again).
+    const text = `${c.text}\n\nPrompt cache restarted ${new Date().toISOString().slice(0, 16)}Z.`;
+    const version = `tailor-v5.1-custom-${createHash("sha256").update(text).digest("hex").slice(0, 10)}`;
+    const { error } = await db.from("tailor_prompts").insert({
+      body: row?.body ?? DEFAULT_PROMPT, excluded: row?.excluded ?? [], compiled: text, outline: c.sections, version, raw_tokens: c.rawTokens, tokens: c.tokens,
+    });
+    if (error) throw new Error(error.message);
+    revalidatePath("/", "layout");
+    return `Every screen reloads fresh, and the next tailoring run starts a new prompt cache (${version}).`;
   });
 }

@@ -2339,3 +2339,51 @@ td.num {
   border-radius: 10px;
   background: var(--canvas);
 }
+
+/* Phone tab bar: four tabs plus More; wide screens show every link and no More. */
+.nav .more { display: none; }
+@media (max-width: 760px) {
+  .nav > a.extra { display: none; }
+  .nav .more { display: flex; flex: 1 1 0; position: relative; }
+  .nav .more summary {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    height: 56px;
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--ink-2);
+    list-style: none;
+    cursor: pointer;
+    position: relative;
+  }
+  .nav .more summary::-webkit-details-marker { display: none; }
+  .nav .more summary[aria-current="page"],
+  .nav .more[open] summary { color: var(--teal); }
+  .nav .more-menu {
+    position: absolute;
+    right: 8px;
+    bottom: calc(100% + 8px);
+    min-width: 200px;
+    display: flex;
+    flex-direction: column;
+    padding: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .nav .more-menu a {
+    flex: none;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+  .nav .more-menu a .count { position: static; margin-left: auto; }
+}
