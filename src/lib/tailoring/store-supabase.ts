@@ -16,8 +16,11 @@ export class SupabaseTailoringStore implements TailoringStore {
   async getSettings(): Promise<TailoringSettings> {
     const s = check(await this.db.from("app_settings").select("*").single(), "read settings") as Record<string, number>;
     const ins = await this.db.from("tailor_instructions").select("body").order("id", { ascending: false }).limit(1);
+    const pr = await this.db.from("tailor_prompts").select("compiled, version").order("id", { ascending: false }).limit(1);
+    const saved = pr.data?.[0] as { compiled: string; version: string } | undefined;
     return {
       instructions: (ins.data?.[0]?.body as string | undefined) ?? undefined,
+      prompt: saved ? { text: saved.compiled, version: saved.version } : undefined,
       monthlySpendCapUsd: Number(s.monthly_spend_cap_usd),
       tailoringThrottleUsd: Number(s.tailoring_throttle_usd),
       dailyTailoringLimit: s.daily_tailoring_limit,
@@ -137,10 +140,10 @@ export class SupabaseTailoringStore implements TailoringStore {
     return monthSpendUsd(this.db, now);
   }
 
-  async startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number; estimatedCostUsd: number }[], now: Date) {
+  async startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number; estimatedCostUsd: number; promptVersion?: string }[], now: Date) {
     check(
       await this.db.from("tailoring_jobs").insert(
-        jobs.map((j) => ({ role_id: j.roleId, batch_id: batchId, model: j.model, attempt: j.attempt, estimated_cost_usd: j.estimatedCostUsd, created_at: now.toISOString() })),
+        jobs.map((j) => ({ role_id: j.roleId, batch_id: batchId, model: j.model, attempt: j.attempt, estimated_cost_usd: j.estimatedCostUsd, prompt_version: j.promptVersion ?? null, created_at: now.toISOString() })),
       ),
       "start tailoring jobs",
     );
@@ -159,6 +162,11 @@ export class SupabaseTailoringStore implements TailoringStore {
       batch_id: string;
     }[];
     return [...new Set(rows.map((r) => r.batch_id))];
+  }
+
+  async batchPromptVersion(batchId: string) {
+    const rows = check(await this.db.from("tailoring_jobs").select("prompt_version").eq("batch_id", batchId).not("prompt_version", "is", null).limit(1), "read batch prompt") as { prompt_version: string }[];
+    return rows[0]?.prompt_version ?? null;
   }
 
   async pendingRoleIds(batchId: string) {

@@ -6,8 +6,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { GoogleGenAI, type BatchJob, type GenerateContentResponse } from "@google/genai";
 import { costUsd, RUBRIC, SCORE_SCHEMA, SCORER_PROMPT_VERSION, toScore, type CollectResult, type ScoreRequest, type ScoreResult, type Scorer, type Usage } from "./discovery/scorer";
-import { jobMessage, RULES } from "./tailoring/prompt";
-import { isTailoredOutput, parseJsonReply, TAILOR_SHAPE } from "./tailoring/schema";
+import { jobMessage, systemText } from "./tailoring/prompt";
+import { isTailoredOutput, parseJsonReply } from "./tailoring/schema";
 import { bankForPrompt, type SourceBank } from "./tailoring/sources";
 import { MAX_OUTPUT_TOKENS, type TailorCollect, type Tailorer, type TailorRequest, type TailorResult } from "./tailoring/tailorer";
 import { TAILOR_PROMPT_VERSION } from "./tailoring/prompt";
@@ -164,8 +164,8 @@ export class GeminiBatchTailorer implements Tailorer {
     private readonly tag = "",
   ) {}
 
-  submit(requests: TailorRequest[], bank: SourceBank): Promise<string> {
-    const system = `${RULES}\n\n${TAILOR_SHAPE}\n\nMaster resumes, numbered by line (the only evidence):\n\n${bankForPrompt(bank)}`;
+  submit(requests: TailorRequest[], bank: SourceBank, prompt?: string): Promise<string> {
+    const system = `${systemText(prompt)}\n\nMaster resumes, numbered by line (the only evidence):\n\n${bankForPrompt(bank)}`;
     const reqs = requests.map((r) => ({ key: r.roleId, user: jobMessage(r) }));
     return submitBatch(this.ai, this.models, "new-horizon tailoring", system, reqs, MAX_OUTPUT_TOKENS).then((n) => this.tag + n);
   }
@@ -265,9 +265,9 @@ export class GeminiFirstTailorer implements Tailorer {
     private readonly mode: ProviderMode = AUTO,
     readonly layer: Layer = "gemini",
   ) {}
-  async submit(requests: TailorRequest[], bank: SourceBank) {
-    if (!this.sendToGemini) return this.claude.submit(requests, bank);
-    return submitLayer(this.gemini, this.claude, [requests, bank], await this.mode(), this.layer);
+  async submit(requests: TailorRequest[], bank: SourceBank, prompt?: string) {
+    if (!this.sendToGemini) return this.claude.submit(requests, bank, prompt);
+    return submitLayer(this.gemini, this.claude, [requests, bank, prompt], await this.mode(), this.layer);
   }
   collect(batchId: string) {
     return (this.owns(batchId) ? this.gemini : this.claude).collect(batchId);

@@ -2246,3 +2246,12 @@ ul.plain {
   gap: 4px;
   color: var(--ink-2);
 }
+
+textarea.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+table.outline td:first-child {
+  width: 1%;
+}

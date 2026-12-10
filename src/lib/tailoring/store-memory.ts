@@ -13,6 +13,7 @@ export interface MemRole {
 
 interface MemJob {
   batchId: string;
+  promptVersion?: string;
   roleId: string;
   model: string;
   attempt: number;
@@ -82,12 +83,15 @@ export class MemoryTailoringStore implements TailoringStore {
     const pending = this.jobs.filter((j) => j.status === "pending").reduce((s, j) => s + j.estimatedCostUsd, 0);
     return this.spend + pending + this.usage.filter((u) => !u.model.startsWith("gemini-")).reduce((s, u) => s + u.costUsd, 0);
   }
-  async startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number; estimatedCostUsd: number }[]) {
+  async startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number; estimatedCostUsd: number; promptVersion?: string }[]) {
     // Same rule as the database's unique (role_id, attempt): all or nothing.
     if (jobs.some((j) => this.jobs.some((x) => x.roleId === j.roleId && x.attempt === j.attempt))) {
       throw new Error("duplicate key value violates unique constraint \"tailoring_jobs_role_attempt_unique\"");
     }
     for (const j of jobs) this.jobs.push({ batchId, ...j, status: "pending", errors: [] });
+  }
+  async batchPromptVersion(batchId: string) {
+    return this.jobs.find((j) => j.batchId === batchId && j.promptVersion)?.promptVersion ?? null;
   }
   async renameBatch(from: string, to: string) {
     for (const j of this.jobs) if (j.batchId === from && j.status === "pending") j.batchId = to;

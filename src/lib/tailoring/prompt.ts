@@ -145,9 +145,14 @@ How to answer the brief in this app
 - Every bullet in the two most recent roles carries a metric, a scope number or a named decision or trade-off, taken from the masters. Cut a bullet that cannot; never add a number or decision the masters lack. Name the missing fact in content_plan.would_strengthen or in questions instead.
 Always include the "assessment" object, with content_plan.`;
 
-export function systemBlocks(bank: SourceBank): { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } }[] {
+/** Instructions, reply format, then the masters: identical for every role in a batch, so the whole prefix is cached. */
+export function systemText(prompt = RULES): string {
+  return `${prompt}\n\n${TAILOR_SHAPE}`;
+}
+
+export function systemBlocks(bank: SourceBank, prompt?: string): { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } }[] {
   return [
-    { type: "text", text: `${RULES}\n\n${TAILOR_SHAPE}` },
+    { type: "text", text: systemText(prompt) },
     {
       type: "text",
       text: `Master resumes, numbered by line (the only evidence):\n\n${bankForPrompt(bank)}`,

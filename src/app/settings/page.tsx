@@ -23,6 +23,7 @@ import {
 import { ActionForm, PendingButton } from "../action-form";
 import { TopBar } from "../top-bar";
 import { RangeField } from "./range-field";
+import { PromptPanel, type PromptRow } from "./prompt-panel";
 import { SCHEDULE } from "@/lib/runs";
 import { Runs } from "../runs/runs";
 
@@ -69,7 +70,7 @@ export default async function SettingsPage() {
         </p></div>
       </>
     );
-  const [byProvider, instructions] = await Promise.all([
+  const [byProvider, instructions, prompts] = await Promise.all([
     spendByProvider(db!, new Date()).catch(() => ({}) as Record<string, number>),
     db!
       .from("tailor_instructions")
@@ -77,6 +78,12 @@ export default async function SettingsPage() {
       .order("id", { ascending: false })
       .limit(6)
       .then((r) => (r.data ?? []) as { id: number; body: string; created_at: string }[]),
+    db!
+      .from("tailor_prompts")
+      .select("id, body, excluded, outline, version, raw_tokens, tokens, created_at")
+      .order("id", { ascending: false })
+      .limit(6)
+      .then((r) => (r.data ?? []) as PromptRow[]),
   ]);
   const off = new Set((s.alerts_off as string[] | null) ?? []);
   const shown = dashboardOrder(s);
@@ -285,6 +292,7 @@ export default async function SettingsPage() {
               </ActionForm>
             ))}
           </section>
+          <PromptPanel rows={prompts} />
           <section className="panel">
             <div className="panel-head">
               <h2 id="alerts">Telegram alerts</h2>
