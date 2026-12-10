@@ -2138,3 +2138,60 @@ h2, .who, .document-head, .file-hash, .role-summary, .meta code { overflow-wrap:
   color: var(--ink);
   padding: 0 8px;
 }
+
+/* Track: lanes on the left, the picked application's drawer on the right. */
+.track-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 16px;
+  align-items: start;
+}
+.lanes {
+  display: grid;
+  gap: 16px;
+}
+.lanes .row[aria-current="true"] {
+  background: var(--surface-2);
+  box-shadow: inset 3px 0 0 var(--teal);
+}
+.drawer {
+  position: sticky;
+  top: 16px;
+}
+.drawer-body {
+  display: grid;
+  gap: 12px;
+}
+pre.draft {
+  white-space: pre-wrap;
+  font: inherit;
+  margin: 0;
+  padding: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 4px);
+  max-height: 420px;
+  overflow: auto;
+}
+details.round {
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 4px);
+  padding: 10px 12px;
+  display: grid;
+  gap: 10px;
+}
+details.round > summary {
+  cursor: pointer;
+}
+details.round > summary:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+@media (max-width: 900px) {
+  .track-grid {
+    grid-template-columns: 1fr;
+  }
+  .drawer {
+    position: static;
+  }
+}

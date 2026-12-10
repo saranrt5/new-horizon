@@ -449,7 +449,7 @@ export default async function Today() {
         <section className="panel flush">
           <div className="panel-head">
             <h2>Pipeline by week</h2>
-            <Link href="/report">Open pipeline</Link>
+            <Link href="/track">Open Track</Link>
           </div>
           <div className="table-wrap">
             <table className="data">

@@ -424,4 +424,8 @@ select pg_temp.expect_error($$select user_retailor_role(gen_random_uuid())$$, 't
 select pg_temp.expect_error($$select muse_flag_blocker(gen_random_uuid(), 'CAPTCHA')$$, 'a blocker on an application not handed to Muse');
 select pg_temp.expect_error($$select muse_flag_blocker(gen_random_uuid(), '  ')$$, 'a blocker with no reason');
 
+select pg_temp.expect_error($$select user_update_tracking(gen_random_uuid(), 'submitted', null)$$, 'the user setting submitted through tracking');
+select pg_temp.expect_error($$insert into offers (application_id, base, vest_years) values (gen_random_uuid(), 100, 0)$$, 'an offer that vests over zero years');
+select pg_temp.expect_error($$insert into email_suggestions (application_id, mail_id, kind, received_at) values (gen_random_uuid(), 'm1', 'promotion', now())$$, 'a suggestion of an unknown kind');
+
 do $$ begin raise notice 'ALL SCHEMA CHECKS PASSED'; end $$;

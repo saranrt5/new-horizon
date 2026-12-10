@@ -13,6 +13,7 @@ const PAGES = [
   ["/review", "Review"],
   ["/apply", "Apply"],
   ["/report", "Outcomes"],
+  ["/track", "Track"],
   ["/resumes", "Library"],
   ["/settings", "Settings"],
 ];
