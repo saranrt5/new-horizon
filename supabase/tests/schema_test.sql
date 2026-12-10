@@ -421,4 +421,7 @@ update app_settings set ai_provider = 'auto', draft_provider = null;
 select pg_temp.expect_error($$select user_unskip_role(gen_random_uuid())$$, 'undoing a skip that never happened');
 select pg_temp.expect_error($$select user_retailor_role(gen_random_uuid())$$, 'tailoring again a role that is not in the queue');
 
+select pg_temp.expect_error($$select muse_flag_blocker(gen_random_uuid(), 'CAPTCHA')$$, 'a blocker on an application not handed to Muse');
+select pg_temp.expect_error($$select muse_flag_blocker(gen_random_uuid(), '  ')$$, 'a blocker with no reason');
+
 do $$ begin raise notice 'ALL SCHEMA CHECKS PASSED'; end $$;

@@ -49,9 +49,23 @@ describe("Muse MCP endpoint", () => {
     );
     expect(note.status).toBe(202);
     const names = (await rpc("tools/list")).body.result.tools.map((t: { name: string }) => t.name);
-    expect(names).toEqual(["list_roles", "get_role", "add_role", "import_hiringcafe", "approve_resume", "list_ready_to_apply", "mark_submitted", "post_email_code", "update_tracking", "weekly_report"]);
+    expect(names).toEqual(["list_roles", "get_role", "add_role", "import_hiringcafe", "approve_resume", "list_ready_to_apply", "mark_submitted", "list_handed_off_applications", "get_application_packet", "flag_application_blocker", "post_email_code", "update_tracking", "weekly_report"]);
     expect(names.join(" ")).not.toMatch(/skip/);
     expect((await rpc("resources/list")).body.error.code).toBe(-32601);
+  });
+
+  it("lists Muse's handed-off applications and reads one packet", async () => {
+    const { call, review } = setup();
+    Object.assign(review.items[0], { applicationId: "app_a", handedToMuse: false });
+    Object.assign(review.items[1], { applicationId: "app_b", handedToMuse: true });
+    const all = (await call("list_ready_to_apply")).structuredContent.applications;
+    expect(all.length).toBeGreaterThan(0);
+    const mine = (await call("list_handed_off_applications")).structuredContent.applications;
+    expect(Array.isArray(mine)).toBe(true);
+    expect(mine.map((i: { applicationId: string }) => i.applicationId)).toEqual(["app_b"]);
+    const first = all[0];
+    expect((await call("get_application_packet", { application_id: first.applicationId })).structuredContent.applicationId).toBe(first.applicationId);
+    expect((await call("get_application_packet", { application_id: "nope" })).isError).toBe(true);
   });
 
   it("adds a role as Muse, dedupes by job URL, lists and reads it", async () => {
@@ -121,11 +135,16 @@ describe("Muse MCP endpoint", () => {
     expect((await call("mark_submitted", { application_id: "app_q1" })).content[0].text).toMatch(/not handed off/);
     for (const code of ["12", "48 29 13", "<script>"]) expect((await call("post_email_code", { application_id: "app_q1", code })).isError).toBe(true);
     expect((await call("post_email_code", { application_id: "app_q1", code: "482913" })).structuredContent).toEqual({ ok: true });
+    expect((await call("flag_application_blocker", { application_id: "app_q1", reason: "CAPTCHA" })).content[0].text).toMatch(/not handed off/);
     muse.apps[0].handedOff = true; // the user pressed "Hand off to Muse"
+    expect((await call("flag_application_blocker", { application_id: "app_q1" })).isError).toBe(true); // a reason is required
+    expect((await call("flag_application_blocker", { application_id: "app_q1", reason: "Workday asks for a login" })).structuredContent).toEqual({ applicationId: "app_q1", handedBack: true });
+    expect(muse.apps[0]).toMatchObject({ handedOff: false, blocker: "Workday asks for a login" });
+    muse.apps[0].handedOff = true; // the user cleared it and handed it off again
     expect((await call("mark_submitted", { application_id: "app_q1", note: "Thanks page shown" })).structuredContent).toEqual({ applicationId: "app_q1", status: "submitted" });
     expect((await call("mark_submitted", { application_id: "app_q1" })).content[0].text).toMatch(/not handed off to Muse and waiting/);
     expect(muse.apps[0]).toMatchObject({ status: "submitted", submittedBy: "muse" });
-    expect(muse.apps[0].events.map((e) => `${e.actor}:${e.to}`)).toEqual(["muse:ready_for_user", "muse:submitted"]);
+    expect(muse.apps[0].events.map((e) => `${e.actor}:${e.to}`)).toEqual(["muse:ready_for_user", "muse:ready_for_user", "muse:submitted"]);
   });
 
   it("tracks only after the user submitted, and never sets submitted", async () => {
@@ -150,6 +169,6 @@ describe("Muse MCP endpoint", () => {
     for (const f of ["mcp.ts", "store-supabase.ts", "../../app/api/mcp/route.ts"]) {
       expect(readFileSync(new URL(f, import.meta.url), "utf8")).not.toMatch(/user_approve_resume|user_skip_role|user_mark_submitted|\.approve\(|markSubmitted\(|\.skip\(/);
     }
-    expect(TOOLS).toHaveLength(10);
+    expect(TOOLS).toHaveLength(13);
   });
 });

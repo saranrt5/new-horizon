@@ -30,6 +30,8 @@ function deps() {
       if (name === "approve_resume") {
         const roleId = String(args.role_id ?? "");
         await notify(db, [{ event: "progress", key: `muse-approved:${roleId}`, text: `Muse approved the resume for ${await roleName(db, roleId)}.`, path: "/apply" }]);
+      } else if (name === "flag_application_blocker") {
+        await notify(db, [{ event: "code_needed", key: `muse-blocked:${id}`, text: `Muse handed back ${await applicationName(db, id)}: ${String(args.reason ?? "").slice(0, 200)}`, path: "/apply" }]);
       } else if (name === "mark_submitted") {
         await notify(db, [{ event: "submission", key: `muse-submitted:${id}`, text: `Muse submitted ${await applicationName(db, id)}.`, path: "/apply" }]);
       } else if (name === "update_tracking" && args.status) {

@@ -38,6 +38,8 @@ interface AppRow {
   code_requested_at: string | null;
   email_code: string | null;
   email_code_at: string | null;
+  blocker?: string | null;
+  blocker_at?: string | null;
 }
 
 /** Emailed codes expire fast; an older one is never offered. */
@@ -203,6 +205,7 @@ export class SupabaseReviewStore implements ReviewStore {
         filingAttempted: !!app?.filing_claim,
         museHandoffAt: app?.muse_handoff_at ?? null,
         handedToMuse: !!app?.muse_handoff_at,
+        blocker: app?.blocker ? { reason: app.blocker, at: app.blocker_at ?? "" } : null,
         codeRequested: !!app?.code_requested_at && !app.email_code,
         emailCode: app?.email_code && Date.now() - Date.parse(app.email_code_at!) < CODE_MS ? app.email_code : null,
       };

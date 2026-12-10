@@ -21,7 +21,7 @@ interface Resume {
 export class MemoryMuseStore implements MuseStore {
   roles: (NewRole & { id: string; status: string; addedBy: string })[] = [];
   resumes: Resume[] = [];
-  apps: (App & { submittedBy?: string; handedOff?: boolean; code?: string })[] = [];
+  apps: (App & { submittedBy?: string; handedOff?: boolean; code?: string; blocker?: string })[] = [];
 
   async listRoles(status: string | undefined, limit: number) {
     return this.roles
@@ -67,6 +67,13 @@ export class MemoryMuseStore implements MuseStore {
     a.code = undefined;
     a.submittedBy = "muse";
     a.events.push({ actor: "muse", from: "ready_for_user", to: "submitted", note: note ?? "Muse pressed Submit on the employer site" });
+  }
+  async flagBlocker(applicationId: string, reason: string) {
+    const a = this.apps.find((x) => x.id === applicationId && x.status === "ready_for_user" && x.handedOff);
+    if (!a) throw new Error(`application ${applicationId} is not handed off to Muse and waiting to be submitted`);
+    a.handedOff = false;
+    a.blocker = reason;
+    a.events.push({ actor: "muse", from: "ready_for_user", to: "ready_for_user", note: `Muse handed it back: ${reason}` });
   }
   async postEmailCode(applicationId: string, code: string) {
     const a = this.apps.find((x) => x.id === applicationId && x.status === "ready_for_user");

@@ -81,6 +81,10 @@ export class SupabaseMuseStore implements MuseStore {
     check(await this.db.rpc("muse_mark_submitted", { p_application: applicationId, p_note: note }), "mark submitted");
   }
 
+  async flagBlocker(applicationId: string, reason: string) {
+    check(await this.db.rpc("muse_flag_blocker", { p_application: applicationId, p_reason: reason }), "flag blocker");
+  }
+
   async postEmailCode(applicationId: string, code: string) {
     check(await this.db.rpc("muse_post_code", { p_application: applicationId, p_code: code }), "post code");
   }
