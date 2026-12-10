@@ -673,3 +673,17 @@ export async function saveOfferAction(fd: FormData): Promise<ActionResult> {
     return "Offer saved.";
   });
 }
+
+/** Insights: apply the suggested fit floor outside the US. Only on Saran's click. */
+export async function applyFloorAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const floor = Number(field(fd, "floor"));
+    if (!Number.isInteger(floor) || floor < 0 || floor > 100) throw new Error("The floor must be a whole number from 0 to 100");
+    const { error } = await db.from("app_settings").update({ non_us_min_fit_score: floor }).eq("id", true);
+    if (error) throw new Error(error.message);
+    revalidatePath("/insights");
+    revalidatePath("/settings");
+    return `Fit floor outside the US set to ${floor}. Tomorrow's queue uses it.`;
+  });
+}

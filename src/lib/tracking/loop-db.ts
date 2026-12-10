@@ -131,3 +131,13 @@ export async function recordSuggestions(db: SupabaseClient, s: Suggestion[]): Pr
   const fresh = new Set((data ?? []).map((r) => r.mail_id as string));
   return s.filter((x) => fresh.has(x.mailId));
 }
+
+/** For Today: open mail suggestions, follow-ups due, and rounds in the next 7 days. */
+export async function trackSummary(db: SupabaseClient, now = new Date()) {
+  const apps = await loadTrack(db, now);
+  const week = now.getTime() + 7 * 864e5;
+  const rounds = apps
+    .flatMap((a) => a.rounds.filter((r) => r.status === "scheduled" && r.scheduled_at && Date.parse(r.scheduled_at) >= now.getTime() && Date.parse(r.scheduled_at) <= week).map((r) => ({ company: a.company, at: r.scheduled_at! })))
+    .sort((a, b) => a.at.localeCompare(b.at));
+  return { suggestions: apps.reduce((t, a) => t + a.suggestions.length, 0), followUps: apps.filter((a) => a.followUpDue).length, rounds };
+}

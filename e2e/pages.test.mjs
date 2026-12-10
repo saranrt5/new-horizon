@@ -14,6 +14,7 @@ const PAGES = [
   ["/apply", "Apply"],
   ["/report", "Outcomes"],
   ["/track", "Track"],
+  ["/insights", "Insights"],
   ["/resumes", "Library"],
   ["/settings", "Settings"],
 ];
