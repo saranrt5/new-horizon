@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { keyName, PROVIDER_NAME, PROVIDERS as KEY_PROVIDERS } from "@/lib/ai/keys";
+import { spendByProvider } from "@/lib/spend";
 import { getSupabase } from "@/lib/supabase";
 import {
   dashboardOrder,
@@ -12,8 +14,10 @@ import {
   saveAlertsAction,
   saveDashboardAction,
   saveLimitsAction,
+  saveInstructionsAction,
   saveProviderAction,
   telegramTestAction,
+  testKeyAction,
 } from "../actions";
 import { ActionForm, PendingButton } from "../action-form";
 import { TopBar } from "../top-bar";
@@ -35,14 +39,17 @@ const ALERT_LABEL: Record<(typeof ALERT_EVENTS)[number], string> = {
   progress: "Every run start and finish, and every status change (approved, skipped, submitted, handed to Muse)",
 };
 
-const PROVIDERS = [
-  ["auto", "Auto", "Gemini paid credits, then Gemini free, then Claude"],
-  [
-    "gemini",
-    "Gemini only",
-    "Never uses Claude; if Gemini refuses, the run fails and tries again next time",
-  ],
-  ["claude", "Claude only", "Skips Gemini; needs Claude API credits"],
+const ROUTES = [
+  ["auto", "Auto", "Gemini paid credits, Gemini free, OpenAI, then Claude, each when the one before is out of credits or down"],
+  ["gemini", "Gemini only", "Never another provider; if Gemini refuses, the run fails and tries again next time"],
+  ["openai", "OpenAI only", "Never another provider; needs OPENAI_API_KEY"],
+  ["claude", "Claude only", "Skips Gemini and OpenAI; needs Claude API credits"],
+] as const;
+const TASKS = [
+  ["ai_provider", "Default", "Used by every job set to Same as default"],
+  ["score_provider", "Fit scoring", "Batch, 2 AM and after uploads"],
+  ["tailor_provider", "Tailoring", "Batch, cited resumes"],
+  ["draft_provider", "Drafts", "Follow-ups, thank-you notes, prep briefs (one call each)"],
 ] as const;
 
 /** Daily limits, the spend cap, the AI provider, and which Telegram alerts go out. */
@@ -60,6 +67,15 @@ export default async function SettingsPage() {
         </p></div>
       </>
     );
+  const [byProvider, instructions] = await Promise.all([
+    spendByProvider(db!, new Date()).catch(() => ({}) as Record<string, number>),
+    db!
+      .from("tailor_instructions")
+      .select("id, body, created_at")
+      .order("id", { ascending: false })
+      .limit(6)
+      .then((r) => (r.data ?? []) as { id: number; body: string; created_at: string }[]),
+  ]);
   const off = new Set((s.alerts_off as string[] | null) ?? []);
   const shown = dashboardOrder(s);
   // Shown widgets in their saved order, then the hidden ones.
@@ -166,33 +182,106 @@ export default async function SettingsPage() {
           </section>
           <section className="panel">
             <div className="panel-head">
-              <h2 id="provider">AI provider</h2>
-              <span>Scoring and tailoring, from the next run</span>
+              <h2 id="provider">AI models</h2>
+              <span>Keys stay in Vercel; changes apply from the next run</span>
+            </div>
+            <div className="table-wrap">
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>Provider</th>
+                    <th>Key</th>
+                    <th>Spent this month</th>
+                    <th>Credit left</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {KEY_PROVIDERS.map((p) => {
+                    const start = s[`credit_${p}_usd`];
+                    return (
+                      <tr key={p}>
+                        <td>{PROVIDER_NAME[p]}</td>
+                        <td>{keyName(p) ? <span className="state good">{keyName(p)} set</span> : <span className="state neutral">Not set</span>}</td>
+                        <td>${(byProvider[p] ?? 0).toFixed(2)}</td>
+                        <td>{start == null ? "–" : `$${Math.max(0, Number(start) - (byProvider[p] ?? 0)).toFixed(2)} of $${Number(start).toFixed(2)}`}</td>
+                        <td>
+                          <ActionForm action={testKeyAction}>
+                            <input type="hidden" name="provider" value={p} />
+                            <PendingButton label="Test key" busy="Testing…" />
+                          </ActionForm>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
             <ActionForm action={saveProviderAction} className="settings-form">
-              {PROVIDERS.map(([v, label, note]) => (
-                <label key={v} className="check">
-                  <input
-                    type="radio"
-                    name="ai_provider"
-                    value={v}
-                    defaultChecked={(s.ai_provider ?? "auto") === v}
-                  />
-                  <span>
-                    <b>{label}</b> <span className="muted">{note}</span>
-                  </span>
-                </label>
+              {TASKS.map(([col, task, note]) => (
+                <fieldset key={col}>
+                  <legend>
+                    <b>{task}</b> <span className="muted">{note}</span>
+                  </legend>
+                  {col !== "ai_provider" ? (
+                    <label className="check">
+                      <input type="radio" name={col} value="" defaultChecked={!s[col]} />
+                      <span>Same as default</span>
+                    </label>
+                  ) : null}
+                  {ROUTES.map(([v, label, why]) => (
+                    <label key={v} className="check">
+                      <input type="radio" name={col} value={v} defaultChecked={(s[col] ?? (col === "ai_provider" ? "auto" : "")) === v} />
+                      <span>
+                        <b>{label}</b> {col === "ai_provider" ? <span className="muted">{why}</span> : null}
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
               ))}
-              <p className="muted">
-                One switch for both jobs: choosing Claude only also moves the 2
-                AM scoring run off Gemini, not just tailoring.
-              </p>
-              <PendingButton
-                label="Save provider"
-                busy="Saving…"
-                className="button primary"
-              />
+              <fieldset>
+                <legend>
+                  <b>Credit pools</b> <span className="muted">What you loaded this month per provider; leave empty to hide</span>
+                </legend>
+                {KEY_PROVIDERS.map((p) => (
+                  <label key={p}>
+                    <span>{PROVIDER_NAME[p]} ($)</span>
+                    <input type="number" name={`credit_${p}_usd`} min={0} max={10000} step="0.01" defaultValue={s[`credit_${p}_usd`] == null ? "" : String(s[`credit_${p}_usd`])} />
+                  </label>
+                ))}
+              </fieldset>
+              <p className="muted">The ${String(s.monthly_spend_cap_usd ?? 90)} monthly cap counts every provider. A malformed request is reported, not passed to the next provider.</p>
+              <PendingButton label="Save AI models" busy="Saving…" className="button primary" />
             </ActionForm>
+          </section>
+          <section className="panel">
+            <div className="panel-head">
+              <h2 id="instructions">Tailoring instructions</h2>
+              <span>{instructions.length ? `Version ${instructions[0].id}, ${new Date(instructions[0].created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "None yet"}</span>
+            </div>
+            <ActionForm action={saveInstructionsAction} className="settings-form">
+              <label>
+                <span>Standing preferences for every tailored resume</span>
+                <textarea name="body" rows={5} maxLength={4000} defaultValue={instructions[0]?.body ?? ""} placeholder="Lead with payments and risk outcomes. Prefer “launched” over “spearheaded”. Keep the summary to two lines." />
+                <small className="muted">
+                  Wording and emphasis only. Every line must still cite your masters and pass the fact check; anything here that asks
+                  otherwise is ignored. Each save is kept as a version.
+                </small>
+              </label>
+              <PendingButton label="Save instructions" busy="Saving…" className="button primary" />
+            </ActionForm>
+            {instructions.slice(1).map((v) => (
+              <ActionForm key={v.id} action={saveInstructionsAction} className="row">
+                <input type="hidden" name="body" value={v.body} />
+                <span className="who">
+                  <span>
+                    <b>Version {v.id}</b> · {v.body.slice(0, 90)}
+                    {v.body.length > 90 ? "…" : ""}
+                  </span>
+                </span>
+                <PendingButton label="Use again" busy="Saving…" />
+              </ActionForm>
+            ))}
           </section>
           <section className="panel">
             <div className="panel-head">

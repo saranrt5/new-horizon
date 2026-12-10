@@ -85,7 +85,11 @@ const PRICES: Record<string, { input: number; output: number; cacheRead: number 
   // Gemini free tier costs nothing.
   "gemini-4-hydrogen": { input: 0, output: 0, cacheRead: 0 },
   "gemini-3.5-flash-lite": { input: 0, output: 0, cacheRead: 0 },
+  // OpenAI list prices; batch halves them like the others. Check openai.com/api/pricing when changing OPENAI_MODEL.
+  "gpt-5-mini": { input: 0.25, output: 2, cacheRead: 0.025 },
+  "gpt-5": { input: 1.25, output: 10, cacheRead: 0.125 },
 };
+export const hasPrice = (model: string) => model in PRICES;
 /** 1-hour cache writes cost 2x input. */
 const CACHE_WRITE_MULTIPLIER = 2;
 
