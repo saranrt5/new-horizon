@@ -19,11 +19,14 @@ import {
   saveProviderAction,
   telegramTestAction,
   testKeyAction,
+  saveTailorModelsAction,
 } from "../actions";
 import { ActionForm, PendingButton } from "../action-form";
 import { TopBar } from "../top-bar";
 import { RangeField } from "./range-field";
 import { PromptPanel, type PromptRow } from "./prompt-panel";
+import { MODELS, TAILOR_MODELS } from "@/lib/domain";
+import { typicalResumeUsd } from "@/lib/tailoring/tailorer";
 import { SCHEDULE } from "@/lib/runs";
 import { Runs } from "../runs/runs";
 
@@ -261,6 +264,32 @@ export default async function SettingsPage() {
               </fieldset>
               <p className="muted">The ${String(s.monthly_spend_cap_usd ?? 90)} monthly cap counts every provider. A malformed request is reported, not passed to the next provider.</p>
               <PendingButton label="Save AI models" busy="Saving…" className="button primary" />
+            </ActionForm>
+            <ActionForm action={saveTailorModelsAction} className="settings-form">
+              <h3 id="tailor-model">Claude model for tailoring</h3>
+              {([
+                ["tailor_model_us", "US roles", MODELS.us],
+                ["tailor_model_other", "Every other region", MODELS.otherGeos],
+              ] as const).map(([col, label, def]) => (
+                <fieldset key={col}>
+                  <legend>
+                    <b>{label}</b>
+                  </legend>
+                  {TAILOR_MODELS.map(([m, name, why]) => (
+                    <label key={m} className="check">
+                      <input type="radio" name={col} value={m === def ? "" : m} defaultChecked={(s[col] ?? def) === m} />
+                      <span>
+                        <b>{name}</b> <span className="muted">{why} · about ${typicalResumeUsd(m).toFixed(3)} a resume{m === def ? " · default" : ""}</span>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
+              <p className="muted">
+                Used when tailoring runs on Claude. Prices are batch rates for a typical role; long job descriptions and retries cost more. The fact check
+                and the ${String(s.monthly_spend_cap_usd ?? 90)} cap apply to every model.
+              </p>
+              <PendingButton label="Save tailoring models" busy="Saving…" className="button primary" />
             </ActionForm>
           </section>
           <section className="panel">

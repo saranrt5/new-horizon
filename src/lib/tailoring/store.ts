@@ -1,3 +1,4 @@
+import type { TailorModel } from "../domain";
 import type { Geography } from "../domain";
 import type { Usage } from "../discovery/scorer";
 import type { TailoredOutput } from "./schema";
@@ -14,6 +15,8 @@ export interface TailoringSettings {
   factCheckMinSupport: number;
   /** Newest standing instructions, if any. */
   instructions?: string;
+  /** Claude models picked in Settings; unset means the defaults in MODELS. */
+  models?: { us?: TailorModel; other?: TailorModel };
   /** The prompt to tailor with: Saran's newest saved prompt, compiled when saved, or the built-in one. */
   prompt?: { text: string; version: string };
 }

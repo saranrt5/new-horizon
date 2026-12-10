@@ -49,3 +49,13 @@ export const MODELS = {
   us: "claude-sonnet-5-5",
   otherGeos: "claude-haiku-5-5",
 } as const;
+
+/** Claude models Saran can pick for tailoring in Settings (defaults above when unset). */
+export const TAILOR_MODELS = [
+  ["claude-haiku-5-5", "Haiku 5.5", "Cheapest; plain phrasing"],
+  ["claude-sonnet-5-5", "Sonnet 5.5", "Good writing at a moderate price"],
+  ["claude-opus-5-5", "Opus 5.5", "Best judgment for PM resumes"],
+  ["claude-fable-5-2", "Fable 5.2", "Most capable; slower and twice Opus's price"],
+] as const;
+export type TailorModel = (typeof TAILOR_MODELS)[number][0];
+export const isTailorModel = (v: unknown): v is TailorModel => TAILOR_MODELS.some(([m]) => m === v);

@@ -98,6 +98,13 @@ describe("render", () => {
 });
 
 describe("daily tailoring run", () => {
+  it("tailors with the models picked in Settings for US and other regions", async () => {
+    const { store, tailorer, deps } = setup([role("us1", "usa", 1), role("in1", "chennai", 2)]);
+    store.settings.models = { us: "claude-opus-5-5", other: "claude-sonnet-5-5" };
+    await runTailorSubmit(deps);
+    expect(tailorer.submitted[0].map((r) => r.model)).toEqual(["claude-opus-5-5", "claude-sonnet-5-5"]);
+  });
+
   it("tailors with the saved prompt and labels each resume with the prompt that wrote it", async () => {
     const { store, tailorer, deps } = setup([role("us1", "usa", 1)]);
     store.settings.prompt = { text: "Saved prompt v7", version: "tailor-v5.1-custom-abc" };
