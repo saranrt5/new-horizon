@@ -98,6 +98,16 @@ describe("render", () => {
 });
 
 describe("daily tailoring run", () => {
+  it("tailors with the saved prompt and labels each resume with the prompt that wrote it", async () => {
+    const { store, tailorer, deps } = setup([role("us1", "usa", 1)]);
+    store.settings.prompt = { text: "Saved prompt v7", version: "tailor-v5.1-custom-abc" };
+    await runTailorSubmit(deps);
+    expect(tailorer.prompts).toEqual(["Saved prompt v7"]);
+    store.settings.prompt = { text: "Edited again", version: "tailor-v5.1-custom-def" }; // changed before collect
+    await runTailorCollect(deps);
+    expect(store.resumes[0].promptVersion).toBe("tailor-v5.1-custom-abc");
+  });
+
   it("tailors queued roles, checks them and stores a generic-name PDF with sourced lines", async () => {
     const { store, tailorer, deps } = setup([role("us1", "usa", 1), role("in1", "chennai", 2)]);
     const sub = await runTailorSubmit(deps);

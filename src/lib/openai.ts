@@ -4,8 +4,8 @@
  * The key stays in Vercel env (OPENAI_API_KEY); it never reaches the database or the browser.
  */
 import { costUsd, hasPrice, RUBRIC, SCORE_SCHEMA, SCORER_PROMPT_VERSION, toScore, type CollectResult, type ScoreRequest, type ScoreResult, type Scorer, type Usage } from "./discovery/scorer";
-import { jobMessage, RULES, TAILOR_PROMPT_VERSION } from "./tailoring/prompt";
-import { isTailoredOutput, parseJsonReply, TAILOR_SHAPE } from "./tailoring/schema";
+import { jobMessage, systemText, TAILOR_PROMPT_VERSION } from "./tailoring/prompt";
+import { isTailoredOutput, parseJsonReply } from "./tailoring/schema";
 import { bankForPrompt, type SourceBank } from "./tailoring/sources";
 import { MAX_OUTPUT_TOKENS, type TailorCollect, type Tailorer, type TailorRequest, type TailorResult } from "./tailoring/tailorer";
 
@@ -182,8 +182,8 @@ export class OpenAIBatchTailorer implements Tailorer {
   constructor(key = process.env.OPENAI_API_KEY ?? "", private readonly model = openaiModel(), fetchFn: FetchLike = fetch) {
     this.batch = new OpenAIBatch(key, model, fetchFn);
   }
-  submit(requests: TailorRequest[], bank: SourceBank) {
-    const system = `${RULES}\n\n${TAILOR_SHAPE}\n\nMaster resumes, numbered by line (the only evidence):\n\n${bankForPrompt(bank)}`;
+  submit(requests: TailorRequest[], bank: SourceBank, prompt?: string) {
+    const system = `${systemText(prompt)}\n\nMaster resumes, numbered by line (the only evidence):\n\n${bankForPrompt(bank)}`;
     return this.batch.submit(system, requests.map((r) => ({ key: r.roleId, user: jobMessage(r) })), MAX_OUTPUT_TOKENS);
   }
   async collect(batchId: string): Promise<TailorCollect> {

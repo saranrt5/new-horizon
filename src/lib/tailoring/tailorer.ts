@@ -28,7 +28,8 @@ export type TailorCollect = { status: "pending" } | { status: "done"; results: T
 
 export interface Tailorer {
   readonly promptVersion: string;
-  submit(requests: TailorRequest[], bank: SourceBank): Promise<string>;
+  /** `prompt`: the compiled tailoring prompt (Settings); the built-in one when left out. */
+  submit(requests: TailorRequest[], bank: SourceBank, prompt?: string): Promise<string>;
   collect(batchId: string): Promise<TailorCollect>;
 }
 
@@ -39,8 +40,8 @@ export const MAX_OUTPUT_TOKENS = 32000;
  * Worst-case cost of one tailoring request, for the cap check: the cached
  * prefix (rules + masters) priced as a cache write, and the full output ceiling.
  */
-export function estimateTailorCost(req: TailorRequest, bank: SourceBank): number {
-  const prefix = estimateTokens(RULES) + estimateTokens(bankForPrompt(bank));
+export function estimateTailorCost(req: TailorRequest, bank: SourceBank, prompt?: string): number {
+  const prefix = estimateTokens(prompt ?? RULES) + estimateTokens(bankForPrompt(bank));
   const input = estimateTokens(req.jdText) + 300 + (req.previousErrors?.length ? 1500 : 0);
   return costUsd(req.model, { inputTokens: input, cacheWriteTokens: prefix, cacheReadTokens: 0, outputTokens: MAX_OUTPUT_TOKENS }, true);
 }
@@ -54,8 +55,8 @@ export class AnthropicBatchTailorer implements Tailorer {
   readonly promptVersion = TAILOR_PROMPT_VERSION;
   constructor(private readonly client: Anthropic = new Anthropic()) {}
 
-  async submit(requests: TailorRequest[], bank: SourceBank): Promise<string> {
-    const system = systemBlocks(bank);
+  async submit(requests: TailorRequest[], bank: SourceBank, prompt?: string): Promise<string> {
+    const system = systemBlocks(bank, prompt);
     const batch = await this.client.messages.batches.create({
       requests: requests.map((r) => ({
         custom_id: r.roleId,
@@ -197,11 +198,13 @@ export class MockTailorer implements Tailorer {
   private n = 0;
   pending = false;
   submitted: TailorRequest[][] = [];
+  prompts: (string | undefined)[] = [];
   /** Role ids whose reply should come back broken (for retry tests). */
   breakRoles = new Set<string>();
 
-  async submit(requests: TailorRequest[], bank: SourceBank): Promise<string> {
+  async submit(requests: TailorRequest[], bank: SourceBank, prompt?: string): Promise<string> {
     this.submitted.push(requests);
+    this.prompts.push(prompt);
     const results = requests.map((r) => {
       const output = mockOutput(bank, r);
       if (this.breakRoles.has(r.roleId)) output.experience[0].subsections[0].bullets[0].text += " Led a team of 40 ML engineers.";

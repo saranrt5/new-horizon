@@ -64,7 +64,7 @@ export async function runTailorSubmit(deps: TailorDeps, only?: string[]): Promis
   let held = 0;
   for (const t of tasks) {
     const req = { ...t, model: modelFor(t.geography), instructions: settings.instructions };
-    const est = estimateTailorCost(req, bank);
+    const est = estimateTailorCost(req, bank, settings.prompt?.text);
     const us = !!t.geography && US_GEOGRAPHIES.includes(t.geography);
     const limit = us ? settings.monthlySpendCapUsd : Math.min(settings.tailoringThrottleUsd, settings.monthlySpendCapUsd);
     if (spend + est > limit) {
@@ -80,7 +80,8 @@ export async function runTailorSubmit(deps: TailorDeps, only?: string[]): Promis
   // (a cron retry) is refused here, by the unique role + attempt, before it pays for a batch.
   const reservation = `${RESERVED}${now.toISOString()}:${Math.random().toString(36).slice(2)}`;
   try {
-    await deps.store.startJobs(reservation, picked.map((p) => ({ roleId: p.roleId, model: p.model, attempt: p.attempt, estimatedCostUsd: p.est })), now);
+    const promptVersion = settings.prompt?.version ?? deps.tailorer.promptVersion;
+    await deps.store.startJobs(reservation, picked.map((p) => ({ roleId: p.roleId, model: p.model, attempt: p.attempt, estimatedCostUsd: p.est, promptVersion })), now);
   } catch (e) {
     // Only the role + attempt conflict means another run has them; any other error is a real failure.
     if (!/tailoring_jobs_role_attempt_unique/.test((e as Error).message)) throw e;
@@ -88,7 +89,7 @@ export async function runTailorSubmit(deps: TailorDeps, only?: string[]): Promis
   }
   let batchId: string;
   try {
-    batchId = await deps.tailorer.submit(picked, bank);
+    batchId = await deps.tailorer.submit(picked, bank, settings.prompt?.text);
   } catch (e) {
     await deps.store.dropBatch(reservation);
     throw e;
@@ -142,7 +143,7 @@ export interface BatchResult {
   failedRoles: string[];
 }
 
-async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult, minSupport: number): Promise<JobPatch> {
+async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult, minSupport: number, promptVersion: string): Promise<JobPatch> {
   // Saved on an earlier run that stopped before closing the job: close it, don't save again.
   const existing = await deps.store.resumeIdFor(r.roleId);
   if (existing) return { status: "done", tailoredResumeId: existing };
@@ -163,7 +164,7 @@ async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult
   const id = await deps.store.saveResume({
     roleId: r.roleId,
     model: r.model,
-    promptVersion: deps.tailorer!.promptVersion,
+    promptVersion,
     output: out,
     markdown: renderMarkdown(bank, out, false),
     markdownTagged: renderMarkdown(bank, out, true),
@@ -212,10 +213,11 @@ export async function runTailorCollect(deps: TailorDeps): Promise<CollectSummary
     const missing = [...pending].filter((id) => !res.results.some((x) => x.roleId === id));
     const results = [...res.results, ...missing.map((roleId) => ({ roleId, model: "", output: null, error: "no result in the batch", usage: NO_USAGE, costUsd: 0 }))];
     const b: BatchResult = { batchId, saved: 0, invalid: 0, failed: 0, costUsd: 0, failedRoles: [] };
+    const promptVersion = (await deps.store.batchPromptVersion(batchId)) ?? deps.tailorer.promptVersion;
     const bad: string[] = [];
     for (const r of results.filter((x) => pending.has(x.roleId))) {
       try {
-        const patch = await processResult(deps, bank, r, factCheckMinSupport);
+        const patch = await processResult(deps, bank, r, factCheckMinSupport, promptVersion);
         // Cost is logged in the same step that closes the job, so it is counted once.
         await deps.store.logUsage([{ roleId: r.roleId, model: r.model, usage: r.usage, costUsd: r.costUsd }]);
         await deps.store.finishJob(batchId, r.roleId, patch, now);

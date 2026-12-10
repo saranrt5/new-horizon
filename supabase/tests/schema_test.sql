@@ -428,4 +428,6 @@ select pg_temp.expect_error($$select user_update_tracking(gen_random_uuid(), 'su
 select pg_temp.expect_error($$insert into offers (application_id, base, vest_years) values (gen_random_uuid(), 100, 0)$$, 'an offer that vests over zero years');
 select pg_temp.expect_error($$insert into email_suggestions (application_id, mail_id, kind, received_at) values (gen_random_uuid(), 'm1', 'promotion', now())$$, 'a suggestion of an unknown kind');
 
+select pg_temp.expect_error($$insert into tailor_prompts (body, compiled, version, raw_tokens, tokens) values ('short', 'short', 'tailor-x1', 1, 1)$$, 'a tailoring prompt too short to be real');
+
 do $$ begin raise notice 'ALL SCHEMA CHECKS PASSED'; end $$;

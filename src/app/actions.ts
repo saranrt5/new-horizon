@@ -5,6 +5,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { draft } from "@/lib/ai/draft";
 import { SupabaseStore } from "@/lib/discovery/store-supabase";
 import { STAGES } from "@/lib/tracking/loop-db";
+import { compilePrompt, DEFAULT_PROMPT, MAX_PROMPT_CHARS } from "@/lib/tailoring/prompt-graph";
+import { TAILOR_PROMPT_VERSION } from "@/lib/tailoring/prompt";
 import { context, FOLLOW_UP_SYSTEM, PREP_SYSTEM, THANK_YOU_SYSTEM } from "@/lib/tracking/prompts";
 import { reviewStore } from "@/lib/review/server";
 import { attachCollect, describe, logRun } from "@/lib/runs";
@@ -699,4 +701,42 @@ export async function pauseAction(fd: FormData): Promise<ActionResult> {
     revalidatePath("/");
     return paused ? "Paused. Scheduled runs do nothing until you resume." : "Resumed. The next scheduled run goes ahead.";
   });
+}
+
+/** Settings > Tailoring prompt: save an edit. Compiled (outline, compact text, version) here, once; tailoring reads the result. */
+export async function savePromptAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const body = field(fd, "body").replace(/\r\n?/g, "\n");
+    if (body.length < 200 || body.length > MAX_PROMPT_CHARS) throw new Error(`The prompt must be 200 to ${MAX_PROMPT_CHARS.toLocaleString()} characters`);
+    // Checkboxes list the sections to send; every other section of this body is switched off.
+    const send = new Set(fd.getAll("send").filter((v): v is string => typeof v === "string"));
+    const titles = compilePrompt(body).sections.map((s) => s.title);
+    const excluded = fd.get("outline") === "1" ? titles.filter((t) => !send.has(t)).slice(0, 100) : [];
+    return storePrompt(db, body, excluded);
+  });
+}
+
+/** Settings > Tailoring prompt: back to the built-in prompt, or to an earlier saved version. */
+export async function restorePromptAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const id = optional(fd, "id");
+    if (!id) return storePrompt(db, DEFAULT_PROMPT, []);
+    const { data, error } = await db.from("tailor_prompts").select("body, excluded").eq("id", Number(id)).single();
+    if (error || !data) throw new Error("That version is gone");
+    return storePrompt(db, data.body as string, data.excluded as string[]);
+  });
+}
+
+async function storePrompt(db: SupabaseClient, body: string, excluded: string[]): Promise<string> {
+  const c = compilePrompt(body, excluded);
+  if (c.text.length < 100) throw new Error("Nothing would be sent: switch at least one section back on");
+  const { data: last } = await db.from("tailor_prompts").select("version").order("id", { ascending: false }).limit(1);
+  const current = (last?.[0]?.version as string | undefined) ?? TAILOR_PROMPT_VERSION;
+  if (current === c.version) return "No change: that is the prompt in use.";
+  const { error } = await db.from("tailor_prompts").insert({ body, excluded, compiled: c.text, outline: c.sections, version: c.version, raw_tokens: c.rawTokens, tokens: c.tokens });
+  if (error) throw new Error(error.message);
+  revalidatePath("/settings");
+  return `Saved ${c.version}: about ${c.tokens.toLocaleString()} tokens per resume. The next tailoring run uses it.`;
 }

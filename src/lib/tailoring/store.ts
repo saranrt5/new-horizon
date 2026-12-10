@@ -14,6 +14,8 @@ export interface TailoringSettings {
   factCheckMinSupport: number;
   /** Newest standing instructions, if any. */
   instructions?: string;
+  /** The prompt to tailor with: Saran's newest saved prompt, compiled when saved, or the built-in one. */
+  prompt?: { text: string; version: string };
 }
 
 export interface Sources {
@@ -107,7 +109,9 @@ export interface TailoringStore {
   jdText(roleId: string): Promise<string>;
   monthToDateSpendUsd(now: Date): Promise<number>;
   /** Records jobs as pending. Refuses (throws) a role and attempt that is already recorded. */
-  startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number; estimatedCostUsd: number }[], now: Date): Promise<void>;
+  startJobs(batchId: string, jobs: { roleId: string; model: string; attempt: number; estimatedCostUsd: number; promptVersion?: string }[], now: Date): Promise<void>;
+  /** The prompt version a batch was sent with, if recorded. */
+  batchPromptVersion(batchId: string): Promise<string | null>;
   /** Moves a reservation's pending jobs to the real batch id once the batch is sent. */
   renameBatch(from: string, to: string): Promise<void>;
   /** Deletes a reservation's pending jobs (the batch was never sent). */
