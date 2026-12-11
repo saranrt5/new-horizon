@@ -112,3 +112,8 @@ export function compilePrompt(body: string, excluded: string[] = []): CompiledPr
 let builtIn: CompiledPrompt | null = null;
 /** The built-in prompt, compiled once per process. */
 export const defaultPrompt = () => (builtIn ??= compilePrompt(DEFAULT_PROMPT));
+
+/** Sections to switch off on save: only those shown with a box that was unticked. A heading added or renamed in the text has no box yet, so it is sent. */
+export function excludedSections(titles: string[], shown: Set<string>, send: Set<string>): string[] {
+  return titles.filter((t) => shown.has(t) && !send.has(t)).slice(0, 100);
+}
