@@ -371,7 +371,7 @@ export default async function ReviewPage({
                   <label>
                     <span className="sr-only">Model for the new draft</span>
                     <select name="provider" defaultValue="auto">
-                      <option value="auto">Usual order</option>
+                      <option value="auto">As in Settings</option>
                       <option value="claude">Claude</option>
                       <option value="openai">OpenAI</option>
                       <option value="gemini">Gemini</option>

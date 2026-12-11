@@ -114,15 +114,15 @@ export async function retailorAction(fd: FormData): Promise<ActionResult> {
     const roleId = field(fd, "roleId");
     const provider = field(fd, "provider") as AiProvider;
     if (!AI_PROVIDERS.includes(provider)) throw new Error("unknown AI provider");
-    const deps = tailoringDeps(provider);
+    const deps = tailoringDeps();
     const db = getSupabase();
     if (!deps || !db) throw new Error("Database is not configured");
     await store().retailor(roleId);
-    const r = await logRun(db, "tailor", async () => ({ submitted: await runTailorSubmit(deps, [roleId]), provider }));
+    const r = await logRun(db, "tailor", async () => ({ submitted: await runTailorSubmit(deps, [roleId], provider === "auto" ? undefined : provider), provider }));
     revalidatePath("/review");
     const sub = (r as { submitted?: { status?: string; reason?: string } }).submitted;
     if (sub?.status === "skipped") return `Draft thrown out, but tailoring did not start: ${sub.reason}. It is retried with the next run.`;
-    return `Draft thrown out and sent to ${provider === "auto" ? "the usual provider order" : provider}. The new resume appears here when it is collected.`;
+    return `Draft thrown out and sent to ${provider === "auto" ? "the provider Settings picks for its region" : provider}. The new resume appears here when it is collected.`;
   });
 }
 

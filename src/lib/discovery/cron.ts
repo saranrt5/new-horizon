@@ -1,7 +1,7 @@
 import "server-only";
 import { getSupabase } from "../supabase";
 import type { PipelineDeps } from "./pipeline";
-import { aiProvider, geminiFirstScorer } from "../gemini";
+import { geminiFirstScorer } from "../gemini";
 import { AnthropicBatchScorer } from "./scorer";
 import { SupabaseStore } from "./store-supabase";
 
@@ -31,7 +31,7 @@ export function productionDeps(): PipelineDeps | null {
   return {
     store: new SupabaseStore(db),
     // Paid Neon, then Gemini free tier, then Claude once both refuse.
-    scorer: claude && geminiFirstScorer(claude, aiProvider(db, "score")),
+    scorer: claude && geminiFirstScorer(claude),
     fetch: (url, init) => fetch(url, { ...init, cache: "no-store" }),
     jobBankCsvUrl: process.env.JOB_BANK_CSV_URL || null,
   };
