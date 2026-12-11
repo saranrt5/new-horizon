@@ -131,4 +131,9 @@ group("busyLine", () => {
     const line = busyLine({ count: 1, since: new Date("2026-12-05T02:04:34Z"), total: 1, ready: 0, failed: 0 }, new Date("2026-12-05T02:04:50Z"));
     expect(line).toContain("checking every 5 min, next ~6:05 PM");
   });
+  it("names the models writing right now", () => {
+    const line = busyLine({ count: 23, since: new Date("2026-12-11T04:50:59Z"), total: 23, ready: 0, failed: 0, models: [["claude-opus-5-5", 21], ["claude-haiku-5-5", 2]] }, new Date("2026-12-11T04:52:00Z"));
+    expect(line).toMatch(/^Tailoring 23 resumes on Opus 5\.5 \(21\) and Haiku 5\.5 \(2\) · sent 8:50 PM/);
+    expect(busyLine({ count: 1, since: new Date(), total: 1, ready: 0, failed: 0, models: [["claude-opus-5-5", 1]] })).toContain("1 resume on Opus 5.5 ·");
+  });
 });

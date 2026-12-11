@@ -127,12 +127,37 @@ export function parseTemplate(text: string): Template {
   return { name: norm(name), contactLine: norm(contactLine), sections: SECTIONS, maxPages: 3, fileName: RESUME_FILE_NAME };
 }
 
-export function buildBank(templateText: string, masters: MasterInput[]): SourceBank {
+/** Product jobs lead with the master whose current title is a product title; program/TPM jobs with the program one (Saran, 2026-12-11). */
+export type Track = "product" | "program";
+export const trackFor = (jobTitle: string): Track => (/program|\btpm\b/i.test(jobTitle) && !/product/i.test(jobTitle) ? "program" : "product");
+const TRACK_TITLE: Record<Track, RegExp> = { product: /product/i, program: /program/i };
+
+/** The slot that leads a job on this track: first master (by precedence) whose newest role header matches, else the precedence winner. */
+export function leadSlot(masters: MasterInput[], track: Track): number | undefined {
+  const parsed = masters.map(parseMaster).sort((a, b) => a.precedence - b.precedence);
+  return parsed.find((m) => TRACK_TITLE[track].test(parseRoles(m)[0]?.title ?? ""))?.slot ?? parsed[0]?.slot;
+}
+
+/**
+ * `lead`: the slot whose role headers become the resume's jobs and whose wording wins. Default: lowest precedence.
+ * The lead master is his own resume, so its numbers are his to use even when the slot is normally "no numbers".
+ */
+export function buildBank(templateText: string, masters: MasterInput[], lead?: number): SourceBank {
   if (masters.length === 0) throw new Error("at least one master resume is needed");
   if (masters.length > 3) throw new Error("no more than 3 master resumes");
   const parsed = masters.map(parseMaster).sort((a, b) => a.precedence - b.precedence);
-  const preferred = parsed[0];
-  return { masters: parsed, preferred, template: parseTemplate(templateText), roles: parseRoles(preferred) };
+  const preferred = parsed.find((m) => m.slot === lead) ?? parsed[0];
+  preferred.noNumbers = false;
+  return { masters: [preferred, ...parsed.filter((m) => m !== preferred)], preferred, template: parseTemplate(templateText), roles: parseRoles(preferred) };
+}
+
+/** Collect: rebuild the bank the job was sent with, from the jobs the model wrote (each lead has its own role headers). */
+export function bankForOutput(templateText: string, masters: MasterInput[], firstRole?: { title: string; employer: string }): SourceBank {
+  for (const m of masters) {
+    const b = buildBank(templateText, masters, m.slot);
+    if (firstRole && b.roles.some((r) => norm(r.title) === norm(firstRole.title) && norm(r.employer) === norm(firstRole.employer))) return b;
+  }
+  return buildBank(templateText, masters);
 }
 
 // ---------------------------------------------------------------------------

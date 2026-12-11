@@ -108,6 +108,18 @@ export class MemoryTailoringStore implements TailoringStore {
   async roleNames(roleIds: string[]) {
     return new Map(this.roles.filter((r) => roleIds.includes(r.id)).map((r) => [r.id, `${r.company} · ${r.title}`]));
   }
+  claims = new Map<string, number>();
+  async claimJob(batchId: string, roleId: string, now: Date) {
+    const k = `${batchId}/${roleId}`;
+    const j = this.jobs.find((x) => x.batchId === batchId && x.roleId === roleId && x.status === "pending");
+    const at = this.claims.get(k);
+    if (!j || (at !== undefined && now.getTime() - at < 10 * 60_000)) return false;
+    this.claims.set(k, now.getTime());
+    return true;
+  }
+  async releaseJob(batchId: string, roleId: string) {
+    this.claims.delete(`${batchId}/${roleId}`);
+  }
   async finishJob(batchId: string, roleId: string, patch: JobPatch) {
     const j = this.jobs.find((x) => x.batchId === batchId && x.roleId === roleId);
     if (!j) throw new Error(`no job ${batchId}/${roleId}`);

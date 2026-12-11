@@ -1,3 +1,4 @@
+import { TAILOR_MODELS } from "./domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CollectSummary } from "./tailoring/pipeline";
 import { notify, tailorAlerts, type Alert } from "./telegram";
@@ -179,13 +180,19 @@ export function todayRuns(rows: RunRow[], now: Date, loggingSince: Date | null =
 /** Resumes sent for tailoring and not collected yet, plus how many of their batches came back. Null when none are pending. */
 export async function pendingTailoring(
   db: SupabaseClient,
-): Promise<{ count: number; since: Date; total: number; ready: number; failed: number } | null> {
-  const { data, error } = await db.from("tailoring_jobs").select("created_at, batch_id").eq("status", "pending").order("created_at");
+): Promise<{ count: number; since: Date; total: number; ready: number; failed: number; batches?: string[]; models?: [string, number][] } | null> {
+  const { data, error } = await db.from("tailoring_jobs").select("created_at, batch_id, model").eq("status", "pending").order("created_at");
   if (error || !data?.length) return null;
   const batches = [...new Set(data.map((j) => j.batch_id as string))];
   const { data: all } = await db.from("tailoring_jobs").select("status").in("batch_id", batches);
   const n = (st: string[]) => (all ?? []).filter((j) => st.includes(j.status)).length;
-  return { count: data.length, since: new Date(data[0].created_at), total: all?.length || data.length, ready: n(["done"]), failed: n(["invalid", "failed"]) };
+  // Which models are writing right now, most used first (a batch can mix them: one per region).
+  const models = new Map<string, number>();
+  for (const j of data) models.set(j.model ?? "unknown", (models.get(j.model ?? "unknown") ?? 0) + 1);
+  return {
+    count: data.length, since: new Date(data[0].created_at), total: all?.length || data.length, ready: n(["done"]), failed: n(["invalid", "failed"]),
+    batches, models: [...models].sort((a, b) => b[1] - a[1]),
+  };
 }
 
 /** pg_cron calls the collector every 5 minutes while a job is pending (supabase/collect-schedule.sql). */
@@ -195,14 +202,14 @@ export const collectTimes = (now: Date) => {
   return { last, next: new Date(last.getTime() + step) };
 };
 
-export type TailorState = { status: string; attempt: number; at: Date; error?: string };
+export type TailorState = { status: string; attempt: number; at: Date; error?: string; model?: string };
 /** Each role's latest tailoring try, for the Review waiting table. */
 export async function tailoringState(db: SupabaseClient, roleIds: string[]): Promise<Map<string, TailorState>> {
   const out = new Map<string, TailorState>();
   if (!roleIds.length) return out;
   const { data } = await db
     .from("tailoring_jobs")
-    .select("role_id, status, attempt, created_at, finished_at, errors")
+    .select("role_id, status, attempt, created_at, finished_at, errors, model")
     .in("role_id", roleIds)
     .order("attempt", { ascending: false });
   for (const j of data ?? []) {
@@ -210,7 +217,7 @@ export async function tailoringState(db: SupabaseClient, roleIds: string[]): Pro
     const live = (data ?? []).filter((x) => x.role_id === j.role_id && x.status !== "retired").length;
     if (out.has(j.role_id)) continue;
     const errs = Array.isArray(j.errors) ? (j.errors as string[]) : [];
-    out.set(j.role_id, { status: j.status, attempt: live, at: new Date(j.finished_at ?? j.created_at), error: errs[0] });
+    out.set(j.role_id, { status: j.status, attempt: live, at: new Date(j.finished_at ?? j.created_at), error: errs[0], model: j.model ?? undefined });
   }
   return out;
 }
@@ -279,11 +286,46 @@ export async function extendTailorRun(db: SupabaseClient, id: string, collect: (
 }
 
 const pt = (d: Date) => d.toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" });
+/** "claude-opus-5-5" -> "Opus 5.5"; other providers' ids stay as they are. */
+export const modelName = (m: string) => TAILOR_MODELS.find(([id]) => id === m)?.[1] ?? m;
+/** " on Opus 5.5" or " on Opus 5.5 (21) and Haiku 5.5 (2)". */
+export function modelWords(models?: [string, number][]): string {
+  if (!models?.length) return "";
+  if (models.length === 1) return ` on ${modelName(models[0][0])}`;
+  const parts = models.map(([m, n]) => `${modelName(m)} (${n})`);
+  return ` on ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
 /** One line for a batch in flight, e.g. "Tailoring 4 resumes · sent 6:04 PM · 0 of 4 ready · checking every 5 min, last 6:10 PM, next ~6:15 PM". */
 export function busyLine(b: NonNullable<Awaited<ReturnType<typeof pendingTailoring>>>, now = new Date()): string {
   const { last, next } = collectTimes(now);
   const checked = last > b.since ? `last ${pt(last)}, ` : "";
-  return `Tailoring ${b.count === 1 ? "1 resume" : `${b.count} resumes`} · sent ${pt(b.since)} · ${b.ready} of ${b.total} ready${
+  return `Tailoring ${b.count === 1 ? "1 resume" : `${b.count} resumes`}${modelWords(b.models)} · sent ${pt(b.since)} · ${b.ready} of ${b.total} ready${
     b.failed ? `, ${b.failed} failed` : ""
   } · checking every 5 min, ${checked}next ~${pt(next)}`;
+}
+
+/**
+ * Live progress of the resumes out right now: finished requests as the AI provider counts them (Claude reports this
+ * while a batch runs), falling back to what is already saved here. Null when nothing is out.
+ */
+export async function liveTailoringProgress(
+  deps: { tailorer: { progress?(batchId: string): Promise<{ done: number; failed: number; total: number; ended: boolean } | null> } | null },
+  db: SupabaseClient,
+): Promise<{ done: number; failed: number; total: number; saved: number; live: boolean; ended: boolean } | null> {
+  const busy = await pendingTailoring(db).catch(() => null);
+  if (!busy) return null;
+  let done = 0, failed = 0, total = 0, live = !!deps.tailorer?.progress, ended = true;
+  for (const id of busy.batches ?? []) {
+    const p = await deps.tailorer?.progress?.(id).catch(() => null);
+    if (!p) {
+      live = false;
+      break;
+    }
+    done += p.done;
+    failed += p.failed;
+    total += p.total;
+    ended &&= p.ended;
+  }
+  if (!live) return { done: busy.ready, failed: busy.failed, total: busy.total, saved: busy.ready, live: false, ended: false };
+  return { done, failed, total: Math.max(total, busy.total), saved: busy.ready, live: true, ended };
 }

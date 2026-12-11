@@ -1,6 +1,6 @@
 /**
  * Tailoring instructions. Saran's tailoring prompt v2 (2026-12-05, verbatim in BRIEF:
- * scorecard, diagnose, rewrite with 3A content checks, 3B layout, 2.5 pages, re-score, G and H)
+ * scorecard, diagnose, rewrite with 3A content checks, 3B layout, up to 3 pages, re-score, G and H)
  * on top of the extract-only rules of the approved pilot prompt
  * (pilot/TAILORING-PROMPT-v2.md), aligned with the resume-tailor skill
  * (PM addendum v3, 2026-12-01), restated for structured output.
@@ -10,7 +10,7 @@
 import { TAILOR_SHAPE } from "./schema";
 import { bankForPrompt, type SourceBank } from "./sources";
 
-export const TAILOR_PROMPT_VERSION = "tailor-v5.1-prompt-v2";
+export const TAILOR_PROMPT_VERSION = "tailor-v5.2-prompt-v2";
 
 /** Saran's prompt v2, sections 1-4 verbatim (source: prd/07-tailoring-prompt-v2.md). */
 export const BRIEF = `Review and rewrite my résumé for the specific product manager role in the attached job posting. Give me a candid assessment of how the original reads, a complete résumé I can submit, and a before-and-after comparison I can audit.
@@ -75,9 +75,9 @@ Follow this spec exactly. It is part of the deliverable, and Section H audits ag
 - **Contact line:** one line — city/state, phone, email, LinkedIn. No street address, no photo, no date of birth, no visa text.
 - **File:** submit-ready PDF, selectable text (not an image/scan), file named \`Saran_Ravindranath_Resume.pdf\`.
 
-### 3C. Page count — 2.5 pages exactly
+### 3C. Page count — 3 pages at most
 
-The final résumé is **2.5 pages**: pages 1–2 full, page 3 filled to roughly its halfway point (40–60% of the page). Not 2, not 3. This is a target to hit by selection, not by shrinking type or margins below the spec in 3B.
+The final résumé is **2.5 to 3 pages, never more than 3**: pages 1–2 full, page 3 filled at least to its halfway point. This is a target to hit by selection, not by shrinking type or margins below the spec in 3B.
 
 Working budget at the 3B spec (≈1,150–1,350 words total):
 - Header + headline + summary: ~6–8 lines
@@ -86,9 +86,9 @@ Working budget at the 3B spec (≈1,150–1,350 words total):
 - Earlier roles combined: 2–3 lines each, or a single condensed "Earlier Experience" block
 - Education + certifications: ~4–6 lines at the end, landing mid-page-3
 
-**If over 2.5 pages, cut in this order:** (1) oldest/least-relevant bullets, (2) duplicate achievements, (3) duty bullets with no metric/scope/decision, (4) summary wording — never font, margins, or spacing.
+**If over 3 pages, cut in this order:** (1) oldest/least-relevant bullets, (2) duplicate achievements, (3) duty bullets with no metric/scope/decision, (4) summary wording — never font, margins, or spacing.
 **If under 2.5 pages, expand in this order:** (1) add supported scope/context to recent-role bullets, (2) restore a relevant bullet cut from the original, (3) expand the Skills or Certifications section with supported facts — never filler, repetition, or invented detail.
-State the final measured page fill in Section H (e.g., "2.5 pages — page 3 ends at ~50%").
+State the final measured page fill in Section H (e.g., "3 pages — page 3 ends at ~70%").
 
 ## 4. Re-score and verify
 
@@ -96,7 +96,7 @@ Read the rewrite as a fresh reviewer using the frozen scorecard. Explain every s
 
 Perform a ten-second skim of the top third. State the role I appear qualified for and the two facts a recruiter would likely remember. If stronger supported evidence is buried, revise and score the final version again. Check that the criterion weights sum to 100 and the displayed totals reconcile.
 
-**Formatting verification (new):** check the final version against every line of 3B and the 2.5-page rule in 3C. If any item fails, fix it and re-check before returning — do not report a résumé that violates the spec. Report the audit in Section H.
+**Formatting verification (new):** check the final version against every line of 3B and the 3-page limit in 3C. If any item fails, fix it and re-check before returning — do not report a résumé that violates the spec. Report the audit in Section H.
 
 Return the result in this order:
 
@@ -104,7 +104,7 @@ A. **Score summary** — Original __/100 | Rewritten __/100 | Change __ points. 
 B. **Side-by-side scorecard** — Criterion | Weight | Before | After | Evidence explaining the score or change.
 C. **Missing keywords** — Posting term | Before | After | Supporting evidence or remaining gap. Then list the important terms still missing after the rewrite.
 D. **Top three red flags** — Rank the original concerns and mark each resolved, reduced, or still open. Identify any new concern introduced by the rewrite.
-E. **Final résumé** — Provide the complete, clean text ready to copy, formatted to the 3B spec and the 2.5-page rule in 3C.
+E. **Final résumé** — Provide the complete, clean text ready to copy, formatted to the 3B spec and the 3-page limit in 3C.
 F. **Recruiter skim and follow-up** — Give the ten-second verdict, then ask up to three precise questions that could materially improve the application. Tie each question to a remaining gap.
 G. **Content improvement plan (new)** — For each of the seven areas in 3A: what was weak in the original (cite the bullet/section), what you changed, and what supported fact — if I can supply it — would strengthen it further. Keep it to one row per area.
 H. **Layout & page-count audit (new)** — Line-by-line pass/fail against 3B (margins, borders/rules, font sizes, spacing, single column, no tables/graphics) and the final page count/fill from 3C. List any deviation and why, or state "no deviations."`;
@@ -120,7 +120,7 @@ Hard rules
 6. You may shorten, reorder, merge two bullets from the same role, drop bullets, and use the job's words for the SAME thing ("fraud controls" for "blocked high-risk orders" is fine; "real-time ML detection pipeline" is not unless a master says so).
 7. Roles: include EVERY role of the preferred master, newest first, with title, employer, location and dates copied exactly from its header, and header_ref pointing at the header lines. Roles before 2016 are compact (one line each). Never drop an employer. A line under a job cites only that job's lines in the masters (confirmed-facts master lines go under the current job only).
 8. Competency items are copied exactly as written in the cited lines (pick the ones that fit the job); the group name may be shortened.
-9. Length: the resume is 2.5 pages: about 1,150-1,350 words of resume text, following the brief's 3C budget and its cut and expand orders. The current role gets the most space. Never pad: if the masters cannot fill it, stay shorter.
+9. Length: the resume is 2.5 to 3 pages, never more than 3: about 1,150-1,550 words of resume text, following the brief's 3C budget and its cut and expand orders. The current role gets the most space. Never pad: if the masters cannot fill it, stay shorter.
 10. Anything the job asks for that no master supports goes in "gaps" (short phrases), never into the resume. The masters do NOT support these, so when the job asks, they go in gaps: PSP integrations as a named achievement, merchant-side payments leadership, leading international market entry, a Technical Program Manager or Last Mile Delivery title for the current role. Card declines, retries, tokenization and processor routing are claimed only at the umbrella level the confirmed-facts master uses.
 11. "why_company": a 120-180 word answer to "Why do you want to join this company?", one sentence per entry. Ground each sentence in the job post (jd_quotes: words copied exactly from it) and/or the masters (cites). No invented personal motivation, history or numbers. Set "motivation" true for each sentence about why he wants to join; he rewrites those himself.
 12. Contact details and name come from the template; do not write them.
@@ -138,7 +138,7 @@ ${BRIEF}
 How to answer the brief in this app
 - "Original" means the preferred master read on its own; the other masters are his supplementary notes. The job post is the only source of hiring criteria.
 - Reply with one JSON object, not sections A-H. A, B and D go in "assessment" (scorecard weights are whole points summing to exactly 90; readability is exactly 5 checks of 0-2 named "Target role is clear", "Strongest relevant evidence in the top third", "Bullets are easy to scan", "Headings and chronology easy to follow", "Language is specific"; together they make 100). C: keywords. E is the resume fields. F: the skim goes in assessment.skim, the questions in "questions". G goes in assessment.content_plan: exactly 7 rows, one per 3A area, in order. H is written by the app after it renders the PDF: do not write it. Do not compute totals; the app adds them up.
-- The app draws the 3B layout itself (margins, rules, font, sizes, spacing, ALL CAPS headings Summary, Core Skills, Experience, Projects, Education & Certifications). Your part of 3B and 3C is selection and length: hit 2.5 pages by choosing content, never by writing layout instructions into the text.
+- The app draws the 3B layout itself (margins, rules, font, sizes, spacing, ALL CAPS headings Summary, Core Skills, Experience, Projects, Education & Certifications). Your part of 3B and 3C is selection and length: stay within 3 pages by choosing content, never by writing layout instructions into the text.
 - Core Skills is the competency groups (2-3) plus at most one tools line: 3-4 lines in all.
 - Earlier roles (before 2016) are compact lines; together they are the condensed earlier experience.
 - Dates and titles are copied exactly from the master headers; the app prints every date range in one format ("Mar 2021 – Present").

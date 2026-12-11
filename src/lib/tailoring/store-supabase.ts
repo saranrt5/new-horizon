@@ -192,6 +192,26 @@ export class SupabaseTailoringStore implements TailoringStore {
     return new Map(rows.map((r) => [r.id, `${r.company} · ${r.title}`]));
   }
 
+  async claimJob(batchId: string, roleId: string, now: Date) {
+    const stale = new Date(now.getTime() - 10 * 60_000).toISOString();
+    const rows = check(
+      await this.db
+        .from("tailoring_jobs")
+        .update({ collecting_at: now.toISOString() })
+        .eq("batch_id", batchId)
+        .eq("role_id", roleId)
+        .eq("status", "pending")
+        .or(`collecting_at.is.null,collecting_at.lt.${stale}`)
+        .select("role_id"),
+      "claim tailoring result",
+    ) as { role_id: string }[];
+    return rows.length > 0;
+  }
+
+  async releaseJob(batchId: string, roleId: string) {
+    check(await this.db.from("tailoring_jobs").update({ collecting_at: null }).eq("batch_id", batchId).eq("role_id", roleId).eq("status", "pending"), "release tailoring result");
+  }
+
   async finishJob(batchId: string, roleId: string, patch: JobPatch, now: Date) {
     check(
       await this.db

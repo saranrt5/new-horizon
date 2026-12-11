@@ -125,6 +125,10 @@ export interface TailoringStore {
   /** "Company · Title" for each role id, for run summaries. */
   roleNames(roleIds: string[]): Promise<Map<string, string>>;
   finishJob(batchId: string, roleId: string, patch: JobPatch, now: Date): Promise<void>;
+  /** Takes one pending result for this collector; false when another collector has it (claimed under 10 minutes ago). */
+  claimJob(batchId: string, roleId: string, now: Date): Promise<boolean>;
+  /** Gives a claimed result back after an error, so the next collect retries it at once. */
+  releaseJob(batchId: string, roleId: string): Promise<void>;
   /** The newest tailored resume of a role, if any. */
   resumeIdFor(roleId: string): Promise<string | null>;
   /** Stores the PDF, the resume row and one row per line; returns the resume id. */

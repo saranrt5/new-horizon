@@ -35,10 +35,21 @@ export interface Tailorer {
   /** `prompt`: the compiled tailoring prompt (Settings); the built-in one when left out. */
   submit(requests: TailorRequest[], bank: SourceBank, prompt?: string): Promise<string>;
   collect(batchId: string): Promise<TailorCollect>;
+  /** Live count of finished requests in a batch, where the provider reports it (Claude does); null when it can't say. */
+  progress?(batchId: string): Promise<BatchProgress | null>;
+  /** Stop a batch: requests not yet started never run; finished ones still come back from collect. */
+  cancel?(batchId: string): Promise<void>;
 }
 
-/** Output ceiling per request (thinking + the JSON reply + scorecard). 16000 cut one reply off on 12-04. The cap check budgets for all of it. */
-export const MAX_OUTPUT_TOKENS = 32000;
+export interface BatchProgress {
+  done: number;
+  failed: number;
+  total: number;
+  ended: boolean;
+}
+
+/** Output ceiling per request (thinking + the JSON reply + scorecard). 32000 cut 9 of 23 replies off on 12-11. The cap check budgets for all of it. */
+export const MAX_OUTPUT_TOKENS = 64000;
 
 /**
  * Worst-case cost of one tailoring request, for the cap check: the cached
@@ -77,6 +88,17 @@ export class AnthropicBatchTailorer implements Tailorer {
       })),
     });
     return batch.id;
+  }
+
+  async cancel(batchId: string): Promise<void> {
+    await this.client.messages.batches.cancel(batchId);
+  }
+
+  async progress(batchId: string): Promise<BatchProgress> {
+    const b = await this.client.messages.batches.retrieve(batchId);
+    const c = b.request_counts;
+    const failed = c.errored + c.canceled + c.expired;
+    return { done: c.succeeded, failed, total: c.processing + c.succeeded + failed, ended: b.processing_status === "ended" };
   }
 
   async collect(batchId: string): Promise<TailorCollect> {
@@ -217,6 +239,12 @@ export class MockTailorer implements Tailorer {
     const id = `mock_tailor_${++this.n}`;
     this.batches.set(id, results);
     return id;
+  }
+
+  /** A batch stopped before any request ran: every result comes back canceled. */
+  async cancel(batchId: string): Promise<void> {
+    const results = this.batches.get(batchId);
+    if (results) this.batches.set(batchId, results.map((r) => ({ ...r, output: null, error: "batch canceled" })));
   }
 
   async collect(batchId: string): Promise<TailorCollect> {

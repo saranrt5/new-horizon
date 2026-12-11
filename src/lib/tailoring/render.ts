@@ -1,7 +1,7 @@
 /**
  * Renders a validated TailoredOutput into the template layout: markdown (for
  * review, with or without source tags) and a PDF drawn to the 3B layout spec of
- * prompt v2, aiming at 2.5 pages. Citations never appear in the PDF.
+ * prompt v2, 3 pages at most. Citations never appear in the PDF.
  */
 import { AlignmentType, BorderStyle, Document, Packer, Paragraph, TabStopType, TextRun } from "docx";
 import PDFDocument from "pdfkit";
@@ -237,7 +237,7 @@ function draw(bank: SourceBank, o: TailoredOutput, size: number): Promise<{ pdf:
   });
 }
 
-/** Renders at the spec's 10 pt body (3C: hit 2.5 pages by selection, never by shrinking type) and audits the result (section H). */
+/** Renders at the spec's 10 pt body (3C: stay within 3 pages by selection, never by shrinking type) and audits the result (section H). */
 export async function renderPdf(bank: SourceBank, o: TailoredOutput): Promise<PdfResult> {
   const { pdf, pages, fill } = await draw(bank, o, BODY);
   return { pdf, pages, fontSize: BODY, sha256: createHash("sha256").update(pdf).digest("hex"), fits: pages <= bank.template.maxPages, layout: layoutAudit(pages, fill) };
@@ -246,7 +246,7 @@ export async function renderPdf(bank: SourceBank, o: TailoredOutput): Promise<Pd
 /** Section H. Everything but the page count is fixed by draw(); the notes say how. */
 export function layoutAudit(pages: number, fill: number): LayoutAudit {
   const pct = Math.round(fill * 100);
-  const onTarget = pages === 3 && fill >= 0.4 && fill <= 0.6;
+  const onTarget = (pages === 3 && fill >= 0.4) || (pages === 2 && fill >= 0.9);
   const fixed = (item: string, note: string) => ({ item, pass: true, note });
   return {
     pages: Number((pages - 1 + fill).toFixed(2)),
@@ -263,9 +263,9 @@ export function layoutAudit(pages: number, fill: number): LayoutAudit {
       fixed("Contact line: city/state, phone, email, LinkedIn on one line", "from the template"),
       fixed("Selectable-text PDF named Saran_Ravindranath_Resume.pdf", "text PDF, not a scan"),
       {
-        item: "2.5 pages (page 3 filled 40-60%)",
+        item: "2.5 to 3 pages, never more than 3",
         pass: onTarget,
-        note: `${pages} page${pages === 1 ? "" : "s"}, last page ends at ~${pct}%${onTarget ? "" : pages > 3 || (pages === 3 && fill > 0.6) ? ": over target; cut per 3C" : ": under target; expand per 3C from supported facts"}`,
+        note: `${pages} page${pages === 1 ? "" : "s"}, last page ends at ~${pct}%${onTarget ? "" : pages > 3 ? ": over the limit; cut per 3C" : ": under target; expand per 3C from supported facts"}`,
       },
     ],
   };

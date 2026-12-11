@@ -73,7 +73,7 @@ export interface TailoredOutput {
   layout?: LayoutAudit;
 }
 
-/** Section H: the rendered PDF checked against the 3B layout spec and the 2.5-page target. */
+/** Section H: the rendered PDF checked against the 3B layout spec and the 3-page limit. */
 export interface LayoutAudit {
   /** e.g. 2.5 = two full pages and page 3 half full. */
   pages: number;
