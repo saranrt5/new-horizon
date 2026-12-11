@@ -1,4 +1,4 @@
-import { keyName, PROVIDER_NAME, PROVIDERS as KEY_PROVIDERS } from "@/lib/ai/keys";
+import { keyHint, keyName, PROVIDER_NAME, PROVIDERS as KEY_PROVIDERS } from "@/lib/ai/keys";
 import { spendByProvider } from "@/lib/spend";
 import { getSupabase } from "@/lib/supabase";
 import {
@@ -18,6 +18,7 @@ import {
   saveProviderAction,
   telegramTestAction,
   testKeyAction,
+  saveApiKeyAction,
   saveTailorModelsAction,
 } from "../actions";
 import { ActionForm, PendingButton } from "../action-form";
@@ -200,7 +201,7 @@ export default async function SettingsPage() {
                     return (
                       <tr key={p}>
                         <td>{PROVIDER_NAME[p]}</td>
-                        <td>{keyName(p) ? <span className="state good">{keyName(p)} set</span> : <span className="state neutral">Not set</span>}</td>
+                        <td>{keyName(p) ? <span className="state good">{keyName(p)} {keyHint(p)}</span> : <span className="state neutral">Not set</span>}</td>
                         <td>${(byProvider[p] ?? 0).toFixed(2)}</td>
                         <td>{start == null ? "–" : `$${Math.max(0, Number(start) - (byProvider[p] ?? 0)).toFixed(2)} of $${Number(start).toFixed(2)}`}</td>
                         <td>
@@ -215,6 +216,36 @@ export default async function SettingsPage() {
                 </tbody>
               </table>
             </div>
+              </Row>
+              <Row
+                id="change-key"
+                label="Change a key"
+                help="Checked with the provider first, then saved to Vercel as an encrypted variable. The app redeploys to use it. Never stored here or shown again."
+              >
+                {process.env.VERCEL_API_TOKEN ? (
+                  <ActionForm action={saveApiKeyAction} className="key-form">
+                    <label>
+                      <span>Provider</span>
+                      <select name="provider" defaultValue="gemini">
+                        {KEY_PROVIDERS.map((p) => (
+                          <option key={p} value={p}>
+                            {PROVIDER_NAME[p]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      <span>New key</span>
+                      <input name="key" type="password" autoComplete="off" spellCheck={false} required minLength={20} maxLength={300} />
+                    </label>
+                    <PendingButton label="Check and save" busy="Checking…" />
+                  </ActionForm>
+                ) : (
+                  <p className="muted">
+                    Off until you add a <code>VERCEL_API_TOKEN</code> in Vercel (Settings, Environment Variables, marked Sensitive). Until then, edit keys in
+                    Vercel directly.
+                  </p>
+                )}
               </Row>
             <ActionForm action={saveProviderAction} className="settings-form">
               {TASKS.map(([col, task, note]) => (

@@ -1,5 +1,6 @@
 "use server";
-import { KEY_WORDS, PROVIDER_NAME, PROVIDERS as KEY_PROVIDERS, testKey, type Provider } from "@/lib/ai/keys";
+import { KEY_WORDS, keyTarget, PROVIDER_NAME, PROVIDERS as KEY_PROVIDERS, testKey, type Provider } from "@/lib/ai/keys";
+import { keyLooksValid, saveEnvToVercel } from "@/lib/ai/vercel-env";
 import { revalidatePath } from "next/cache";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -366,6 +367,29 @@ export async function testKeyAction(fd: FormData): Promise<ActionResult> {
   });
 }
 
+/**
+ * Settings > AI models > Change a key. The key is shape-checked, then tried against the provider's free model list,
+ * and only a working key is written to Vercel (sensitive, encrypted) before production rebuilds. Never stored in the
+ * database, logged, or sent back to the browser; the reply shows only its last 4 characters.
+ */
+export async function saveApiKeyAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const p = field(fd, "provider") as Provider;
+    if (!KEY_PROVIDERS.includes(p)) throw new Error("unknown provider");
+    const key = String(fd.get("key") ?? "").trim();
+    if (!keyLooksValid(p, key))
+      throw new Error(`That doesn't look like a ${PROVIDER_NAME[p]} key (${p === "claude" ? "sk-ant-…" : p === "openai" ? "sk-…" : "AIza…"}). Nothing was saved.`);
+    const check = await testKey(p, fetch, key);
+    if (check === "invalid" || check === "unreachable") throw new Error(`${PROVIDER_NAME[p]}: ${KEY_WORDS[check]}. Nothing was saved.`);
+    const { redeployed } = await saveEnvToVercel(keyTarget(p), key);
+    const tail = key.slice(-4);
+    const note = check === "quota" ? " It works but is out of quota or credits right now." : "";
+    return redeployed
+      ? `${PROVIDER_NAME[p]} key …${tail} saved in Vercel. The app is redeploying and uses it in about a minute.${note}`
+      : `${PROVIDER_NAME[p]} key …${tail} saved in Vercel. Redeploy the app in Vercel to start using it.${note}`;
+  });
+}
+
 /** Settings: a new version of the standing tailoring instructions (empty clears them). Used from the next tailoring batch. */
 export async function saveInstructionsAction(fd: FormData): Promise<ActionResult> {
   return attempt(async () => {
@@ -701,8 +725,7 @@ export async function pauseAction(fd: FormData): Promise<ActionResult> {
     const paused = field(fd, "paused") === "1";
     const { error } = await db.from("app_settings").update({ paused }).eq("id", true);
     if (error) throw new Error(error.message);
-    revalidatePath("/settings");
-    revalidatePath("/");
+    revalidatePath("/", "layout"); // the sidebar's Pause button sits on every page
     return paused ? "Paused. Scheduled runs do nothing until you resume." : "Resumed. The next scheduled run goes ahead.";
   });
 }

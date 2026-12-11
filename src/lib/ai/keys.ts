@@ -32,10 +32,20 @@ export function readStatus(status: number): KeyCheck {
 
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
-export async function testKey(p: Provider, fetchFn: FetchLike = fetch): Promise<KeyCheck> {
+/** Last 4 characters of the key in use, for Settings; never the rest. */
+export const keyHint = (p: Provider) => {
+  const n = keyName(p);
+  return n ? `…${process.env[n]!.slice(-4)}` : null;
+};
+
+/** Where Settings writes a new key: the variable already in use, else the first name. */
+export const keyTarget = (p: Provider) => keyName(p) ?? ENV[p][0];
+
+/** Checks the key in use, or `candidate` (a key typed in Settings, before it is saved). */
+export async function testKey(p: Provider, fetchFn: FetchLike = fetch, candidate?: string): Promise<KeyCheck> {
   const name = keyName(p);
-  if (!name) return "missing";
-  const key = process.env[name]!;
+  if (!candidate && !name) return "missing";
+  const key = candidate ?? process.env[name!]!;
   const req: [string, RequestInit] =
     p === "claude"
       ? ["https://api.anthropic.com/v1/models?limit=1", { headers: { "x-api-key": key, "anthropic-version": "2023-06-01" } }]
