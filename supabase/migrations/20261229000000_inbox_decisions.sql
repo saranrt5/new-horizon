@@ -29,12 +29,14 @@ revoke execute on function user_dismiss_role(uuid) from public;
 
 -- The collector also runs while an upload's scores are out, not only while resumes are being tailored.
 do $$ begin
-  if exists (select 1 from cron.job where jobname = 'collect-tailoring')
-     and exists (select 1 from pg_proc where proname = 'call_app') then
-    perform cron.schedule('collect-tailoring', '*/5 * * * *', $job$
-      select public.call_app('/api/cron/collect')
-      where exists (select 1 from public.tailoring_jobs where status = 'pending')
-         or exists (select 1 from public.discovery_runs where status = 'scoring')
-    $job$);
+  -- Test databases have no pg_cron: cron.job is only read inside the inner if, where it exists.
+  if to_regclass('cron.job') is not null and exists (select 1 from pg_proc where proname = 'call_app') then
+    if exists (select 1 from cron.job where jobname = 'collect-tailoring') then
+      perform cron.schedule('collect-tailoring', '*/5 * * * *', $job$
+        select public.call_app('/api/cron/collect')
+        where exists (select 1 from public.tailoring_jobs where status = 'pending')
+           or exists (select 1 from public.discovery_runs where status = 'scoring')
+      $job$);
+    end if;
   end if;
 end $$;
