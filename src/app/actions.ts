@@ -7,7 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { draft } from "@/lib/ai/draft";
 import { SupabaseStore } from "@/lib/discovery/store-supabase";
 import { STAGES } from "@/lib/tracking/loop-db";
-import { compilePrompt, DEFAULT_PROMPT, MAX_PROMPT_CHARS } from "@/lib/tailoring/prompt-graph";
+import { compilePrompt, excludedSections, DEFAULT_PROMPT, MAX_PROMPT_CHARS } from "@/lib/tailoring/prompt-graph";
 import { TAILOR_PROMPT_VERSION } from "@/lib/tailoring/prompt";
 import { isTailorModel } from "@/lib/domain";
 import { context, FOLLOW_UP_SYSTEM, PREP_SYSTEM, THANK_YOU_SYSTEM } from "@/lib/tracking/prompts";
@@ -737,9 +737,9 @@ export async function savePromptAction(fd: FormData): Promise<ActionResult> {
     const body = field(fd, "body").replace(/\r\n?/g, "\n");
     if (body.length < 200 || body.length > MAX_PROMPT_CHARS) throw new Error(`The prompt must be 200 to ${MAX_PROMPT_CHARS.toLocaleString()} characters`);
     // Checkboxes list the sections to send; every other section of this body is switched off.
-    const send = new Set(fd.getAll("send").filter((v): v is string => typeof v === "string"));
+    const strings = (k: string) => new Set(fd.getAll(k).filter((v): v is string => typeof v === "string"));
     const titles = compilePrompt(body).sections.map((s) => s.title);
-    const excluded = fd.get("outline") === "1" ? titles.filter((t) => !send.has(t)).slice(0, 100) : [];
+    const excluded = fd.get("outline") === "1" ? excludedSections(titles, strings("shown"), strings("send")) : [];
     return storePrompt(db, body, excluded);
   });
 }
@@ -758,7 +758,7 @@ export async function restorePromptAction(fd: FormData): Promise<ActionResult> {
 
 async function storePrompt(db: SupabaseClient, body: string, excluded: string[]): Promise<string> {
   const c = compilePrompt(body, excluded);
-  if (c.text.length < 100) throw new Error("Nothing would be sent: switch at least one section back on");
+  if (c.text.length < 100) throw new Error("Nothing would be sent: every section is switched off. Tick at least one under Sections to send");
   const { data: last } = await db.from("tailor_prompts").select("version").order("id", { ascending: false }).limit(1);
   const current = (last?.[0]?.version as string | undefined) ?? TAILOR_PROMPT_VERSION;
   if (current === c.version) return "No change: that is the prompt in use.";

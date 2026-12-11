@@ -57,6 +57,7 @@ export function PromptPanel({ rows }: { rows: PromptRow[] }) {
                 {outline.map((s) => (
                   <tr key={s.id}>
                     <td>
+                      <input type="hidden" name="shown" value={s.title} />
                       <input type="checkbox" name="send" value={s.title} defaultChecked={s.included} aria-label={`Send ${s.title}`} />
                     </td>
                     <td style={{ paddingLeft: `${(s.level - 1) * 14 + 8}px` }}>{s.title}</td>
