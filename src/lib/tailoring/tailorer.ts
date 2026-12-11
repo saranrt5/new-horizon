@@ -35,6 +35,15 @@ export interface Tailorer {
   /** `prompt`: the compiled tailoring prompt (Settings); the built-in one when left out. */
   submit(requests: TailorRequest[], bank: SourceBank, prompt?: string): Promise<string>;
   collect(batchId: string): Promise<TailorCollect>;
+  /** Live count of finished requests in a batch, where the provider reports it (Claude does); null when it can't say. */
+  progress?(batchId: string): Promise<BatchProgress | null>;
+}
+
+export interface BatchProgress {
+  done: number;
+  failed: number;
+  total: number;
+  ended: boolean;
 }
 
 /** Output ceiling per request (thinking + the JSON reply + scorecard). 16000 cut one reply off on 12-04. The cap check budgets for all of it. */
@@ -77,6 +86,13 @@ export class AnthropicBatchTailorer implements Tailorer {
       })),
     });
     return batch.id;
+  }
+
+  async progress(batchId: string): Promise<BatchProgress> {
+    const b = await this.client.messages.batches.retrieve(batchId);
+    const c = b.request_counts;
+    const failed = c.errored + c.canceled + c.expired;
+    return { done: c.succeeded, failed, total: c.processing + c.succeeded + failed, ended: b.processing_status === "ended" };
   }
 
   async collect(batchId: string): Promise<TailorCollect> {

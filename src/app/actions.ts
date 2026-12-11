@@ -15,7 +15,7 @@ import { isTailorModel } from "@/lib/domain";
 import { context, FOLLOW_UP_SYSTEM, PREP_SYSTEM, THANK_YOU_SYSTEM } from "@/lib/tracking/prompts";
 import { reviewStore } from "@/lib/review/server";
 import { QUEUE_PARTS, queueParts, type QueuePart } from "@/lib/review/queue";
-import { attachCollect, describe, logRun } from "@/lib/runs";
+import { attachCollect, describe, liveTailoringProgress, logRun } from "@/lib/runs";
 import { PRESETS, WIDGET_KEYS } from "@/lib/dashboard-widgets";
 import { LIMITS } from "@/lib/settings";
 import { AI_PROVIDERS, type AiProvider } from "@/lib/gemini";
@@ -444,6 +444,23 @@ export async function tailorRoleAction(fd: FormData): Promise<ActionResult> {
     if (s?.status === "nothing_to_do") throw new Error("Not sent: it already has a resume, is being tailored, or used all its tries");
     return "Sent for tailoring. The progress bar fills as resumes come back.";
   });
+}
+
+/**
+ * Review, while resumes are out: fetch whatever has finished and save it (safe beside the 5-minute job: each result
+ * is claimed before it is saved). Sends nothing new. Returns live counts for the progress bar.
+ */
+export async function collectTailoringAction(): Promise<{ saved: number; pending: boolean; done: number; failed: number; total: number } | null> {
+  const deps = tailoringDeps();
+  const db = getSupabase();
+  if (!deps || !db) return null;
+  const c = await runTailorCollect(deps).catch(() => null);
+  if (c && c.saved + c.failed + c.invalid > 0) {
+    await attachCollect(db, c).catch(() => undefined);
+    revalidatePath("/review");
+  }
+  const live = await liveTailoringProgress(deps, db);
+  return { saved: c?.saved ?? 0, pending: !!live, done: live?.done ?? 0, failed: live?.failed ?? 0, total: live?.total ?? 0 };
 }
 
 const ANSWER_STATUSES = ["open", "confirmed", "confirmed_no_numbers", "partial"] as const;

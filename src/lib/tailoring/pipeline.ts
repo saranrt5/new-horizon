@@ -216,6 +216,8 @@ export async function runTailorCollect(deps: TailorDeps): Promise<CollectSummary
     const promptVersion = (await deps.store.batchPromptVersion(batchId)) ?? deps.tailorer.promptVersion;
     const bad: string[] = [];
     for (const r of results.filter((x) => pending.has(x.roleId))) {
+      // Another collector (the 5-minute job, Collect now, an open Review page) may be on this batch too: one saves each result.
+      if (!(await deps.store.claimJob(batchId, r.roleId, now))) continue;
       try {
         const patch = await processResult(deps, bank, r, factCheckMinSupport, promptVersion);
         // Cost is logged in the same step that closes the job, so it is counted once.
@@ -231,6 +233,7 @@ export async function runTailorCollect(deps: TailorDeps): Promise<CollectSummary
       } catch (e) {
         // Leave this job pending; the next run picks it up. Other results carry on.
         sum.errors.push(`${r.roleId}: ${(e as Error).message}`);
+        await deps.store.releaseJob(batchId, r.roleId).catch(() => undefined);
       }
     }
     const names = await deps.store.roleNames(bad);

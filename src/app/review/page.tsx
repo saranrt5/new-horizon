@@ -11,17 +11,19 @@ import { SCORE_PARTS } from "@/lib/discovery/scorer";
 import { isUS } from "@/lib/rules";
 import { reviewStore } from "@/lib/review/server";
 import type { Item } from "@/lib/review/store";
-import { busyLine, pendingTailoring, tailoringState, todayRuns, type TailorState } from "@/lib/runs";
+import { liveTailoringProgress, modelName, modelWords, pendingTailoring, tailoringState, todayRuns, type TailorState } from "@/lib/runs";
+import { tailoringDeps } from "@/lib/tailoring/cron";
+import { LiveTailoring } from "./live-tailoring";
 import { getSupabase } from "@/lib/supabase";
 import { MAX_ATTEMPTS } from "@/lib/tailoring/pipeline";
-import { RefreshEvery } from "../refresh-every";
 
+const busyDeps = () => tailoringDeps();
 const pt = (d: Date) => d.toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" });
 /** A waiting role's tailoring status in words. */
 function stateText(s: TailorState | undefined): { text: string; tone?: string; title?: string } {
   if (!s || s.status === "retired") return { text: "Not sent yet" };
-  if (s.status === "pending") return { text: `Tailoring · sent ${pt(s.at)}`, tone: "teal" };
-  if (s.status === "done") return { text: "Ready", tone: "good-ink" };
+  if (s.status === "pending") return { text: `Tailoring on ${s.model ? modelName(s.model) : "the AI"} · sent ${pt(s.at)}`, tone: "teal" };
+  if (s.status === "done") return { text: `Ready${s.model ? ` · ${modelName(s.model)}` : ""}`, tone: "good-ink" };
   const why = s.error ?? "no reason saved";
   return {
     text: `Try ${s.attempt} of ${MAX_ATTEMPTS} failed: ${why.length > 90 ? `${why.slice(0, 90)}…` : why}`,
@@ -143,7 +145,7 @@ function Diff({ rows }: { rows: DiffRow[] }) {
 
 export const dynamic = "force-dynamic";
 // Tailor now runs the tailoring job inside this page's function.
-export const maxDuration = 60;
+export const maxDuration = 300; // saving a finished batch renders every PDF
 
 /** One role at a time: approve or skip, and the next one loads. */
 export default async function ReviewPage({
@@ -181,12 +183,14 @@ export default async function ReviewPage({
     `/review?${tab === "all" ? "" : `tab=${tab}&`}i=${n}`;
   const waiting = queue.filter((i) => !i.resume);
   const db = getSupabase();
+  const tDeps = busyDeps();
   const [busy, states] = db
     ? await Promise.all([
         pendingTailoring(db).catch(() => null),
-        tailoringState(db, waiting.map((i) => i.roleId)).catch(() => new Map<string, TailorState>()),
+        tailoringState(db, queue.map((i) => i.roleId)).catch(() => new Map<string, TailorState>()),
       ])
     : [null, new Map<string, TailorState>()];
+  const live = busy && db && tDeps ? await liveTailoringProgress(tDeps, db).catch(() => null) : null;
   // Schedule only: the next tailor cron still ahead today.
   const nextTailor = todayRuns([], new Date()).find((c) => c.job === "tailor" && c.status === "upcoming");
   const r = item?.resume;
@@ -233,19 +237,8 @@ export default async function ReviewPage({
             </b>
             {busy ? (
               <>
-                <span role="status">
-                  <i className="spinner" aria-hidden="true" /> {busyLine(busy)}
-                </span>
-                <span className="tailor-progress">
-                  <progress
-                    value={busy.ready + busy.failed}
-                    max={busy.total}
-                    aria-label={`Tailoring: ${busy.ready} of ${busy.total} ready${busy.failed ? `, ${busy.failed} failed` : ""}`}
-                  />
-                  <b>{Math.round((100 * (busy.ready + busy.failed)) / Math.max(busy.total, 1))}%</b>
-                </span>
-                <TailorNowButton label="Collect now" />
-                <RefreshEvery ms={30_000} />
+                <i className="spinner" aria-hidden="true" />
+                {live ? <LiveTailoring initial={live} models={modelWords(busy.models).replace(/^ on /, "") || "the AI"} /> : null}
               </>
             ) : (
               <>
@@ -283,7 +276,8 @@ export default async function ReviewPage({
                 <tbody>
                   {queue.map((i) => {
                     const n = decidable.indexOf(i) + 1;
-                    const st = i.resume ? { text: "Ready", tone: "good-ink", title: undefined } : stateText(states.get(i.roleId));
+                    const done = states.get(i.roleId);
+                    const st = i.resume ? (done?.status === "done" ? stateText(done) : { text: "Ready", tone: "good-ink", title: undefined }) : stateText(done);
                     const sending = !i.resume && states.get(i.roleId)?.status === "pending";
                     return (
                       <tr key={i.roleId} aria-current={i === item ? "true" : undefined}>

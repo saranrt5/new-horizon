@@ -272,6 +272,10 @@ export class GeminiFirstTailorer implements Tailorer {
   collect(batchId: string) {
     return (this.owns(batchId) ? this.gemini : this.claude).collect(batchId);
   }
+  async progress(batchId: string) {
+    const t = this.owns(batchId) ? this.gemini : this.claude;
+    return t.progress ? t.progress(batchId) : null;
+  }
 }
 
 const paidAi = () => new GoogleGenAI({ apiKey: process.env.GEMINI_PAID_API_KEY });

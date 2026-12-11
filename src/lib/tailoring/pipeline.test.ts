@@ -115,6 +115,14 @@ describe("daily tailoring run", () => {
     expect(store.resumes[0].promptVersion).toBe("tailor-v5.1-custom-abc");
   });
 
+  it("two collectors at once (Collect now and the 5-minute job) save each resume once", async () => {
+    const { store, deps } = setup([role("us1", "usa", 1), role("in1", "chennai", 2)]);
+    await runTailorSubmit(deps);
+    const [a, b] = await Promise.all([runTailorCollect(deps), runTailorCollect(deps)]);
+    expect(a.saved + b.saved).toBe(2);
+    expect(store.resumes.map((r) => r.roleId).sort()).toEqual(["in1", "us1"]);
+  });
+
   it("tailors queued roles, checks them and stores a generic-name PDF with sourced lines", async () => {
     const { store, tailorer, deps } = setup([role("us1", "usa", 1), role("in1", "chennai", 2)]);
     const sub = await runTailorSubmit(deps);
