@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { ThemeSwitch } from "./theme-switch";
 
 // Lucide icons (calendar, inbox, clipboard-check, send, chart-column, chart-line, file-text, settings).
 export const SCREENS = () => LINKS.map(({ href, label }) => ({ href, label }));
@@ -50,7 +51,10 @@ export function Nav({ counts }: { counts: Record<string, number> }) {
   const extraCount = extras.reduce((n, l) => n + (counts[l.href] ?? 0), 0);
   return (
     <nav className="nav" aria-label="Main">
-      {LINKS.map(link)}
+      <span className="nav-label">Daily flow</span>
+      {LINKS.slice(0, 5).map((l, i) => link(l, i))}
+      <span className="nav-label">Workspace</span>
+      {LINKS.slice(5).map((l, i) => link(l, 5 + i))}
       {/* Phones show the first four as tabs and the rest under More (CSS hides one or the other). */}
       <details className="more" key={path}>
         <summary aria-current={extras.some((l) => l.href === path) ? "page" : undefined}>
@@ -60,7 +64,10 @@ export function Nav({ counts }: { counts: Record<string, number> }) {
           More
           {extraCount ? <b className="count" aria-label={`, ${extraCount} waiting`}>{extraCount}</b> : null}
         </summary>
-        <div className="more-menu">{extras.map((l, i) => link(l, TABS + i))}</div>
+        <div className="more-menu">
+          {extras.map((l, i) => link(l, TABS + i))}
+          <ThemeSwitch />
+        </div>
       </details>
     </nav>
   );
