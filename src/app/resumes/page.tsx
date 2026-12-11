@@ -8,6 +8,9 @@ import {
   readyToTailor,
   type ResumeSlot,
 } from "@/lib/resume-slots";
+import { SOURCE_TYPES } from "@/lib/tailoring/extract";
+import { ActionForm, PendingButton } from "../action-form";
+import { uploadSourceAction } from "../actions";
 
 const TABS = [
   ["tailored", "Tailored resumes"],
@@ -171,15 +174,11 @@ async function loadSlots(): Promise<ResumeSlot[]> {
     .order("kind", { ascending: false })
     .order("slot");
   if (error || !data) return DEFAULT_SLOTS;
-  return data.map((r) => ({
-    kind: r.kind,
-    slot: r.slot,
-    label: r.label,
-    isEmpty: r.is_empty,
-    notes: r.notes,
-    updatedAt: r.updated_at,
-    sha: r.content_sha256,
-  }));
+  // Every slot shows, uploaded or not (a cleared database has no rows).
+  return DEFAULT_SLOTS.map((d) => {
+    const r = data.find((x) => x.kind === d.kind && x.slot === d.slot);
+    return r ? { kind: r.kind, slot: r.slot, label: r.label, isEmpty: r.is_empty, notes: r.notes, updatedAt: r.updated_at, sha: r.content_sha256 } : d;
+  });
 }
 
 /** Answer bank size for the Sources list: confirmed answers out of all. */
@@ -236,6 +235,7 @@ export default async function ResumesPage({
     loadAnswers(),
   ]);
   const { ready, missing } = readyToTailor(slots);
+  const upload = !!getSupabase(); // uploads need the database; sample mode shows the slots only
   const confirm = all.filter((r) => r.status === "draft" && r.flags > 0);
   const q = (sp.q ?? "").trim().toLowerCase();
   const shown = all.filter(
@@ -351,6 +351,10 @@ export default async function ResumesPage({
                 <h2>Master resume sources</h2>
                 <span className="muted">Tailoring reads only these</span>
               </div>
+              <p className="muted source-help">
+                PDF, .txt or .md, up to 5 MB. The text is pulled out line by line and checked before it replaces the slot.
+                Master 2 leads every resume and wins when masters disagree; facts only in master 1 are flagged for you; master 3 never carries numbers.
+              </p>
               <ul className="sources">
                 {slots.map((s) => (
                   <li key={`${s.kind}-${s.slot}`}>
@@ -367,6 +371,23 @@ export default async function ResumesPage({
                     >
                       {s.isEmpty ? "Empty slot" : "Filled"}
                     </span>
+                    {upload ? (
+                      <ActionForm action={uploadSourceAction} className="source-upload">
+                        <input type="hidden" name="kind" value={s.kind} />
+                        <input type="hidden" name="slot" value={s.slot} />
+                        <label>
+                          <span>{s.isEmpty ? "Upload" : "Replace"} {s.kind === "template" ? "template" : `master ${s.slot}`}</span>
+                          <input type="file" name="file" accept={SOURCE_TYPES.join(",")} required />
+                        </label>
+                        {s.kind === "master" ? (
+                          <label>
+                            <span>Name (optional)</span>
+                            <input name="label" maxLength={80} placeholder={s.label ?? ""} />
+                          </label>
+                        ) : null}
+                        <PendingButton label={s.isEmpty ? "Upload" : "Replace"} busy="Reading…" />
+                      </ActionForm>
+                    ) : null}
                   </li>
                 ))}
                 {answers ? (
