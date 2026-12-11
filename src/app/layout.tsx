@@ -54,11 +54,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         {/* Sets data-theme before paint so dark mode never flashes light; static string, no user input. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
-        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
-        />
       </head>
       <body>
         <a className="skip" href="#main">
