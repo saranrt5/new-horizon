@@ -92,6 +92,19 @@ Today layout variants. Chosen and built:
 - **Rejected:** V7 05 phone action buttons on their own line (doubles list height); generated avatars or names
   (the app has one user and shows none).
 
+## V9 Ivory & Bronze theme (Dec 10)
+
+Source: Figma Make "Job Search Tracker App", Option 02. Supersedes the sage/evergreen palette below; layouts stay.
+- Light (Ivory & Burnished Bronze): canvas #F8F6F2, rail #FCFBF9, surface #FFF, surface-2 #F2EEE7, hero #F6F0E4,
+  border #E6E0D5, ink #1B1712 / #595045 / #74695C, accent #8C6226 on tint #F2E6D2.
+- Dark (Espresso & Champagne Bronze): canvas #110F0C, rail #15120F, surface #1A1713, surface-2 #231F19, hero #2B2318,
+  border #322C24, ink #F5F1EA / #C9BFB1 / #9B9184, accent #D6A55B (text on it #1B1306) on tint #3A2D1A.
+- Type: Plus Jakarta Sans; IBM Plex Mono for money, counts and codes. Radius 16 cards, 12 buttons and nav items.
+- Theme: follows the system until Light or Dark is picked (sidebar, or More on phones); saved per browser.
+- Shell: brand block, "Add role or extract", nav grouped Daily flow / Workspace. Phones keep 4 tabs + More.
+- Tokens `--teal*` keep their names but are the bronze accent. Green is kept muted for "good" states (the Figma has none).
+- Every text pair meets WCAG AA in both themes (checked by calculation).
+
 ## V8 Settings (Dec 10)
 
 Stitch: A sticky index (d9997334…), B tabs (1371ef66…), C summary cards (bcad4977…). Built A:

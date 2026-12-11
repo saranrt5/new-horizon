@@ -10,6 +10,7 @@ import { NotOnToday } from "./not-on-today";
 import { RefreshEvery } from "./refresh-every";
 import { ActionForm, PendingButton, Toaster } from "./action-form";
 import { pauseAction } from "./actions";
+import { THEME_SCRIPT, ThemeSwitch } from "./theme-switch";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -49,10 +50,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const db = getSupabase();
   const [navCounts, ai, busy] = await Promise.all([counts(), spend(), db ? pendingTailoring(db).catch(() => null) : null]);
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Sets data-theme before paint so dark mode never flashes light; static string, no user input. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+        />
       </head>
       <body>
         <a className="skip" href="#main">
@@ -61,10 +67,21 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <div className="shell">
           <aside className="side">
             <Link href="/" className="brand">
-              {/* eslint-disable-next-line @next/next/no-img-element -- a static file; plain img skips the optimizer behind the password check. */}
-              <img src="/logo.png" alt="New Horizon, job application automation" width={184} height={59} />
+              <span className="brand-mark" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 3v3M4.2 8.2l2.1 2.1M19.8 8.2l-2.1 2.1M2 17h2M20 17h2M7 17a5 5 0 0 1 10 0M2 21h20" />
+                </svg>
+              </span>
+              <span className="brand-text">
+                <b>New Horizon</b>
+                <small>Job &amp; CV Workspace</small>
+              </span>
+            </Link>
+            <Link href="/inbox" className="side-add">
+              <span aria-hidden="true">+</span> Add role or extract
             </Link>
             <Nav counts={navCounts} />
+            <ThemeSwitch />
             <CommandPalette />
             {ai ? (
               <Link href="/report#spend" className="side-foot">
