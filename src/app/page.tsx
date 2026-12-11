@@ -35,7 +35,7 @@ import { runNowAction } from "./actions";
 import { RefreshEvery } from "./refresh-every";
 
 export const dynamic = "force-dynamic";
-// Retry now runs the tailoring job inside this page's function.
+// Run now (timeline) runs the tailoring job inside this page's function.
 export const maxDuration = 60;
 
 const TZ = "America/Los_Angeles";
@@ -169,7 +169,7 @@ export default async function Today() {
   const cap = Number(settings.monthly_spend_cap_usd ?? 90);
   const cards = todayRuns(runRows, now, firstRun);
   const topics = [
-    ...runTopics(cards),
+    ...runTopics(cards, new Set(busy?.roles ?? [])),
     // Nothing tailoring: every queued role without a resume needs a press, not only those that used both tries.
     ...(busy ? stuckTopic(stuck) : stuckTopic(queue.filter((i) => !i.resume), stuck.length)),
     ...hotTopics(queue, ready, report?.overdue ?? [], spend, cap),
@@ -631,10 +631,10 @@ export default async function Today() {
                         {t.action}
                       </Link>
                       {t.retry ? (
-                        <TailorNowButton
-                          label="Retry now"
-                          className="button danger"
-                        />
+                        // Never starts paid work from here: Review shows the roles, and Tailor there sends them.
+                        <Link className="button" href="/review">
+                          Retry in Review
+                        </Link>
                       ) : null}
                     </div>
                   </li>

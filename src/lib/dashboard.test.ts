@@ -53,6 +53,16 @@ describe("Today hot topics", () => {
     expect(items.map((x) => x.title)).toEqual(["Find new roles needs a look", "Tailor resumes (Run now) needs a look"]);
   });
 
+  it("clears a could-not-be-saved run once none of its roles is still pending", () => {
+    const at = new Date("2026-12-04T17:00:00Z");
+    const card = { at, job: "tailor" as const, label: "Tailor resumes (Run now)", status: "warn" as const, detail: "2 could not be saved", unsavedRoles: ["a", "b"] };
+    expect(runTopics([card], new Set(["b", "z"]))).toHaveLength(1);
+    expect(runTopics([card], new Set(["z"]))).toEqual([]);
+    // Without current state it stays, and a skipped send never clears this way.
+    expect(runTopics([card])).toHaveLength(1);
+    expect(runTopics([{ ...card, skipped: true }], new Set())).toHaveLength(1);
+  });
+
   it("names roles that used both tailoring tries, with Retry", () => {
     expect(stuckTopic([])).toEqual([]);
     const [s] = stuckTopic([
@@ -60,13 +70,15 @@ describe("Today hot topics", () => {
       { company: "Databricks", title: "Sr. PM, Compute Platform" },
       { company: "Databricks", title: "Sr. PM, Databricks AI" },
     ]);
-    expect(s).toMatchObject({ count: 3, title: "3 roles have no resume yet", retry: true });
+    // No in-place retry: it goes to Review, where the user presses Tailor (no silent paid work).
+    expect(s).toMatchObject({ count: 3, title: "3 roles have no resume yet", action: "Retry in Review", href: "/review" });
+    expect(s.retry).toBeUndefined();
     expect(s.detail).toMatch(/^Stripe, Staff PM, Agentic Commerce · Databricks, Sr. PM, Compute Platform and 1 more\. Both tries failed/);
   });
 
   it("offers Retry for roles with one failed try too", () => {
     const [s] = stuckTopic([{ company: "Stripe", title: "Staff PM" }, { company: "Databricks", title: "Sr. PM" }], 0);
-    expect(s).toMatchObject({ count: 2, retry: true });
+    expect(s).toMatchObject({ count: 2, href: "/review" });
     expect(s.detail).toMatch(/The last try failed or none has run yet\./);
   });
 });

@@ -1,10 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { classifyMail, comp, followUpDue, starLines, suggestOutcomes } from "./loop";
+import { classifyMail, comp, followUpDue, starLines, suggestOutcomes, withMuse } from "./loop";
 
 const now = new Date("2026-12-10T12:00:00Z");
 const ago = (d: number) => new Date(now.getTime() - d * 864e5).toISOString();
 
 describe("interview loop", () => {
+  it("lists applications handed to Muse, oldest handoff first, and nothing else", () => {
+    const r = withMuse([
+      { id: "mine", handedToMuse: false, museHandoffAt: null },
+      { id: "new", handedToMuse: true, museHandoffAt: ago(1) },
+      { id: "old", handedToMuse: true, museHandoffAt: ago(3) },
+    ]);
+    expect(r.map((x) => x.id)).toEqual(["old", "new"]);
+  });
+
   it("makes a follow-up due 5 days after submit, then again 7 days after the last one", () => {
     expect(followUpDue({ status: "submitted", submittedAt: ago(4), lastFollowUpAt: null }, now)).toBe(false);
     expect(followUpDue({ status: "confirmed", submittedAt: ago(5), lastFollowUpAt: null }, now)).toBe(true);

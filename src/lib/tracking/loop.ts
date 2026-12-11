@@ -16,6 +16,14 @@ export function followUpDue(a: { status: string; submittedAt: string | null; las
   return !a.lastFollowUpAt || days(a.lastFollowUpAt) >= FOLLOW_UP_GAP_DAYS;
 }
 
+/**
+ * Applications handed to Muse and not submitted yet (status ready_for_user, muse_handoff_at set), oldest handoff
+ * first. Track shows them before its lanes, which only start at Submit.
+ */
+export function withMuse<T extends { handedToMuse: boolean; museHandoffAt?: string | null }>(items: T[]): T[] {
+  return items.filter((i) => i.handedToMuse).sort((a, b) => (a.museHandoffAt ?? "").localeCompare(b.museHandoffAt ?? ""));
+}
+
 export interface Offer {
   base: number;
   bonusPct: number;

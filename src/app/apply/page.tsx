@@ -4,7 +4,7 @@ import { assessmentTotals } from "@/lib/tailoring/schema";
 import { handAllToMuseAction, handOffAction, submittedAction, takeBackAction } from "../actions";
 import { CopyButton } from "../copy-button";
 import { ActionForm, PendingButton } from "../action-form";
-import { place } from "../role-card";
+import { place, WhyCompany } from "../role-card";
 import { TopBar } from "../top-bar";
 import { reviewStore } from "@/lib/review/server";
 import type { Item } from "@/lib/review/store";
@@ -118,6 +118,13 @@ function Cockpit({ item }: { item: Item }) {
             <CopyButton text={r.whyCompany} label="Copy draft" className="link-button" />
           </div>
           <p>{r.whyCompany}</p>
+        </div>
+      ) : r ? (
+        <div className="why-box">
+          <div>
+            <small>Why {item.company}</small>
+          </div>
+          <WhyCompany item={item} />
         </div>
       ) : null}
       <div className="fields">

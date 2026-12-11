@@ -14,7 +14,8 @@ import {
 } from "../actions";
 import { TopBar } from "../top-bar";
 import { getSupabase } from "@/lib/supabase";
-import { comp, starLines } from "@/lib/tracking/loop";
+import { comp, starLines, withMuse } from "@/lib/tracking/loop";
+import { reviewStore } from "@/lib/review/server";
 import { loadTrack, STAGES, type Round, type TrackApp } from "@/lib/tracking/loop-db";
 
 export const dynamic = "force-dynamic";
@@ -60,7 +61,8 @@ export default async function TrackPage({ searchParams }: { searchParams: Promis
         </div>
       </>
     );
-  const apps = await loadTrack(db);
+  const store = reviewStore();
+  const [apps, muse] = await Promise.all([loadTrack(db), store ? store.readyToApply().then(withMuse) : []]);
   const picked = apps.find((x) => x.id === a) ?? apps.find((x) => x.suggestions.length || x.followUpDue) ?? apps[0];
   const tab: Tab = TABS.some(([k]) => k === t) ? (t as Tab) : picked?.status === "offer" ? "offer" : picked?.status === "interview" ? "loop" : "outcome";
   const suggestions = apps.flatMap((x) => x.suggestions.map((s) => ({ ...s, app: x })));
@@ -72,7 +74,7 @@ export default async function TrackPage({ searchParams }: { searchParams: Promis
     <>
       <TopBar title="Track">
         <span>
-          <b>{apps.filter((x) => x.status === "interview").length}</b> interviewing · <b>{due.length}</b> follow-ups due · <b>{suggestions.length}</b> to confirm ·{" "}
+          <b>{muse.length}</b> with Muse · <b>{apps.filter((x) => x.status === "interview").length}</b> interviewing · <b>{due.length}</b> follow-ups due · <b>{suggestions.length}</b> to confirm ·{" "}
           <Link href="/report">Weekly numbers</Link>
         </span>
       </TopBar>
@@ -120,6 +122,26 @@ export default async function TrackPage({ searchParams }: { searchParams: Promis
                   </ActionForm>
                 </div>
               </div>
+            ))}
+          </section>
+        ) : null}
+
+        {muse.length ? (
+          <section className="panel flush" aria-labelledby="muse-h">
+            <div className="panel-head">
+              <h2 id="muse-h">With Muse, not submitted yet ({muse.length})</h2>
+              <span>Muse submits only when you ask it</span>
+            </div>
+            {muse.map((x) => (
+              <Link key={x.roleId} href={`/apply?r=${x.roleId}`} className="row">
+                <div className="who">
+                  <b>
+                    {x.company} · {x.title}
+                  </b>
+                  <span className="muted">Handed to Muse {when(x.museHandoffAt ?? null)} Pacific</span>
+                </div>
+                <em className="state neutral">Open in Apply</em>
+              </Link>
             ))}
           </section>
         ) : null}
@@ -178,7 +200,9 @@ export default async function TrackPage({ searchParams }: { searchParams: Promis
               {tab === "offer" ? <OfferTab app={picked} /> : null}
             </section>
           ) : (
-            <p className="notice">Nothing submitted in the last 120 days. Applications show here once you or Muse press Submit.</p>
+            <p className="notice">
+              Nothing submitted in the last 120 days.{muse.length ? " The applications with Muse above join the lanes once submitted." : " Applications show here once you or Muse press Submit."}
+            </p>
           )}
         </div>
 

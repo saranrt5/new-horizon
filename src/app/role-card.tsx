@@ -1,6 +1,8 @@
 import { assessmentTotals } from "@/lib/tailoring/schema";
 import type { Item } from "@/lib/review/store";
 import { Scorecard } from "./scorecard";
+import { ActionForm, PendingButton } from "./action-form";
+import { whyDraftAction } from "./actions";
 
 export const GEO: Record<string, string> = {
   bay_area: "Bay Area",
@@ -84,8 +86,7 @@ export function RoleCard({ item, children, hideResume }: { item: Item; children?
               Why {item.company} <small>draft</small>
             </summary>
             <div className="inner">
-              <p className="why">{r.whyCompany || "No draft."}</p>
-              <p className="muted">Rewrite the motivation sentences in your own words on the form.</p>
+              <WhyCompany item={item} />
             </div>
           </details>
         </>
@@ -108,6 +109,31 @@ export function RoleCard({ item, children, hideResume }: { item: Item; children?
       </details>
       {children ? <div className="decide">{children}</div> : null}
     </article>
+  );
+}
+
+/** The "Why <company>" answer, or, when the tailoring check left it out, why, and a one-press grounded draft. */
+export function WhyCompany({ item }: { item: Item }) {
+  const r = item.resume;
+  if (!r) return null;
+  if (r.whyCompany)
+    return (
+      <>
+        <p className="why">{r.whyCompany}</p>
+        <p className="muted">Rewrite the motivation sentences in your own words on the form.</p>
+      </>
+    );
+  return (
+    <>
+      <p className="muted">
+        No grounded answer came with this resume: the tailoring check leaves it out when a sentence quotes neither the job post nor your masters. Draft one from those two sources, or write it yourself on the form.
+      </p>
+      <ActionForm action={whyDraftAction}>
+        <input type="hidden" name="roleId" value={item.roleId} />
+        <input type="hidden" name="resumeId" value={r.id} />
+        <PendingButton label="Draft it" busy="Drafting…" />
+      </ActionForm>
+    </>
   );
 }
 
