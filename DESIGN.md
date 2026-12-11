@@ -92,6 +92,16 @@ Today layout variants. Chosen and built:
 - **Rejected:** V7 05 phone action buttons on their own line (doubles list height); generated avatars or names
   (the app has one user and shows none).
 
+## V8 Settings (Dec 10)
+
+Stitch: A sticky index (d9997334…), B tabs (1371ef66…), C summary cards (bcad4977…). Built A:
+status strip (schedule + pause, spend vs cap, keys set, Telegram), sticky in-page index that marks the group in view
+(a scrolling strip on phones), then one column of groups: Running, AI models, Tailoring, Today layout, Alerts, Data,
+Run history. Inside a group each setting is label + help on the left (240px) and the control on the right; it stacks
+on phones. Clear queue sits in a red-bordered danger zone. Old anchors (#dashboard, #limits, #provider, #instructions,
+#prompt, #alerts, #schedule, #export, #queue, #runs) still land. Rejected B (hides six of seven groups) and C (an Edit
+click before every change).
+
 ## Do / don't
 
 - Do use the job's and the pipeline's real words (role, company, run, receipt). Never lorem ipsum.

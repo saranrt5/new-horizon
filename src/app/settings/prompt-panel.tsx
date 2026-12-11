@@ -29,9 +29,9 @@ export function PromptPanel({ rows }: { rows: PromptRow[] }) {
   const shapeTokens = Math.ceil(TAILOR_SHAPE.length / 4);
   const builtIn = !cur || cur.version === built.version;
   return (
-    <section className="panel">
+    <div className="set-block">
       <div className="panel-head">
-        <h2 id="prompt">Tailoring prompt</h2>
+        <h3 id="prompt">Tailoring prompt</h3>
         <span className={`chip ${builtIn ? "tone-neutral" : "tone-good"}`}>{builtIn ? "Built-in" : `Edited ${day(cur.created_at)}`}</span>
       </div>
       <p className="muted">
@@ -104,7 +104,7 @@ export function PromptPanel({ rows }: { rows: PromptRow[] }) {
           <PendingButton label="Use again" busy="Saving…" />
         </ActionForm>
       ))}
-    </section>
+    </div>
   );
 }
 
