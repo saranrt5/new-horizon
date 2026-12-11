@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { MODELS } from "../domain";
+import type { Route } from "../gemini";
 
 /**
  * One consistent fit scorer for every role (pilot recommendation): Sonnet 5.5,
@@ -27,6 +28,8 @@ export interface ScoreRequest {
   company: string;
   title: string;
   jdText: string;
+  /** Settings > AI models cell for this role's region; unset sends it down the Auto chain. */
+  route?: Route;
 }
 
 export interface Breakdown {
@@ -94,9 +97,20 @@ export const hasPrice = (model: string) => model in PRICES;
 /** 1-hour cache writes cost 2x input. */
 const CACHE_WRITE_MULTIPLIER = 2;
 
-export function costUsd(model: string, u: Usage, batch: boolean): number {
+const family = (m: string) => (m.startsWith("claude-") ? "claude" : m.startsWith("gemini-") ? "gemini" : "openai");
+/**
+ * A model's price. shortcut: a model with no price here ("price unknown" in Settings) is charged at its provider's
+ * dearest known price, so the cap check and the spend log stay on the safe side; add it to PRICES when its price is known.
+ */
+export function priceOf(model: string): { input: number; output: number; cacheRead: number } {
   const p = PRICES[model];
-  if (!p) throw new Error(`no price for model ${model}`);
+  if (p) return p;
+  const same = Object.entries(PRICES).filter(([id]) => family(id) === family(model)).map(([, v]) => v);
+  return { input: Math.max(...same.map((x) => x.input)), output: Math.max(...same.map((x) => x.output)), cacheRead: Math.max(...same.map((x) => x.cacheRead)) };
+}
+
+export function costUsd(model: string, u: Usage, batch: boolean): number {
+  const p = priceOf(model);
   const dollars =
     (u.inputTokens * p.input +
       u.cacheWriteTokens * p.input * CACHE_WRITE_MULTIPLIER +
@@ -158,6 +172,9 @@ function jobMessage(r: ScoreRequest): string {
   return `Company: ${r.company}\nTitle: ${r.title}\n\nJob description:\n${r.jdText}`;
 }
 
+/** The Claude model for a request: the one picked in Settings when the route names Claude, else the default. */
+export const claudeModel = (route: Route | undefined, fallback: string) => (route?.provider === "claude" && route.model ? route.model : fallback);
+
 // ---------------------------------------------------------------------------
 // Real scorer: Anthropic Message Batches API.
 // ---------------------------------------------------------------------------
@@ -171,7 +188,7 @@ export class AnthropicBatchScorer implements Scorer {
       requests: requests.map((r) => ({
         custom_id: r.roleId,
         params: {
-          model: this.model,
+          model: claudeModel(r.route, this.model),
           max_tokens: 1024,
           // One structured answer, no tool use: thinking off keeps cost and output stable.
           thinking: { type: "between_tools" },
@@ -196,6 +213,7 @@ export class AnthropicBatchScorer implements Scorer {
     if (batch.processing_status !== "ended") return { status: "pending" };
     const results: ScoreResult[] = [];
     const failedRoleIds: string[] = [];
+    let model: string = this.model;
     for await (const item of await this.client.messages.batches.results(batchId)) {
       if (item.result.type !== "succeeded") {
         failedRoleIds.push(item.custom_id);
@@ -219,9 +237,10 @@ export class AnthropicBatchScorer implements Scorer {
         cacheReadTokens: msg.usage.cache_read_input_tokens ?? 0,
         outputTokens: msg.usage.output_tokens,
       };
-      results.push({ roleId: item.custom_id, ...toScore(parsed), usage, costUsd: costUsd(this.model, usage, true) });
+      model = msg.model;
+      results.push({ roleId: item.custom_id, ...toScore(parsed), usage, costUsd: costUsd(msg.model, usage, true) });
     }
-    return { status: "done", model: this.model, results, failedRoleIds };
+    return { status: "done", model, results, failedRoleIds };
   }
 }
 

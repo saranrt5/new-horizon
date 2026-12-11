@@ -10,7 +10,9 @@ import { US_GEOGRAPHIES } from "../domain";
 import { resumeLines, type Cite, type TailoredOutput } from "./schema";
 import { bankForOutput, buildBank, leadSlot, parseRef, resolveRef, trackFor, type SourceBank } from "./sources";
 import type { JobPatch, SavedLine, TailoringStore } from "./store";
-import { estimateTailorCost, modelFor, type Tailorer, type TailorRequest, type TailorResult } from "./tailorer";
+import { DEFAULT_ROUTES, routeFor, type Matrix } from "../ai/matrix";
+import type { AiProvider } from "../gemini";
+import { estimateTailorCost, type Tailorer, type TailorRequest, type TailorResult } from "./tailorer";
 import { renderDocx, renderMarkdown, renderPdf, whyCompanyText } from "./render";
 import { validateOutput } from "./validate";
 
@@ -62,8 +64,11 @@ export async function stopTailoring(deps: TailorDeps): Promise<number> {
   return stopped;
 }
 
-/** `only`: send just these roles (Tailor again with a chosen model); the daily limit and cap still apply. */
-export async function runTailorSubmit(deps: TailorDeps, only?: string[]): Promise<SubmitSummary> {
+/**
+ * `only`: send just these roles (Tailor again); `pin` sends them to that provider instead of the one Settings picks for
+ * their region. The daily limit and cap still apply.
+ */
+export async function runTailorSubmit(deps: TailorDeps, only?: string[], pin?: AiProvider): Promise<SubmitSummary> {
   const now = deps.now?.() ?? new Date();
   if (!deps.tailorer) return { status: "skipped", reason: "ANTHROPIC_API_KEY is not set" };
   const sources = await deps.store.getSources();
@@ -76,8 +81,9 @@ export async function runTailorSubmit(deps: TailorDeps, only?: string[]): Promis
   let spend = await deps.store.monthToDateSpendUsd(now);
   const picked: (TailorRequest & { attempt: number; est: number; lead?: number })[] = [];
   let held = 0;
+  const matrix = { tailor: settings.routes ?? DEFAULT_ROUTES } as Matrix;
   for (const t of tasks) {
-    const req = { ...t, model: modelFor(t.geography, settings.models), instructions: settings.instructions };
+    const req = { ...t, ...routeFor(matrix, "tailor", t.geography, pin), instructions: settings.instructions };
     const lead = leadSlot(sources.masters, trackFor(t.title));
     const est = estimateTailorCost(req, buildBank(sources.templateText, sources.masters, lead), settings.prompt?.text);
     const us = !!t.geography && US_GEOGRAPHIES.includes(t.geography);
@@ -91,11 +97,16 @@ export async function runTailorSubmit(deps: TailorDeps, only?: string[]): Promis
   }
   if (picked.length === 0) return { status: "skipped", reason: "monthly AI spend cap reached", heldForBudget: held };
 
-  // One batch per lead master: the cached prompt names the lead, so product and program jobs go separately.
-  const groups = new Map<number | undefined, typeof picked>();
-  for (const p of picked) groups.set(p.lead, [...(groups.get(p.lead) ?? []), p]);
+  // One batch per lead master and route: the cached prompt names the lead, and a batch goes to one provider.
+  // Claude takes a model per request; Gemini and OpenAI one per batch, so their picked models split batches too.
+  const groups = new Map<string, typeof picked>();
+  for (const p of picked) {
+    const k = `${p.lead}|${p.route?.provider}|${p.route?.provider === "claude" ? "" : (p.route?.model ?? "")}`;
+    groups.set(k, [...(groups.get(k) ?? []), p]);
+  }
   const batchIds: string[] = [];
-  for (const [lead, group] of groups) {
+  for (const group of groups.values()) {
+    const lead = group[0].lead;
     // Record the jobs before sending, under a reservation id: a second run that overlaps this one
     // (a cron retry) is refused here, by the unique role + attempt, before it pays for a batch.
     const reservation = `${RESERVED}${now.toISOString()}:${Math.random().toString(36).slice(2)}`;

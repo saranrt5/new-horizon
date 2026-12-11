@@ -1,4 +1,4 @@
-import { isTailorModel } from "../domain";
+import { readMatrix } from "../ai/matrix";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Geography } from "../domain";
 import { monthSpendUsd } from "../spend";
@@ -15,17 +15,14 @@ export class SupabaseTailoringStore implements TailoringStore {
   constructor(private readonly db: SupabaseClient) {}
 
   async getSettings(): Promise<TailoringSettings> {
-    const s = check(await this.db.from("app_settings").select("*").single(), "read settings") as Record<string, number> & { tailor_model_us?: string | null; tailor_model_other?: string | null };
+    const s = check(await this.db.from("app_settings").select("*").single(), "read settings") as Record<string, number>;
     const ins = await this.db.from("tailor_instructions").select("body").order("id", { ascending: false }).limit(1);
     const pr = await this.db.from("tailor_prompts").select("compiled, version").order("id", { ascending: false }).limit(1);
     const saved = pr.data?.[0] as { compiled: string; version: string } | undefined;
     return {
       instructions: (ins.data?.[0]?.body as string | undefined) ?? undefined,
       prompt: saved ? { text: saved.compiled, version: saved.version } : undefined,
-      models: {
-        us: isTailorModel(s.tailor_model_us) ? s.tailor_model_us : undefined,
-        other: isTailorModel(s.tailor_model_other) ? s.tailor_model_other : undefined,
-      },
+      routes: readMatrix(s).tailor,
       monthlySpendCapUsd: Number(s.monthly_spend_cap_usd),
       tailoringThrottleUsd: Number(s.tailoring_throttle_usd),
       dailyTailoringLimit: s.daily_tailoring_limit,

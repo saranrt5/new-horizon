@@ -7,6 +7,7 @@ import { costUsd, hasPrice, RUBRIC, SCORE_SCHEMA, SCORER_PROMPT_VERSION, toScore
 import { jobMessage, systemText, TAILOR_PROMPT_VERSION } from "./tailoring/prompt";
 import { isTailoredOutput, parseJsonReply } from "./tailoring/schema";
 import { bankForPrompt, type SourceBank } from "./tailoring/sources";
+import type { Route } from "./gemini";
 import { MAX_OUTPUT_TOKENS, type TailorCollect, type Tailorer, type TailorRequest, type TailorResult } from "./tailoring/tailorer";
 
 export const OPENAI_DEFAULT_MODEL = "gpt-5-mini";
@@ -84,7 +85,7 @@ class OpenAIBatch {
     private readonly fetchFn: FetchLike,
   ) {}
 
-  async submit(system: string, reqs: { key: string; user: string }[], maxTokens: number): Promise<string> {
+  async submit(system: string, reqs: { key: string; user: string }[], maxTokens: number, model = this.model): Promise<string> {
     const jsonl = reqs
       .map((r) =>
         JSON.stringify({
@@ -92,7 +93,7 @@ class OpenAIBatch {
           method: "POST",
           url: "/v1/chat/completions",
           body: {
-            model: this.model,
+            model,
             messages: [
               { role: "system", content: system },
               { role: "user", content: r.user },
@@ -146,8 +147,21 @@ const parse = (t: string | null): unknown => {
   }
 };
 
-/** Billing is by the model we asked for; a dated snapshot name in the reply ("gpt-5-mini-2025-08-07") has no price of its own. */
-const billed = (asked: string, replied?: string) => (replied && hasPrice(replied) ? replied : asked);
+/** The model picked in Settings when the batch is routed to OpenAI, else the default. */
+const routed = (requests: { route?: Route }[], fallback: string) => {
+  const r = requests[0]?.route;
+  return r?.provider === "openai" && r.model ? r.model : fallback;
+};
+
+/**
+ * The reply names the model that ran; a dated snapshot ("gpt-5-mini-2025-08-07") is billed as its base model.
+ * One with no price at all is charged at OpenAI's dearest known price (costUsd), never under it.
+ */
+export const billed = (asked: string, replied?: string) => {
+  if (!replied) return asked;
+  const base = replied.replace(/-\d{4}-\d{2}-\d{2}$/, "");
+  return hasPrice(replied) ? replied : hasPrice(base) ? base : replied;
+};
 
 export class OpenAIBatchScorer implements Scorer {
   readonly model: string;
@@ -159,20 +173,22 @@ export class OpenAIBatchScorer implements Scorer {
   }
   submit(requests: ScoreRequest[], mastersText: string) {
     const system = `${RUBRIC}\n\nReply with only one JSON object matching this JSON Schema:\n${JSON.stringify(SCORE_SCHEMA)}\n\nMaster resumes (the only evidence):\n\n${mastersText}`;
-    return this.batch.submit(system, requests.map((r) => ({ key: r.roleId, user: jobMessage(r) })), 4096);
+    return this.batch.submit(system, requests.map((r) => ({ key: r.roleId, user: jobMessage(r) })), 4096, routed(requests, this.model));
   }
   async collect(batchId: string): Promise<CollectResult> {
     const lines = await this.batch.collect(batchId);
     if (!lines) return { status: "pending" };
     const results: ScoreResult[] = [];
     const failedRoleIds: string[] = [];
+    let ran = this.model;
     for (const l of lines) {
       const parsed = parse(l.text);
       const model = billed(this.model, l.model);
+      ran = model;
       if (!parsed) failedRoleIds.push(l.key);
       else results.push({ roleId: l.key, ...toScore(parsed), usage: l.usage, costUsd: costUsd(model, l.usage, true) });
     }
-    return { status: "done", model: this.model, results, failedRoleIds };
+    return { status: "done", model: ran, results, failedRoleIds };
   }
 }
 
@@ -184,7 +200,7 @@ export class OpenAIBatchTailorer implements Tailorer {
   }
   submit(requests: TailorRequest[], bank: SourceBank, prompt?: string) {
     const system = `${systemText(prompt)}\n\nMaster resumes, numbered by line (the only evidence):\n\n${bankForPrompt(bank)}`;
-    return this.batch.submit(system, requests.map((r) => ({ key: r.roleId, user: jobMessage(r) })), MAX_OUTPUT_TOKENS);
+    return this.batch.submit(system, requests.map((r) => ({ key: r.roleId, user: jobMessage(r) })), MAX_OUTPUT_TOKENS, routed(requests, this.model));
   }
   async collect(batchId: string): Promise<TailorCollect> {
     const lines = await this.batch.collect(batchId);

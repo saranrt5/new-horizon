@@ -5,7 +5,7 @@ import { importPilotMarkdown } from "./import-md";
 import { MAX_ATTEMPTS, resetStuckRoles, runTailorCollect, runTailorSubmit, stopTailoring } from "./pipeline";
 import { docxName, fmtDates, layoutAudit, renderDocx, renderMarkdown, renderPdf } from "./render";
 import { MemoryTailoringStore, type MemRole } from "./store-memory";
-import { estimateTailorCost, MockTailorer, mockOutput, modelFor } from "./tailorer";
+import { estimateTailorCost, MockTailorer, mockOutput } from "./tailorer";
 import { validateOutput } from "./validate";
 
 const role = (id: string, geography: MemRole["geography"], queueRank: number): MemRole => ({
@@ -20,13 +20,6 @@ function setup(roles: MemRole[]) {
 }
 
 describe("model routing and cost", () => {
-  it("uses Sonnet 5.5 for US roles and Haiku 5.5 elsewhere", () => {
-    expect(modelFor("bay_area")).toBe("claude-sonnet-5-5");
-    expect(modelFor("usa")).toBe("claude-sonnet-5-5");
-    expect(modelFor("chennai")).toBe("claude-haiku-5-5");
-    expect(modelFor(null)).toBe("claude-haiku-5-5");
-  });
-
   it("budgets the worst case: a few cents to ~20 cents per US resume, much less elsewhere", () => {
     const b = bank();
     const us = estimateTailorCost({ roleId: "a", company: "", title: "", jdText: JD, model: "claude-sonnet-5-5" }, b);
@@ -100,11 +93,29 @@ describe("render", () => {
 });
 
 describe("daily tailoring run", () => {
-  it("tailors with the models picked in Settings for US and other regions", async () => {
+  it("tailors with the models picked in Settings for US and other regions, Claude roles in one batch", async () => {
     const { store, tailorer, deps } = setup([role("us1", "usa", 1), role("in1", "chennai", 2)]);
-    store.settings.models = { us: "claude-opus-5-5", other: "claude-sonnet-5-5" };
+    store.settings.routes = { us: { provider: "claude", model: "claude-opus-5-5" }, intl: { provider: "claude", model: "claude-haiku-5-5" } };
     await runTailorSubmit(deps);
-    expect(tailorer.submitted[0].map((r) => r.model)).toEqual(["claude-opus-5-5", "claude-sonnet-5-5"]);
+    expect(tailorer.submitted).toHaveLength(1);
+    expect(tailorer.submitted[0].map((r) => [r.model, r.route])).toEqual([
+      ["claude-opus-5-5", { provider: "claude", model: "claude-opus-5-5" }],
+      ["claude-haiku-5-5", { provider: "claude", model: "claude-haiku-5-5" }],
+    ]);
+  });
+
+  it("sends each region to its own provider, one batch per provider, and Tailor again can pin one", async () => {
+    const { store, tailorer, deps } = setup([role("us1", "usa", 1), role("in1", "chennai", 2)]);
+    store.settings.routes = { us: { provider: "claude", model: null }, intl: { provider: "gemini", model: "gemini-3.5-flash-lite" } };
+    await runTailorSubmit(deps);
+    expect(tailorer.submitted.map((b) => b.map((r) => [r.roleId, r.route?.provider, r.model]))).toEqual([
+      [["us1", "claude", "claude-sonnet-5-5"]],
+      [["in1", "gemini", "gemini-3.5-flash-lite"]],
+    ]);
+    const pinned = setup([role("in2", "chennai", 1)]);
+    pinned.store.settings.routes = store.settings.routes;
+    await runTailorSubmit(pinned.deps, ["in2"], "claude");
+    expect(pinned.tailorer.submitted[0].map((r) => [r.route, r.model])).toEqual([[{ provider: "claude" }, "claude-haiku-5-5"]]);
   });
 
   it("tailors with the saved prompt and labels each resume with the prompt that wrote it", async () => {

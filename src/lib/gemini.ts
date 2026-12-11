@@ -3,7 +3,6 @@
  * (credits gone, quota, outage, model not offered move it on; a malformed request does not). Batch ids tell the providers
  * apart when results are collected: Gemini "batches/" (paid key "paid:batches/"), OpenAI "batch_", Claude "msgbatch_".
  */
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { GoogleGenAI, type BatchJob, type GenerateContentResponse } from "@google/genai";
 import { costUsd, RUBRIC, SCORE_SCHEMA, SCORER_PROMPT_VERSION, toScore, type CollectResult, type ScoreRequest, type ScoreResult, type Scorer, type Usage } from "./discovery/scorer";
 import { jobMessage, systemText } from "./tailoring/prompt";
@@ -125,6 +124,19 @@ const parse = (t: string | null): unknown => {
   }
 };
 
+/**
+ * The models a Gemini key tries for a batch. A model picked in Settings goes first (the free tier still falls back to its
+ * other model); the paid key only sends its own model, so a free-tier pick is never billed on it.
+ */
+export function pickModels(own: string[], paid: boolean, requests: { route?: Route }[]): string[] {
+  const r = requests[0]?.route;
+  const pin = r?.provider === "gemini" ? r.model : undefined;
+  if (!pin) return own;
+  if (own.includes(pin)) return [pin, ...own.filter((m) => m !== pin)];
+  if (paid) throw new Error(`model ${pin} is not sent with the paid Gemini key`);
+  return [pin];
+}
+
 export class GeminiBatchScorer implements Scorer {
   readonly model = GEMINI_HYDROGEN;
   readonly promptVersion = SCORER_PROMPT_VERSION;
@@ -137,7 +149,7 @@ export class GeminiBatchScorer implements Scorer {
   submit(requests: ScoreRequest[], mastersText: string): Promise<string> {
     const system = `${RUBRIC}\n\nReply with only one JSON object matching this JSON Schema:\n${JSON.stringify(SCORE_SCHEMA)}\n\nMaster resumes (the only evidence):\n\n${mastersText}`;
     const reqs = requests.map((r) => ({ key: r.roleId, user: `Company: ${r.company}\nTitle: ${r.title}\n\nJob description:\n${r.jdText}` }));
-    return submitBatch(this.ai, this.models, "new-horizon scoring", system, reqs, 8192).then((n) => this.tag + n); // 8192: room for default thinking, thinkingLevel is no longer sent
+    return submitBatch(this.ai, pickModels(this.models, !!this.tag, requests), "new-horizon scoring", system, reqs, 8192).then((n) => this.tag + n); // 8192: room for default thinking, thinkingLevel is no longer sent
   }
 
   async collect(batchId: string): Promise<CollectResult> {
@@ -167,7 +179,7 @@ export class GeminiBatchTailorer implements Tailorer {
   submit(requests: TailorRequest[], bank: SourceBank, prompt?: string): Promise<string> {
     const system = `${systemText(prompt)}\n\nMaster resumes, numbered by line (the only evidence):\n\n${bankForPrompt(bank)}`;
     const reqs = requests.map((r) => ({ key: r.roleId, user: jobMessage(r) }));
-    return submitBatch(this.ai, this.models, "new-horizon tailoring", system, reqs, MAX_OUTPUT_TOKENS).then((n) => this.tag + n);
+    return submitBatch(this.ai, pickModels(this.models, !!this.tag, requests), "new-horizon tailoring", system, reqs, MAX_OUTPUT_TOKENS).then((n) => this.tag + n);
   }
 
   async collect(batchId: string): Promise<TailorCollect> {
@@ -192,22 +204,15 @@ type Batcher<A extends unknown[], C> = { submit(...a: A): Promise<string>; colle
  */
 export const AI_PROVIDERS = ["auto", "gemini", "openai", "claude"] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
+/** Where one batch goes (Settings > AI models matrix): a provider, and the model picked for it (unset: that provider's default). */
+export interface Route {
+  provider: AiProvider;
+  model?: string;
+}
 export type ProviderMode = () => Promise<AiProvider>;
 type Layer = "gemini" | "openai";
 const AUTO: ProviderMode = async () => "auto";
 const LABEL: Record<Layer, string> = { gemini: "Gemini", openai: "OpenAI" };
-
-/**
- * Reads the setting at submit time, so a change applies from the next run. `task` reads score_provider or tailor_provider,
- * which fall back to ai_provider; auto if unset or unreadable.
- */
-export const aiProvider =
-  (db: SupabaseClient, task?: "score" | "tailor"): ProviderMode =>
-  async () => {
-    const { data } = await db.from("app_settings").select("*").single();
-    const v = (task && data?.[`${task}_provider`]) || data?.ai_provider;
-    return AI_PROVIDERS.includes(v) ? v : "auto";
-  };
 
 /**
  * A request the provider found malformed (400/422 that is not about the model, quota or billing): another provider would
@@ -219,6 +224,9 @@ export function isRequestError(e: unknown): boolean {
 }
 
 const layerOf = (b: unknown): Layer | null => ((b as { layer?: Layer })?.layer ?? null);
+
+/** A batch's own route wins over the chain's mode (every batch the pipelines send carries one). */
+const modeOf = async (requests: { route?: Route }[], mode: ProviderMode) => requests[0]?.route?.provider ?? (await mode());
 
 async function submitLayer<A extends unknown[]>(first: Batcher<A, unknown>, fallback: Batcher<A, unknown>, args: A, mode: AiProvider, layer: Layer): Promise<string> {
   if (mode !== "auto" && mode !== layer) return fallback.submit(...args);
@@ -247,7 +255,7 @@ export class GeminiFirstScorer implements Scorer {
     this.model = claude.model;
   }
   async submit(requests: ScoreRequest[], mastersText: string) {
-    return submitLayer(this.gemini, this.claude, [requests, mastersText], await this.mode(), this.layer);
+    return submitLayer(this.gemini, this.claude, [requests, mastersText], await modeOf(requests, this.mode), this.layer);
   }
   collect(batchId: string) {
     return (this.owns(batchId) ? this.gemini : this.claude).collect(batchId);
@@ -266,8 +274,10 @@ export class GeminiFirstTailorer implements Tailorer {
     readonly layer: Layer = "gemini",
   ) {}
   async submit(requests: TailorRequest[], bank: SourceBank, prompt?: string) {
-    if (!this.sendToGemini) return this.claude.submit(requests, bank, prompt);
-    return submitLayer(this.gemini, this.claude, [requests, bank, prompt], await this.mode(), this.layer);
+    const mode = await modeOf(requests, this.mode);
+    // A batch routed to this provider by name is sent even with Gemini tailoring off.
+    if (!this.sendToGemini && mode !== this.layer) return this.claude.submit(requests, bank, prompt);
+    return submitLayer(this.gemini, this.claude, [requests, bank, prompt], mode, this.layer);
   }
   collect(batchId: string) {
     return (this.owns(batchId) ? this.gemini : this.claude).collect(batchId);
@@ -297,7 +307,7 @@ export function geminiFirstScorer(claude: Scorer, mode: ProviderMode = AUTO): Sc
 function onlyWhenAllowed<T extends { submit(...a: never[]): Promise<string> }>(claude: T, mode: ProviderMode): T {
   return Object.assign(Object.create(claude), {
     async submit(...a: Parameters<T["submit"]>) {
-      const m = await mode();
+      const m = await modeOf((a[0] ?? []) as { route?: Route }[], mode);
       if (m === "gemini" || m === "openai") throw new Error(`The AI provider is set to ${LABEL[m]} only, but no ${LABEL[m]} key is set`);
       return claude.submit(...a);
     },
