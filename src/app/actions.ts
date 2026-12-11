@@ -7,6 +7,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { draft } from "@/lib/ai/draft";
 import { SupabaseStore } from "@/lib/discovery/store-supabase";
 import { STAGES } from "@/lib/tracking/loop-db";
+import { extractSourceText, MAX_SOURCE_BYTES } from "@/lib/tailoring/extract";
+import { parseMaster, parseRoles, parseTemplate } from "@/lib/tailoring/sources";
 import { compilePrompt, excludedSections, DEFAULT_PROMPT, MAX_PROMPT_CHARS } from "@/lib/tailoring/prompt-graph";
 import { TAILOR_PROMPT_VERSION } from "@/lib/tailoring/prompt";
 import { isTailorModel } from "@/lib/domain";
@@ -387,6 +389,57 @@ export async function saveApiKeyAction(fd: FormData): Promise<ActionResult> {
     return redeployed
       ? `${PROVIDER_NAME[p]} key …${tail} saved in Vercel. The app is redeploying and uses it in about a minute.${note}`
       : `${PROVIDER_NAME[p]} key …${tail} saved in Vercel. Redeploy the app in Vercel to start using it.${note}`;
+  });
+}
+
+/** Agreed per-slot rules: master 2 wins conflicts; master 1's sole facts get flagged; master 3 never carries numbers. */
+const SLOT_RULES: Record<number, { precedence: number; flag_sole_facts: boolean; no_numbers: boolean }> = {
+  1: { precedence: 2, flag_sole_facts: true, no_numbers: false },
+  2: { precedence: 1, flag_sole_facts: false, no_numbers: false },
+  3: { precedence: 3, flag_sole_facts: false, no_numbers: true },
+};
+
+/**
+ * Library > Sources: upload the template or a master (PDF, .txt or .md). The text is extracted and checked here,
+ * the file kept in the private resume-sources bucket, and the slot's text replaced. Tailoring reads it from the next run.
+ */
+export async function uploadSourceAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const kind = field(fd, "kind");
+    const slot = Number(field(fd, "slot"));
+    if (!(kind === "template" && slot === 1) && !(kind === "master" && [1, 2, 3].includes(slot))) throw new Error("unknown slot");
+    const file = fd.get("file");
+    if (!(file instanceof File) || file.size === 0) throw new Error("Choose a file first");
+    if (file.size > MAX_SOURCE_BYTES) throw new Error("Keep the file under 5 MB");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const text = (await extractSourceText(file.name, bytes)).trim();
+    const lines = text.split("\n").length;
+    if (lines < 10) throw new Error(`Only ${lines} lines of text came out of ${file.name}. If it is a scanned PDF, export it from the original document instead.`);
+    let found = "";
+    if (kind === "template") {
+      const t = parseTemplate(text);
+      found = `name ${t.name}`;
+    } else {
+      const roles = parseRoles(parseMaster({ slot: slot as 1 | 2 | 3, text, precedence: SLOT_RULES[slot].precedence })).length;
+      if (slot === 2 && roles === 0)
+        throw new Error('Master 2 leads every resume, so it needs job headers like "Senior PM | Company  Sep 2021 - Present". None were found; nothing was saved.');
+      found = `${roles} job header${roles === 1 ? "" : "s"}`;
+    }
+    const sha = createHash("sha256").update(text).digest("hex");
+    const ext = file.name.toLowerCase().slice(file.name.lastIndexOf("."));
+    const path = `${kind}-${slot}/${sha.slice(0, 16)}${ext}`;
+    const up = await db.storage.from("resume-sources").upload(path, bytes, { contentType: file.type || "application/octet-stream", upsert: true });
+    if (up.error) throw new Error(up.error.message);
+    const label = optional(fd, "label").trim().slice(0, 80) || null;
+    const { data: existing } = await db.from("resume_sources").select("id").eq("kind", kind).eq("slot", slot).maybeSingle();
+    const row = { content_text: text, content_sha256: sha, storage_path: path, ...(label ? { label } : {}), notes: `Uploaded ${file.name}` };
+    const { error } = existing
+      ? await db.from("resume_sources").update(row).eq("id", existing.id)
+      : await db.from("resume_sources").insert({ kind, slot, label: label ?? (kind === "template" ? "Resume template" : `Master ${slot}`), ...(kind === "master" ? SLOT_RULES[slot] : {}), ...row });
+    if (error) throw new Error(error.message);
+    revalidatePath("/resumes");
+    return `${kind === "template" ? "Template" : `Master ${slot}`} saved: ${lines} lines, ${found}. Used from the next tailoring run.`;
   });
 }
 

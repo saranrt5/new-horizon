@@ -2606,3 +2606,10 @@ input:not([type="checkbox"]):not([type="radio"]), select, textarea { background:
   .decide .keys { display: none; }
   .decide button.primary { flex: 1 0 100%; order: -1; }
 }
+/* Library > Sources: an upload form under each slot. */
+.source-help { padding: 12px 20px 0; font-size: 13px; }
+.sources li:has(.source-upload) { flex-wrap: wrap; }
+.source-upload { flex: 1 0 100%; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 10px; }
+.source-upload label { display: grid; gap: 4px; font-size: 12px; color: var(--ink-2); min-width: 0; }
+.source-upload input[type="file"] { max-width: 100%; font: inherit; font-size: 13px; }
+input[type="file"]::file-selector-button { margin-right: 10px; height: 32px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
