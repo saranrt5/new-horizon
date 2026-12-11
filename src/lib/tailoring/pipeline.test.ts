@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { bankForOutput, buildBank as buildBankLead, leadSlot, trackFor } from "./sources";
 import { bank, goodOutput, JD, MASTER_2, MASTERS } from "./__fixtures__/fixture";
 import { importPilotMarkdown } from "./import-md";
-import { MAX_ATTEMPTS, resetStuckRoles, runTailorCollect, runTailorSubmit } from "./pipeline";
+import { MAX_ATTEMPTS, resetStuckRoles, runTailorCollect, runTailorSubmit, stopTailoring } from "./pipeline";
 import { docxName, fmtDates, layoutAudit, renderDocx, renderMarkdown, renderPdf } from "./render";
 import { MemoryTailoringStore, type MemRole } from "./store-memory";
 import { estimateTailorCost, MockTailorer, mockOutput, modelFor } from "./tailorer";
@@ -31,8 +32,8 @@ describe("model routing and cost", () => {
     const us = estimateTailorCost({ roleId: "a", company: "", title: "", jdText: JD, model: "claude-sonnet-5-5" }, b);
     const india = estimateTailorCost({ roleId: "a", company: "", title: "", jdText: JD, model: "claude-haiku-5-5" }, b);
     expect(us).toBeGreaterThan(0);
-    expect(us).toBeGreaterThan(0.08); // full 32K output ceiling at batch price
-    expect(us).toBeLessThan(0.2);
+    expect(us).toBeGreaterThan(0.2); // full 64K output ceiling at batch price
+    expect(us).toBeLessThan(0.4);
     expect(india).toBeLessThan(us / 5);
   });
 });
@@ -63,7 +64,7 @@ describe("render", () => {
     expect(pdf.fits).toBe(true);
     expect(pdf.fontSize).toBe(10);
     expect(pdf.pages).toBeLessThanOrEqual(3);
-    // The fixture is short, so the 2.5-page check fails and says to expand.
+    // The fixture is short, so the page check fails and says to expand.
     const target = pdf.layout.checks.at(-1)!;
     expect(target.pass).toBe(false);
     expect(target.note).toMatch(/under target/);
@@ -71,12 +72,13 @@ describe("render", () => {
     expect(pdf.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("passes the page target only at 2.5 pages", () => {
+  it("passes 2.5 to 3 pages, never more than 3", () => {
     const target = (p: number, f: number) => layoutAudit(p, f).checks.at(-1)!;
     expect(target(3, 0.5).pass).toBe(true);
+    expect(target(3, 1).pass).toBe(true);
     expect(layoutAudit(3, 0.5).pages).toBe(2.5);
-    expect(target(3, 0.8).note).toMatch(/over target/);
-    expect(target(2, 0.9).note).toMatch(/under target/);
+    expect(target(4, 0.2).note).toMatch(/over the limit/);
+    expect(target(2, 0.5).note).toMatch(/under target/);
   });
 
   it("writes the same resume as a Word file", async () => {
@@ -121,6 +123,15 @@ describe("daily tailoring run", () => {
     const [a, b] = await Promise.all([runTailorCollect(deps), runTailorCollect(deps)]);
     expect(a.saved + b.saved).toBe(2);
     expect(store.resumes.map((r) => r.roleId).sort()).toEqual(["in1", "us1"]);
+  });
+
+  it("Stop cancels what is out: nothing is saved and the roles keep both tries", async () => {
+    const { store, deps } = setup([role("us1", "usa", 1)]);
+    await runTailorSubmit(deps);
+    expect(await stopTailoring(deps)).toBe(1);
+    expect(await runTailorCollect(deps)).toMatchObject({ saved: 0 });
+    expect(store.jobs.map((j) => j.status)).toEqual(["retired"]);
+    expect((await store.rolesToTailor(10, 2)).map((t) => t.roleId)).toEqual(["us1"]);
   });
 
   it("tailors queued roles, checks them and stores a generic-name PDF with sourced lines", async () => {
@@ -191,7 +202,7 @@ describe("daily tailoring run", () => {
 
   it("counts a batch that is sent but not collected against the cap", async () => {
     const { store, deps } = setup([role("us1", "usa", 1)]);
-    store.spend = 89.8;
+    store.spend = 89.6;
     expect(await runTailorSubmit(deps)).toMatchObject({ status: "submitted", roles: 1 });
     store.roles.push(role("us2", "usa", 2));
     expect(await runTailorSubmit(deps)).toMatchObject({ status: "skipped", heldForBudget: 1 });
@@ -309,4 +320,23 @@ it("never selects or sends work when tailoring is paused at zero", async () => {
   store.settings.dailyTailoringLimit = 0;
   store.rolesToTailor = async () => { throw Error("unexpected selection"); };
   expect(await runTailorSubmit(deps)).toEqual({status:"nothing_to_do"});
+});
+
+describe("lead master by role type", () => {
+  const T = "Saran\nsaran@example.com\n";
+  const m = (slot: 1 | 2 | 3, title: string, precedence: number) => ({ slot, precedence, noNumbers: slot === 3, text: `${title} | Acme  Sep 2021 - Present\nSunnyvale, CA\n- Shipped 3 things\n` });
+  const masters = [m(2, "Technical Program Manager", 1), m(3, "Senior Product Manager", 3)];
+  it("product jobs lead with the product master, program jobs with the program master", () => {
+    expect(trackFor("Staff Product Manager, Growth")).toBe("product");
+    expect(trackFor("Senior Technical Program Manager")).toBe("program");
+    expect(leadSlot(masters, "product")).toBe(3);
+    expect(leadSlot(masters, "program")).toBe(2);
+    const b = buildBankLead(T, masters, 3);
+    expect(b.roles[0].title).toBe("Senior Product Manager");
+    expect(b.preferred.noNumbers).toBe(false);
+  });
+  it("collect finds the lead from the first job the model wrote", () => {
+    expect(bankForOutput(T, masters, { title: "Senior Product Manager", employer: "Acme" }).preferred.slot).toBe(3);
+    expect(bankForOutput(T, masters, { title: "Technical Program Manager", employer: "Acme" }).preferred.slot).toBe(2);
+  });
 });

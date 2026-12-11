@@ -29,6 +29,7 @@ import {
   type CollectSummary,
   resetStuckRoles,
   runTailorCollect,
+  stopTailoring,
   runTailorSubmit,
 } from "@/lib/tailoring/pipeline";
 
@@ -443,6 +444,21 @@ export async function tailorRoleAction(fd: FormData): Promise<ActionResult> {
     if (s?.status === "skipped") throw new Error(`Not sent: ${s.reason}`);
     if (s?.status === "nothing_to_do") throw new Error("Not sent: it already has a resume, is being tailored, or used all its tries");
     return "Sent for tailoring. The progress bar fills as resumes come back.";
+  });
+}
+
+/** Review: stop everything that is tailoring now. Finished resumes still land; the rest are set aside without using a try. */
+export async function stopTailoringAction(): Promise<ActionResult> {
+  return attempt(async () => {
+    const deps = tailoringDeps();
+    const db = getSupabase();
+    if (!deps || !db) throw new Error("Database is not configured");
+    const n = await stopTailoring(deps);
+    const c = await runTailorCollect(deps).catch(() => null);
+    if (c && c.saved + c.failed + c.invalid > 0) await attachCollect(db, c).catch(() => undefined);
+    revalidatePath("/review");
+    revalidatePath("/");
+    return n ? `Stopped ${n === 1 ? "1 batch" : `${n} batches`}. Resumes already written will still show up.` : "Nothing was tailoring.";
   });
 }
 

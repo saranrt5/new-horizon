@@ -384,8 +384,8 @@ export function validateOutput(bank: SourceBank, o: TailoredOutput, jdText: stri
   if (dropWhy) warnings.push(...whyErrors.map((e) => ({ ...e, message: `${e.message} (why-company answer left out)` })));
   else flags.push(...whyFlags);
 
-  if (wordCount > 1450) warnings.push({ code: "long", path: "", message: `${wordCount} words; 2.5 pages fit about 1,150-1,350` });
-  if (wordCount < 1000) warnings.push({ code: "short", path: "", message: `${wordCount} words; 2.5 pages fit about 1,150-1,350` });
+  if (wordCount > 1650) warnings.push({ code: "long", path: "", message: `${wordCount} words; 3 pages fit about 1,150-1,550` });
+  if (wordCount < 1000) warnings.push({ code: "short", path: "", message: `${wordCount} words; 3 pages fit about 1,150-1,550` });
   if (o.why_company.length > 0 && (whyWordCount < 100 || whyWordCount > 200)) {
     warnings.push({ code: "why_length", path: "why_company", message: `${whyWordCount} words; aim for 120-180` });
   }

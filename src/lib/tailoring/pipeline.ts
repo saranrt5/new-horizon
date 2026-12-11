@@ -3,12 +3,12 @@
  *   submit  - tailor every queued role that has no resume yet, in one batch,
  *             within the monthly cap ($75 throttle: US only past it; $90 stop);
  *   collect - when the batch ends, check every line against the masters,
- *             render the PDF (aiming at 2.5 pages) and store it for the user's review.
+ *             render the PDF (3 pages at most) and store it for the user's review.
  * Nothing here approves a resume or submits an application: the user does both.
  */
 import { US_GEOGRAPHIES } from "../domain";
 import { resumeLines, type Cite, type TailoredOutput } from "./schema";
-import { buildBank, parseRef, resolveRef, type SourceBank } from "./sources";
+import { bankForOutput, buildBank, leadSlot, parseRef, resolveRef, trackFor, type SourceBank } from "./sources";
 import type { JobPatch, SavedLine, TailoringStore } from "./store";
 import { estimateTailorCost, modelFor, type Tailorer, type TailorRequest, type TailorResult } from "./tailorer";
 import { renderDocx, renderMarkdown, renderPdf, whyCompanyText } from "./render";
@@ -47,24 +47,39 @@ export async function resetStuckRoles(deps: TailorDeps): Promise<number> {
   return stuck.length;
 }
 
+/**
+ * Stop (a person pressed it): cancel every batch still out. Requests not yet started never run and cost nothing;
+ * resumes already written still land on the next collect. Returns how many batches were stopped.
+ */
+export async function stopTailoring(deps: TailorDeps): Promise<number> {
+  let stopped = 0;
+  for (const id of await deps.store.pendingBatchIds()) {
+    if (id.startsWith(RESERVED)) await deps.store.dropBatch(id);
+    else if (deps.tailorer?.cancel) await deps.tailorer.cancel(id);
+    else continue;
+    stopped++;
+  }
+  return stopped;
+}
+
 /** `only`: send just these roles (Tailor again with a chosen model); the daily limit and cap still apply. */
 export async function runTailorSubmit(deps: TailorDeps, only?: string[]): Promise<SubmitSummary> {
   const now = deps.now?.() ?? new Date();
   if (!deps.tailorer) return { status: "skipped", reason: "ANTHROPIC_API_KEY is not set" };
   const sources = await deps.store.getSources();
   if (!sources) return { status: "skipped", reason: "load the resume template and at least one master first" };
-  const bank = buildBank(sources.templateText, sources.masters);
   const settings = await deps.store.getSettings();
   if (settings.dailyTailoringLimit <= 0) return { status: "nothing_to_do" };
   const tasks = (await deps.store.rolesToTailor(only ? 500 : settings.dailyTailoringLimit, MAX_ATTEMPTS)).filter((t) => !only || only.includes(t.roleId)).slice(0, settings.dailyTailoringLimit);
   if (tasks.length === 0) return { status: "nothing_to_do" };
 
   let spend = await deps.store.monthToDateSpendUsd(now);
-  const picked: (TailorRequest & { attempt: number; est: number })[] = [];
+  const picked: (TailorRequest & { attempt: number; est: number; lead?: number })[] = [];
   let held = 0;
   for (const t of tasks) {
     const req = { ...t, model: modelFor(t.geography, settings.models), instructions: settings.instructions };
-    const est = estimateTailorCost(req, bank, settings.prompt?.text);
+    const lead = leadSlot(sources.masters, trackFor(t.title));
+    const est = estimateTailorCost(req, buildBank(sources.templateText, sources.masters, lead), settings.prompt?.text);
     const us = !!t.geography && US_GEOGRAPHIES.includes(t.geography);
     const limit = us ? settings.monthlySpendCapUsd : Math.min(settings.tailoringThrottleUsd, settings.monthlySpendCapUsd);
     if (spend + est > limit) {
@@ -72,29 +87,36 @@ export async function runTailorSubmit(deps: TailorDeps, only?: string[]): Promis
       continue;
     }
     spend += est;
-    picked.push({ ...req, est });
+    picked.push({ ...req, est, lead });
   }
   if (picked.length === 0) return { status: "skipped", reason: "monthly AI spend cap reached", heldForBudget: held };
 
-  // Record the jobs before sending, under a reservation id: a second run that overlaps this one
-  // (a cron retry) is refused here, by the unique role + attempt, before it pays for a batch.
-  const reservation = `${RESERVED}${now.toISOString()}:${Math.random().toString(36).slice(2)}`;
-  try {
-    const promptVersion = settings.prompt?.version ?? deps.tailorer.promptVersion;
-    await deps.store.startJobs(reservation, picked.map((p) => ({ roleId: p.roleId, model: p.model, attempt: p.attempt, estimatedCostUsd: p.est, promptVersion })), now);
-  } catch (e) {
-    // Only the role + attempt conflict means another run has them; any other error is a real failure.
-    if (!/tailoring_jobs_role_attempt_unique/.test((e as Error).message)) throw e;
-    return { status: "skipped", reason: "another tailor run is already sending these roles" };
+  // One batch per lead master: the cached prompt names the lead, so product and program jobs go separately.
+  const groups = new Map<number | undefined, typeof picked>();
+  for (const p of picked) groups.set(p.lead, [...(groups.get(p.lead) ?? []), p]);
+  const batchIds: string[] = [];
+  for (const [lead, group] of groups) {
+    // Record the jobs before sending, under a reservation id: a second run that overlaps this one
+    // (a cron retry) is refused here, by the unique role + attempt, before it pays for a batch.
+    const reservation = `${RESERVED}${now.toISOString()}:${Math.random().toString(36).slice(2)}`;
+    try {
+      const promptVersion = settings.prompt?.version ?? deps.tailorer.promptVersion;
+      await deps.store.startJobs(reservation, group.map((p) => ({ roleId: p.roleId, model: p.model, attempt: p.attempt, estimatedCostUsd: p.est, promptVersion })), now);
+    } catch (e) {
+      // Only the role + attempt conflict means another run has them; any other error is a real failure.
+      if (!/tailoring_jobs_role_attempt_unique/.test((e as Error).message)) throw e;
+      if (batchIds.length) continue;
+      return { status: "skipped", reason: "another tailor run is already sending these roles" };
+    }
+    try {
+      batchIds.push(await deps.tailorer.submit(group, buildBank(sources.templateText, sources.masters, lead), settings.prompt?.text));
+    } catch (e) {
+      await deps.store.dropBatch(reservation);
+      throw e;
+    }
+    await deps.store.renameBatch(reservation, batchIds[batchIds.length - 1]);
   }
-  let batchId: string;
-  try {
-    batchId = await deps.tailorer.submit(picked, bank, settings.prompt?.text);
-  } catch (e) {
-    await deps.store.dropBatch(reservation);
-    throw e;
-  }
-  await deps.store.renameBatch(reservation, batchId);
+  const batchId = batchIds.join(",");
   const est = picked.reduce((s, p) => s + p.est, 0);
   return { status: "submitted", batchId, roles: picked.length, heldForBudget: held, estimatedCostUsd: Number(est.toFixed(4)) };
 }
@@ -148,6 +170,8 @@ async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult
   const existing = await deps.store.resumeIdFor(r.roleId);
   if (existing) return { status: "done", tailoredResumeId: existing };
   // "api: " marks a provider failure, so a retired try can still be told apart from a fact-check miss.
+  // Stopped by the person: set aside, so it doesn't use up one of the role's two tries.
+  if (!r.output && /^batch canceled/.test(r.error ?? "")) return { status: "retired", errors: ["stopped before it was written"] };
   if (!r.output) return { status: "failed", errors: [`api: ${r.error ?? "no output"}`] };
   const report = validateOutput(bank, r.output, await deps.store.jdText(r.roleId), minSupport);
   const errors = report.errors.map((e) => `${e.path}: ${e.message}`);
@@ -156,7 +180,7 @@ async function processResult(deps: TailorDeps, bank: SourceBank, r: TailorResult
   const draft = report.dropWhy ? { ...r.output, why_company: [] } : r.output;
   const pdf = await renderPdf(bank, draft);
   if (!pdf.fits) {
-    return { status: "invalid", errors: [`too long: ${pdf.layout.pages} pages; the target is 2.5. Cut about ${Math.round(report.wordCount * (1 - 2.5 / pdf.layout.pages))} words per the 3C cut order`] };
+    return { status: "invalid", errors: [`too long: ${pdf.layout.pages} pages; the limit is 3. Cut about ${Math.round(report.wordCount * (1 - 3 / pdf.layout.pages))} words per the 3C cut order`] };
   }
   // Section H travels with the resume so Review can show it.
   const out = { ...draft, layout: pdf.layout };
@@ -191,7 +215,6 @@ export async function runTailorCollect(deps: TailorDeps): Promise<CollectSummary
   if (batchIds.length === 0) return sum;
   const sources = await deps.store.getSources();
   if (!sources) return sum;
-  const bank = buildBank(sources.templateText, sources.masters);
   const { factCheckMinSupport } = await deps.store.getSettings();
 
   for (const batchId of batchIds) {
@@ -219,6 +242,7 @@ export async function runTailorCollect(deps: TailorDeps): Promise<CollectSummary
       // Another collector (the 5-minute job, Collect now, an open Review page) may be on this batch too: one saves each result.
       if (!(await deps.store.claimJob(batchId, r.roleId, now))) continue;
       try {
+        const bank = bankForOutput(sources.templateText, sources.masters, r.output?.experience?.[0]);
         const patch = await processResult(deps, bank, r, factCheckMinSupport, promptVersion);
         // Cost is logged in the same step that closes the job, so it is counted once.
         await deps.store.logUsage([{ roleId: r.roleId, model: r.model, usage: r.usage, costUsd: r.costUsd }]);

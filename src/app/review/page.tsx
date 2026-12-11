@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { firstDraftAction, approveAction, clearQueueAction, retailorAction, skipAction, tailorRoleAction } from "../actions";
+import { firstDraftAction, approveAction, clearQueueAction, retailorAction, skipAction, stopTailoringAction, tailorRoleAction } from "../actions";
 import { diffLine, sourceLines, summarize, type DiffRow } from "@/lib/review/diff";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ActionForm, PendingButton, TailorNowButton } from "../action-form";
@@ -239,6 +239,9 @@ export default async function ReviewPage({
               <>
                 <i className="spinner" aria-hidden="true" />
                 {live ? <LiveTailoring initial={live} models={modelWords(busy.models).replace(/^ on /, "") || "the AI"} /> : null}
+                <ActionForm action={stopTailoringAction}>
+                  <PendingButton label="Stop tailoring" busy="Stopping…" className="button danger" />
+                </ActionForm>
               </>
             ) : (
               <>
