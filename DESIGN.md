@@ -99,7 +99,11 @@ Source: Figma Make "Job Search Tracker App", Option 02. Supersedes the sage/ever
   border #E6E0D5, ink #1B1712 / #595045 / #74695C, accent #8C6226 on tint #F2E6D2.
 - Dark (Espresso & Champagne Bronze): canvas #110F0C, rail #15120F, surface #1A1713, surface-2 #231F19, hero #2B2318,
   border #322C24, ink #F5F1EA / #C9BFB1 / #9B9184, accent #D6A55B (text on it #1B1306) on tint #3A2D1A.
-- Type: Plus Jakarta Sans; IBM Plex Mono for money, counts and codes. Radius 16 cards, 12 buttons and nav items.
+- Type (Dec 10, replaces Plus Jakarta / IBM Plex): Apple system fonts, SF Pro (-apple-system) and SF Mono (ui-monospace)
+  for money, counts and codes; no web fonts. macOS text styles on desktop: body 13, callout 12, subheadline 11,
+  title 3 15, title 2 17, title 1 22, large title 26 (page titles). Phones follow iOS: body 15, fields 16, titles 28.
+  No custom letter-spacing: SF tracks itself. Sidebar section headers in sentence case, as in macOS.
+  Radius 16 cards, 12 buttons and nav items.
 - Theme: follows the system until Light or Dark is picked (sidebar, or More on phones); saved per browser.
 - Shell: brand block, "Add role or extract", nav grouped Daily flow / Workspace. Phones keep 4 tabs + More.
 - Tokens `--teal*` keep their names but are the bronze accent. Green is kept muted for "good" states (the Figma has none).

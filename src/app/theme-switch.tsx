@@ -10,13 +10,19 @@ export const THEME_SCRIPT = `try{var t=localStorage.getItem("${KEY}");if(t!=="li
 
 export function ThemeSwitch() {
   const [theme, setTheme] = useState<Theme | null>(null);
-  useEffect(() => setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light"), []);
+  useEffect(() => {
+    // Two switches exist (sidebar, phone More menu): both follow the page's data-theme.
+    const read = () => setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+    read();
+    const o = new MutationObserver(read);
+    o.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => o.disconnect();
+  }, []);
   const pick = (t: Theme) => {
     document.documentElement.dataset.theme = t;
     try {
       localStorage.setItem(KEY, t);
     } catch {}
-    setTheme(t);
   };
   return (
     <div className="theme-switch" role="group" aria-label="Theme">
