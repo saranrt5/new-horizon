@@ -8,7 +8,8 @@ import { CommandPalette } from "./command-palette";
 import { Nav } from "./nav";
 import { NotOnToday } from "./not-on-today";
 import { RefreshEvery } from "./refresh-every";
-import { Toaster } from "./action-form";
+import { ActionForm, PendingButton, Toaster } from "./action-form";
+import { pauseAction } from "./actions";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -30,15 +31,15 @@ async function counts(): Promise<Record<string, number>> {
 }
 
 /** Month-to-date AI spend against the cap, for the sidebar meter. A failed read hides the meter. */
-async function spend(): Promise<{ used: number; cap: number } | null> {
+async function spend(): Promise<{ used: number; cap: number; paused: boolean } | null> {
   const db = getSupabase();
   if (!db) return null;
   try {
     const [used, cap] = await Promise.all([
       monthSpendUsd(db, new Date()),
-      db.from("app_settings").select("monthly_spend_cap_usd").single().then((r) => Number(r.data?.monthly_spend_cap_usd ?? 90)),
+      db.from("app_settings").select("monthly_spend_cap_usd, paused").single().then((r) => r.data),
     ]);
-    return { used, cap };
+    return { used, cap: Number(cap?.monthly_spend_cap_usd ?? 90), paused: !!cap?.paused };
   } catch {
     return null;
   }
@@ -77,6 +78,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   <span style={{ width: `${Math.min(100, (100 * ai.used) / ai.cap)}%` }} />
                 </span>
               </Link>
+            ) : null}
+            {ai ? (
+              <ActionForm action={pauseAction} className="side-pause">
+                <input type="hidden" name="paused" value={ai.paused ? "0" : "1"} />
+                <PendingButton label={ai.paused ? "Resume schedule" : "Pause schedule"} busy={ai.paused ? "Resuming…" : "Pausing…"} />
+              </ActionForm>
             ) : null}
           </aside>
           <main className="content" id="main" tabIndex={-1}>

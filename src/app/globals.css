@@ -2538,3 +2538,8 @@ table.outline :is(th, td):is(:nth-child(2), :nth-child(4)) { text-align: left; w
 @media (max-width: 760px) {
   #g-provider .set-control table.data :is(th, td):is(:nth-child(3), :nth-child(4)) { display: none; }
 }
+.key-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.key-form label { display: grid; gap: 4px; }
+.key-form input[type="password"] { min-width: 260px; font-family: "JetBrains Mono", monospace; }
+.side-pause { margin: 8px 12px 0; }
+.side-pause button { width: 100%; }
