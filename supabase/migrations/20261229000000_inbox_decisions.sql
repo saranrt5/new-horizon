@@ -26,6 +26,13 @@ end $$;
 
 revoke execute on function user_queue_role(uuid, date) from public;
 revoke execute on function user_dismiss_role(uuid) from public;
+do $$ begin
+  -- Supabase grants new functions to anon and authenticated by default.
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke execute on function user_queue_role(uuid, date) from anon, authenticated;
+    revoke execute on function user_dismiss_role(uuid) from anon, authenticated;
+  end if;
+end $$;
 
 -- The collector also runs while an upload's scores are out, not only while resumes are being tailored.
 do $$ begin
