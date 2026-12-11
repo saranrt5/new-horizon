@@ -58,7 +58,9 @@ describe("cron routes (Vercel Cron sends Bearer CRON_SECRET)", () => {
   it("does nothing while Settings > Schedule is paused", async () => {
     vi.stubEnv("CRON_SECRET", "s3cret");
     getSupabase.mockReturnValue({ from: () => ({ select: () => ({ maybeSingle: async () => ({ data: { paused: true } }) }) }) });
-    for (const GET of Object.values(crons)) {
+    // The collector is the exception: it fetches work already sent and paid for, and starts nothing new.
+    for (const [name, GET] of Object.entries(crons)) {
+      if (name === "collect") continue;
       const res = await GET(new Request("https://app/api/cron/x", { headers: { authorization: "Bearer s3cret" } }));
       expect(await res.json()).toEqual({ paused: true });
     }

@@ -1,5 +1,5 @@
 import { guardCron, productionDeps } from "@/lib/discovery/cron";
-import { queueFinds } from "@/lib/discovery/pipeline";
+import { collectUploadScores, queueFinds } from "@/lib/discovery/pipeline";
 import { attachCollect } from "@/lib/runs";
 import { getSupabase } from "@/lib/supabase";
 import { submitTailoringNow, tailoringDeps } from "@/lib/tailoring/cron";
@@ -14,14 +14,17 @@ export const maxDuration = 60;
  * Also collects upload scores and queues them (queueFinds). Quiet when nothing finished: no run_log line, no Telegram.
  */
 export async function GET(req: Request) {
-  const stop = await guardCron(req);
+  // Collecting fetches work already sent (and paid for), so it runs while paused; queueing and sending new work do not.
+  const stop = await guardCron(req, { allowPaused: true });
   if (stop) return stop;
   const deps = tailoringDeps();
   if (!deps) return Response.json({ error: "Supabase is not configured" }, { status: 503 });
   const db = getSupabase()!;
+  const paused = !!(await db.from("app_settings").select("paused").maybeSingle()).data?.paused;
   // Uploads: scores that came back join today's queue, and tailoring starts for them.
   const finds = productionDeps();
-  const up = finds ? await queueFinds(finds).catch((e) => (console.error("queue uploads failed", e), null)) : null;
+  if (finds && paused) await collectUploadScores(finds).catch((e) => console.error("collect upload scores failed", e));
+  const up = finds && !paused ? await queueFinds(finds).catch((e) => (console.error("queue uploads failed", e), null)) : null;
   if (up?.queued) await submitTailoringNow().catch((e) => console.error("tailoring uploads failed", e));
   const c = await runTailorCollect(deps);
   if (c.saved + c.failed + c.invalid + c.errors.length === 0) return Response.json(c);

@@ -60,7 +60,7 @@ function Row({ item, selected }: { item: Item; selected: boolean }) {
             ) : null}
             <ActionForm action={handOffAction}>
               <input type="hidden" name="applicationId" value={item.applicationId!} />
-              <PendingButton label="Muse" busy="Handing off…" title="Hand this application to Muse" />
+              <PendingButton label="Send to Muse" busy="Sending…" title="Hand this application to Muse" />
             </ActionForm>
           </>
         )}
@@ -98,8 +98,16 @@ function Cockpit({ item }: { item: Item }) {
             <div><dt>Next action</dt><dd>{item.handedToMuse ? "With Muse" : "Yours"}</dd></div>
             {totals && <div><dt>Résumé score</dt><dd>{totals.before} → {totals.after}</dd></div>}
           </dl>
-          {item.applyUrl && !item.handedToMuse && (
-            <a className="button primary" href={item.applyUrl} target="_blank" rel="noreferrer">Open employer form</a>
+          {!item.handedToMuse && (
+            <div className="cockpit-actions">
+              {item.applyUrl ? <a className="button primary" href={item.applyUrl} target="_blank" rel="noreferrer">Open employer form</a> : null}
+              {item.applicationId ? (
+                <ActionForm action={handOffAction}>
+                  <input type="hidden" name="applicationId" value={item.applicationId} />
+                  <PendingButton label="Send to Muse" busy="Sending…" />
+                </ActionForm>
+              ) : null}
+            </div>
           )}
         </section>
       </div>
@@ -143,7 +151,7 @@ function Cockpit({ item }: { item: Item }) {
         ) : (
           <ActionForm action={handOffAction}>
             <input type="hidden" name="applicationId" value={item.applicationId!} />
-            <PendingButton label="Hand this role to Muse" busy="Handing off…" />
+            <PendingButton label="Send this role to Muse" busy="Sending…" />
           </ActionForm>
         )}
         <ActionForm action={submittedAction}>
@@ -176,6 +184,11 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
         <span>
           <b>{mine.length}</b> yours · <b>{muse.length}</b> with Muse
         </span>
+        {mine.length ? (
+          <ActionForm action={handAllToMuseAction}>
+            <PendingButton label={mine.length === 1 ? "Send it to Muse" : `Send all ${mine.length} to Muse`} busy="Sending…" className="button primary" />
+          </ActionForm>
+        ) : null}
       </TopBar>
       <div className="page">
         <div className="apply-workspace">
@@ -184,9 +197,9 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
             <section className="panel flush" aria-labelledby="mine">
               <div className="panel-head">
                 <h2 id="mine">Yours to submit ({mine.length})</h2>
-                {mine.length > 1 ? (
+                {mine.length ? (
                   <ActionForm action={handAllToMuseAction}>
-                    <PendingButton label={`Hand all ${mine.length} to Muse`} busy="Handing off…" />
+                    <PendingButton label={mine.length === 1 ? "Send it to Muse" : `Send all ${mine.length} to Muse`} busy="Sending…" className="button primary" />
                   </ActionForm>
                 ) : (
                   <span>Select a row to open it</span>

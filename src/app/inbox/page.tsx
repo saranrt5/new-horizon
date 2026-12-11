@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ActionForm, PendingButton } from "../action-form";
-import { addHiringCafeAction, importExtractAction } from "../actions";
+import { addHiringCafeAction, dismissRoleAction, importExtractAction, queueRolesAction } from "../actions";
 import { TopBar } from "../top-bar";
 import { getSupabase } from "@/lib/supabase";
 import { OUTCOMES, type Outcome } from "@/lib/intake/record";
@@ -32,6 +32,23 @@ interface Line {
   reason: string;
 }
 
+/** Where an uploaded row's role is now, and what you can do with it. */
+interface RoleNow {
+  id: string;
+  status: string;
+}
+const norm = (u: string) => u.trim().toLowerCase().replace(/\/+$/, "");
+const STATUS_WORD: Record<string, [string, string]> = {
+  new: ["Waiting for you", "neutral"],
+  filtered: ["Filtered", "attention"],
+  queued: ["In review", "good"],
+  carried_over: ["In review", "good"],
+  skipped: ["Skipped", "neutral"],
+  dropped: ["Dropped", "neutral"],
+  closed: ["Closed", "neutral"],
+};
+const SENDABLE = ["new", "filtered", "skipped", "dropped"];
+
 const when = (d: string) =>
   new Date(d).toLocaleString("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -49,6 +66,16 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     if (filter) q = q.eq("outcome", filter);
     lines = ((await q).data ?? []) as Line[];
   }
+  // Uploads keep the employer link; the role it became is found by that link.
+  const roleByUrl = new Map<string, RoleNow>();
+  const urls = [...new Set(lines.flatMap((l) => (/^https?:\/\//i.test(l.url) ? [l.url.trim(), l.url.trim().replace(/\/+$/, ""), `${l.url.trim().replace(/\/+$/, "")}/`] : [])))];
+  if (db && urls.length)
+    for (let i = 0; i < urls.length; i += 150) {
+      const { data } = await db.from("roles").select("id, status, jd_url").in("jd_url", urls.slice(i, i + 150));
+      for (const r of (data ?? []) as (RoleNow & { jd_url: string })[]) roleByUrl.set(norm(r.jd_url), r);
+    }
+  const roleOf = (l: Line) => roleByUrl.get(norm(l.url));
+  const waiting = lines.map(roleOf).filter((r): r is RoleNow => r?.status === "new");
   const total = (x: Batch) => OUTCOMES.reduce((n, o) => n + (x.counts[o] ?? 0), 0);
 
   return (
@@ -114,6 +141,14 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
           <section className="panel flush" aria-labelledby="rows">
             <div className="panel-head">
               <h2 id="rows">Rows of this upload</h2>
+              {waiting.length ? (
+                <ActionForm action={queueRolesAction}>
+                  {waiting.map((r) => (
+                    <input key={r.id} type="hidden" name="roleId" value={r.id} />
+                  ))}
+                  <PendingButton label={`Send all ${waiting.length} new to Review`} busy="Sending…" className="button primary" />
+                </ActionForm>
+              ) : null}
               <nav className="chips" aria-label="Filter rows">
                 <Link className="chip-button" href={`/inbox?b=${open.id}`} aria-current={!filter ? "true" : undefined}>
                   All {total(open)}
@@ -134,6 +169,10 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                     <th>Place</th>
                     <th>Result</th>
                     <th>Why</th>
+                    <th>Now</th>
+                    <th>
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -157,6 +196,46 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                         <em className={`state ${WORD[l.outcome][1]}`}>{WORD[l.outcome][0]}</em>
                       </td>
                       <td className="wrap">{l.reason}</td>
+                      {(() => {
+                        const r = roleOf(l);
+                        if (!r)
+                          return (
+                            <>
+                              <td className="muted">{l.outcome === "added" || l.outcome === "already_had" ? "–" : "Not stored"}</td>
+                              <td />
+                            </>
+                          );
+                        const [word, tone] = STATUS_WORD[r.status] ?? [r.status, "neutral"];
+                        return (
+                          <>
+                            <td>
+                              {r.status === "queued" || r.status === "carried_over" ? (
+                                <Link href="/review">{word}</Link>
+                              ) : (
+                                <em className={`state ${tone}`}>{word}</em>
+                              )}
+                            </td>
+                            <td className="row-actions">
+                              {SENDABLE.includes(r.status) ? (
+                                <ActionForm action={queueRolesAction}>
+                                  <input type="hidden" name="roleId" value={r.id} />
+                                  <PendingButton
+                                    label={r.status === "filtered" ? "Review anyway" : "Send to review"}
+                                    busy="Sending…"
+                                    className={r.status === "new" ? "button primary" : "button"}
+                                  />
+                                </ActionForm>
+                              ) : null}
+                              {r.status === "new" ? (
+                                <ActionForm action={dismissRoleAction}>
+                                  <input type="hidden" name="roleId" value={r.id} />
+                                  <PendingButton label="Skip" busy="Skipping…" className="button" />
+                                </ActionForm>
+                              ) : null}
+                            </td>
+                          </>
+                        );
+                      })()}
                     </tr>
                   ))}
                 </tbody>

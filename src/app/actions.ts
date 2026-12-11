@@ -392,6 +392,60 @@ export async function saveApiKeyAction(fd: FormData): Promise<ActionResult> {
   });
 }
 
+const ROLE_ID = /^[0-9a-f-]{36}$/i;
+const todayPacific = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+
+/** Inbox: send uploaded roles (filtered or skipped ones too) to today's review queue, recorded as yours. */
+export async function queueRolesAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const ids = fd.getAll("roleId").filter((v): v is string => typeof v === "string" && ROLE_ID.test(v)).slice(0, 500);
+    if (!ids.length) throw new Error("No role to send");
+    const date = todayPacific();
+    let done = 0;
+    const errors: string[] = [];
+    for (const id of ids) {
+      const { error } = await db.rpc("user_queue_role", { p_role: id, p_date: date });
+      if (error) errors.push(error.message);
+      else done++;
+    }
+    revalidatePath("/inbox");
+    revalidatePath("/review");
+    if (!done) throw new Error(errors[0] ?? "Nothing sent");
+    return `${done === 1 ? "Role" : `${done} roles`} sent to Review.${errors.length ? ` ${errors.length} were already there.` : ""} Tailor ${done === 1 ? "it" : "them"} from Review.`;
+  });
+}
+
+/** Inbox: skip a new uploaded role. It stays in the upload's list, marked Skipped, and can still be sent to Review. */
+export async function dismissRoleAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const id = field(fd, "roleId");
+    if (!ROLE_ID.test(id)) throw new Error("unknown role");
+    const { error } = await db.rpc("user_dismiss_role", { p_role: id });
+    if (error) throw new Error(error.message);
+    revalidatePath("/inbox");
+    return "Skipped.";
+  });
+}
+
+/** Review: tailor one role now (the same job as Tailor now, for this role only). */
+export async function tailorRoleAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const id = field(fd, "roleId");
+    if (!ROLE_ID.test(id)) throw new Error("unknown role");
+    const deps = tailoringDeps();
+    const db = getSupabase();
+    if (!deps || !db) throw new Error("Database is not configured");
+    const r = await logRun(db, "tailor", async () => ({ submitted: await runTailorSubmit(deps, [id]) }));
+    revalidatePath("/review");
+    const s = (r as { submitted?: { status?: string; reason?: string } }).submitted;
+    if (s?.status === "skipped") throw new Error(`Not sent: ${s.reason}`);
+    if (s?.status === "nothing_to_do") throw new Error("Not sent: it already has a resume, is being tailored, or used all its tries");
+    return "Sent for tailoring. The progress bar fills as resumes come back.";
+  });
+}
+
 const ANSWER_STATUSES = ["open", "confirmed", "confirmed_no_numbers", "partial"] as const;
 const ANSWER_USE = ["resume", "form", "both"] as const;
 
