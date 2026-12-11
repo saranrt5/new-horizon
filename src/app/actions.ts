@@ -392,6 +392,34 @@ export async function saveApiKeyAction(fd: FormData): Promise<ActionResult> {
   });
 }
 
+const ANSWER_STATUSES = ["open", "confirmed", "confirmed_no_numbers", "partial"] as const;
+const ANSWER_USE = ["resume", "form", "both"] as const;
+
+/** Library > Sources > Answer bank: edit one standing answer. Forms and tailoring read it from the next run. */
+export async function updateAnswerAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const id = field(fd, "id");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("unknown answer");
+    const status = field(fd, "status");
+    const use_in = field(fd, "use_in");
+    if (!(ANSWER_STATUSES as readonly string[]).includes(status) || !(ANSWER_USE as readonly string[]).includes(use_in))
+      throw new Error("unknown status");
+    const answer = optional(fd, "answer").trim().slice(0, 4000) || null;
+    const detail = optional(fd, "detail").trim().slice(0, 2000) || null;
+    if (status !== "open" && !answer) throw new Error("Write an answer, or set the status to Open");
+    const { data, error } = await db
+      .from("answer_bank")
+      .update({ answer, detail, status, use_in, confirmed_at: status === "open" ? null : new Date().toISOString() })
+      .eq("id", id)
+      .select("question_key");
+    if (error) throw new Error(error.message);
+    if (!data?.length) throw new Error("That answer no longer exists");
+    revalidatePath("/resumes");
+    return "Answer saved. Used from the next form fill and tailoring run.";
+  });
+}
+
 /** Agreed per-slot rules: master 2 wins conflicts; master 1's sole facts get flagged; master 3 never carries numbers. */
 const SLOT_RULES: Record<number, { precedence: number; flag_sole_facts: boolean; no_numbers: boolean }> = {
   1: { precedence: 2, flag_sole_facts: true, no_numbers: false },
