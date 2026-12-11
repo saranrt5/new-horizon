@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { firstDraftAction, approveAction, clearQueueAction, retailorAction, skipAction } from "../actions";
+import { firstDraftAction, approveAction, clearQueueAction, retailorAction, skipAction, tailorRoleAction } from "../actions";
 import { diffLine, sourceLines, summarize, type DiffRow } from "@/lib/review/diff";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ActionForm, PendingButton, TailorNowButton } from "../action-form";
@@ -225,6 +225,101 @@ export default async function ReviewPage({
         ) : null}
       </TopBar>
       <div className="page">
+        {waiting.length ? (
+          <div className="strip">
+            <b>
+              {waiting.length} {waiting.length === 1 ? "role is" : "roles are"}{" "}
+              waiting for {waiting.length === 1 ? "its resume" : "resumes"}
+            </b>
+            {busy ? (
+              <>
+                <span role="status">
+                  <i className="spinner" aria-hidden="true" /> {busyLine(busy)}
+                </span>
+                <span className="tailor-progress">
+                  <progress
+                    value={busy.ready + busy.failed}
+                    max={busy.total}
+                    aria-label={`Tailoring: ${busy.ready} of ${busy.total} ready${busy.failed ? `, ${busy.failed} failed` : ""}`}
+                  />
+                  <b>{Math.round((100 * (busy.ready + busy.failed)) / Math.max(busy.total, 1))}%</b>
+                </span>
+                <TailorNowButton label="Collect now" />
+                <RefreshEvery ms={30_000} />
+              </>
+            ) : (
+              <>
+                <span>
+                  Next automatic try {nextTailor ? pt(nextTailor.at) : "tomorrow 7:00 AM"} Pacific
+                </span>
+                <TailorNowButton label={`Tailor all ${waiting.length}`} />
+              </>
+            )}
+            <Link href="/#timeline">See today&apos;s runs</Link>
+          </div>
+        ) : null}
+        {queue.length ? (
+          <section className="panel flush" aria-labelledby="waiting-h">
+            <div className="panel-head">
+              <h2 id="waiting-h">Roles in review · {queue.length}</h2>
+              <span className="muted">
+                {decidable.length} with a resume · {waiting.length} waiting
+              </span>
+            </div>
+            <div className="table-wrap">
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th scope="col">Company</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Region</th>
+                    <th scope="col">Fit</th>
+                    <th scope="col">Resume</th>
+                    <th scope="col">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {queue.map((i) => {
+                    const n = decidable.indexOf(i) + 1;
+                    const st = i.resume ? { text: "Ready", tone: "good-ink", title: undefined } : stateText(states.get(i.roleId));
+                    const sending = !i.resume && states.get(i.roleId)?.status === "pending";
+                    return (
+                      <tr key={i.roleId} aria-current={i === item ? "true" : undefined}>
+                        <td>{i.company}</td>
+                        <td>
+                          <Link href={`/role/${i.roleId}`}>{i.title}</Link>
+                          {i.carriedOver ? <span className="chip tone-attention"> carried over</span> : null}
+                        </td>
+                        <td>{GEO[i.geography ?? ""] ?? "Unknown"}</td>
+                        <td>{i.fitScore ?? "–"}</td>
+                        <td className={st.tone} title={st.title}>
+                          {st.text}
+                        </td>
+                        <td className="row-actions">
+                          {i.resume ? (
+                            <Link className="button" href={`${at_(n)}#resume`}>
+                              Preview
+                            </Link>
+                          ) : sending ? null : (
+                            <ActionForm action={tailorRoleAction}>
+                              <input type="hidden" name="roleId" value={i.roleId} />
+                              <PendingButton label="Tailor" busy="Sending…" />
+                            </ActionForm>
+                          )}
+                          <a href={i.jdUrl} target="_blank" rel="noreferrer">
+                            Job post
+                          </a>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ) : null}
         <nav className="tabs" aria-label="Region">
           {TABS.map(([k, label]) => (
             <Link
@@ -254,7 +349,7 @@ export default async function ReviewPage({
           </div>
         ) : null}
         {item && r ? (
-          <div className="review-grid">
+          <div className="review-grid" id="resume">
             <section className="panel review-summary"><RoleSummary item={item} /></section>
             <ResumePreview resume={r} company={item.company} />
             <div className="review-evidence">
@@ -311,85 +406,12 @@ export default async function ReviewPage({
           <p className="notice">
             {waiting.length
               ? "Nothing to decide yet: every queued role is still waiting for its resume."
-              : "Nothing to review. The next queue is built at 6:00 AM Pacific."}
+              : <>Nothing to review. Send roles from the <Link href="/inbox">Inbox</Link>, or wait for the 6:00 AM Pacific queue.</>}
           </p>
         )}
         {db && !all.length && !(await db.from("tailored_resumes").select("id").eq("prompt_version","tailor-v5.1-prompt-v2").limit(1)).data?.length && (
           <ActionForm action={firstDraftAction}><PendingButton label="Tailor first v2 résumé" busy="Requesting draft…" /></ActionForm>
         )}
-        {waiting.length ? (
-          <div className="strip">
-            <b>
-              {waiting.length} {waiting.length === 1 ? "role is" : "roles are"}{" "}
-              waiting for {waiting.length === 1 ? "its resume" : "resumes"}
-            </b>
-            {busy ? (
-              <>
-                <span role="status">
-                  <i className="spinner" aria-hidden="true" /> {busyLine(busy)}
-                </span>
-                <TailorNowButton label="Collect now" />
-                <RefreshEvery ms={60_000} />
-              </>
-            ) : (
-              <>
-                <span>
-                  Next automatic try {nextTailor ? pt(nextTailor.at) : "tomorrow 7:00 AM"} Pacific
-                </span>
-                <TailorNowButton label="Tailor now" />
-              </>
-            )}
-            <Link href="/#timeline">See today&apos;s runs</Link>
-          </div>
-        ) : null}
-        {waiting.length ? (
-          <section className="panel flush" aria-labelledby="waiting-h">
-            <div className="panel-head">
-              <h2 id="waiting-h">Waiting for a resume · {waiting.length}</h2>
-              <span className="muted">Open a role to tailor or skip it on its own</span>
-            </div>
-            <div className="table-wrap">
-              <table className="data">
-                <thead>
-                  <tr>
-                    <th scope="col">Company</th>
-                    <th scope="col">Role</th>
-                    <th scope="col">Region</th>
-                    <th scope="col">Fit</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Job post</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {waiting.map((i) => (
-                    <tr key={i.roleId}>
-                      <td>{i.company}</td>
-                      <td>
-                        <Link href={`/role/${i.roleId}`}>{i.title}</Link>
-                        {i.carriedOver ? <span className="chip tone-attention"> carried over</span> : null}
-                      </td>
-                      <td>{GEO[i.geography ?? ""] ?? "Unknown"}</td>
-                      <td>{i.fitScore ?? "–"}</td>
-                      {(() => {
-                        const st = stateText(states.get(i.roleId));
-                        return (
-                          <td className={st.tone} title={st.title}>
-                            {st.text}
-                          </td>
-                        );
-                      })()}
-                      <td>
-                        <a href={i.jdUrl} target="_blank" rel="noreferrer">
-                          Open
-                        </a>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        ) : null}
         {queue.length ? (
           <details className="panel danger">
             <summary>Clear the queue</summary>

@@ -125,6 +125,7 @@ export default async function TrackPage({ searchParams }: { searchParams: Promis
         ) : null}
 
         <div className="track-grid">
+          {apps.length ? (
           <div className="lanes">
             {LANES.map(([k, label, statuses]) => {
               const list = apps.filter((x) => (statuses as readonly string[]).includes(x.status));
@@ -154,6 +155,7 @@ export default async function TrackPage({ searchParams }: { searchParams: Promis
               );
             })}
           </div>
+          ) : null}
 
           {picked ? (
             <section className="panel drawer" aria-labelledby="drawer">

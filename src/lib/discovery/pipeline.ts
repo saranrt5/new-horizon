@@ -336,6 +336,9 @@ export async function runScoreNow(deps: PipelineDeps): Promise<{ batchId: string
  * queue, after what is there, so they get tailored today instead of tomorrow. Before today's queue exists the 6 AM run
  * builds it with them first.
  */
+/** Collect finished upload scores without queueing anything (the collector while the schedule is paused). */
+export const collectUploadScores = (deps: PipelineDeps) => collectScores(deps, (deps.now ?? (() => new Date()))());
+
 export async function queueFinds(deps: PipelineDeps): Promise<{ batches: RankReport["batches"]; queued: number }> {
   const now = (deps.now ?? (() => new Date()))();
   const batches = await collectScores(deps, now);
