@@ -7,7 +7,7 @@ import {
   WIDGET_KEYS,
   WIDGETS,
 } from "@/lib/dashboard-widgets";
-import { LIMITS } from "@/lib/settings";
+import { DEFAULT_APPROVAL_MAX, LIMITS } from "@/lib/settings";
 import { ALERT_EVENTS } from "@/lib/telegram";
 import {
   pauseAction,
@@ -168,7 +168,7 @@ export default async function SettingsPage() {
                       min={min}
                       max={max}
                       step={1}
-                      defaultValue={Number(s[k] ?? (k === "weekly_interview_target" ? 3 : min))}
+                      defaultValue={Number(s[k] ?? (k === "weekly_interview_target" ? 3 : k === "approval_added_lines_max" ? DEFAULT_APPROVAL_MAX : min))}
                       required
                     />
                   </label>

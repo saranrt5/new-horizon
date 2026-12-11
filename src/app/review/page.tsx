@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { firstDraftAction, approveAction, clearQueueAction, retailorAction, skipAction, stopTailoringAction, tailorRoleAction } from "../actions";
-import { diffLine, sourceLines, summarize, type DiffRow } from "@/lib/review/diff";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { addedLines, summarize, type DiffRow } from "@/lib/review/diff";
+import { needsApproval } from "@/lib/review/approval";
+import { approvalMax, DEFAULT_APPROVAL_MAX } from "@/lib/settings";
+import { BULK_FORM, BulkApprove } from "./bulk-approve";
 import { ActionForm, PendingButton, TailorNowButton } from "../action-form";
 import { ResumePreview } from "../resume-preview";
 import { GEO, RoleCard, RoleSummary } from "../role-card";
@@ -92,26 +94,8 @@ function Trace({ item }: { item: Item }) {
   );
 }
 
-const DIFF_WORD = { exact: ["Same wording", "good"], tightened: ["Tightened", "neutral"], reframed: ["Reframed", "attention"] } as const;
-
-/** Each line of the resume beside the master lines it cites, with how far it moved and whether its numbers are backed. */
-async function loadDiff(db: SupabaseClient, resumeId: string): Promise<DiffRow[]> {
-  const { data } = await db
-    .from("tailored_bullets")
-    .select("section, position, text, master_line, master_excerpt, master:resume_sources(slot, label, content_text)")
-    .eq("tailored_resume_id", resumeId)
-    .order("section")
-    .order("position");
-  return ((data ?? []) as unknown as { section: string; position: number; text: string; master_line: string; master_excerpt: string; master: { slot: number; label: string | null; content_text: string | null } | null }[]).map((b) =>
-    diffLine({
-      section: b.section,
-      position: b.position,
-      text: b.text,
-      master: b.master?.label || `Master ${b.master?.slot ?? "?"}`,
-      source: sourceLines(b.master?.content_text, b.master_line, b.master_excerpt),
-    }),
-  );
-}
+// "Added": no close counterpart in the cited master line; these count toward the approval threshold.
+const DIFF_WORD = { exact: ["Same wording", "good"], tightened: ["Tightened", "neutral"], reframed: ["Added line", "attention"] } as const;
 
 function Diff({ rows }: { rows: DiffRow[] }) {
   const sum = summarize(rows);
@@ -120,13 +104,13 @@ function Diff({ rows }: { rows: DiffRow[] }) {
       <div className="panel-head">
         <h2 id="diff">Lines against your masters</h2>
         <span>
-          {sum.exact} same · {sum.tightened} tightened · {sum.reframed} reframed
+          {sum.exact} same · {sum.tightened} tightened · {sum.reframed} added
           {sum.unbacked ? <b className="amber"> · {sum.unbacked} with a number not in the source</b> : null}
         </span>
       </div>
       {rows.length === 0 ? <p className="muted">No cited lines saved for this resume.</p> : null}
       {rows.map((r) => (
-        <div key={`${r.section}-${r.position}`} className="diff-row">
+        <div key={`${r.section}-${r.position}`} className={r.status === "reframed" ? "diff-row added" : "diff-row"}>
           <em className={`state ${r.unbackedNumbers.length ? "attention" : DIFF_WORD[r.status][1]}`}>
             {r.unbackedNumbers.length ? "Check number" : DIFF_WORD[r.status][0]}
           </em>
@@ -194,7 +178,17 @@ export default async function ReviewPage({
   // Schedule only: the next tailor cron still ahead today.
   const nextTailor = todayRuns([], new Date()).find((c) => c.job === "tailor" && c.status === "upcoming");
   const r = item?.resume;
-  const diff = db && r ? await loadDiff(db, r.id).catch(() => []) : [];
+  // Every decidable resume's lines: the table shows each one's added-line count, the open one shows its diff.
+  const [diffs, max] = await Promise.all([
+    store.diffs(decidable.map((i) => i.resume!.id)).catch(() => new Map<string, DiffRow[]>()),
+    approvalMax(db).catch(() => DEFAULT_APPROVAL_MAX),
+  ]);
+  const added = (i: Item) => addedLines(diffs.get(i.resume?.id ?? "") ?? []);
+  const approvable = (i: Item) => i.resume?.status === "draft" && !!i.resume.pdfSha256;
+  const readyCount = decidable.filter((i) => approvable(i) && !needsApproval(added(i), max)).length;
+  const heldCount = decidable.filter((i) => approvable(i) && needsApproval(added(i), max)).length;
+  const diff = r ? (diffs.get(r.id) ?? []) : [];
+  const over = item && r ? needsApproval(added(item), max) : false;
   return (
     <>
       <TopBar title="Review">
@@ -262,10 +256,16 @@ export default async function ReviewPage({
                 {decidable.length} with a resume · {waiting.length} waiting
               </span>
             </div>
+            {readyCount + heldCount ? (
+              <BulkApprove ready={readyCount} held={heldCount} rows={decidable.map((i) => i.resume!.id).join()} />
+            ) : null}
             <div className="table-wrap">
               <table className="data">
                 <thead>
                   <tr>
+                    <th scope="col" className="pick-cell">
+                      <span className="sr-only">Select</span>
+                    </th>
                     <th scope="col">Company</th>
                     <th scope="col">Role</th>
                     <th scope="col">Region</th>
@@ -280,10 +280,28 @@ export default async function ReviewPage({
                   {queue.map((i) => {
                     const n = decidable.indexOf(i) + 1;
                     const done = states.get(i.roleId);
-                    const st = i.resume ? (done?.status === "done" ? stateText(done) : { text: "Ready", tone: "good-ink", title: undefined }) : stateText(done);
+                    const n_ = i.resume ? added(i) : 0;
+                    const held = needsApproval(n_, max);
+                    const st = !i.resume
+                      ? stateText(done)
+                      : held
+                        ? { text: `Needs your approval: ${n_} added lines`, tone: "amber", title: `Over the limit of ${max} in Settings: approve it on its own review screen after reading the added lines.` }
+                        : { text: `Ready to approve${done?.status === "done" && done.model ? ` · ${modelName(done.model)}` : ""}`, tone: "good-ink", title: undefined };
                     const sending = !i.resume && states.get(i.roleId)?.status === "pending";
                     return (
                       <tr key={i.roleId} aria-current={i === item ? "true" : undefined}>
+                        <td className="pick-cell">
+                          {approvable(i) ? (
+                            <input
+                              type="checkbox"
+                              name="pick"
+                              form={BULK_FORM}
+                              value={`${i.roleId}:${i.resume!.id}`}
+                              data-ready={held ? "0" : "1"}
+                              aria-label={`Select ${i.company}, ${i.title}${held ? ` (needs your approval: ${n_} added lines)` : ""}`}
+                            />
+                          ) : null}
+                        </td>
                         <td>{i.company}</td>
                         <td>
                           <Link href={`/role/${i.roleId}`}>{i.title}</Link>
@@ -296,8 +314,8 @@ export default async function ReviewPage({
                         </td>
                         <td className="row-actions">
                           {i.resume ? (
-                            <Link className="button" href={`${at_(n)}#resume`}>
-                              Preview
+                            <Link className="button" href={`${at_(n)}#${held ? "diff" : "resume"}`}>
+                              {held ? "Review lines" : "Preview"}
                             </Link>
                           ) : sending ? null : (
                             <ActionForm action={tailorRoleAction}>
@@ -384,6 +402,11 @@ export default async function ReviewPage({
                 <kbd>←</kbd> <kbd>→</kbd> or <kbd>J</kbd> <kbd>K</kbd> move · <kbd>A</kbd> approve · <kbd>S</kbd> skip ·{" "}
                 <kbd>U</kbd> undo skip · <kbd>T</kbd> tailor again · <kbd>P</kbd> PDF
               </span>
+              {over ? (
+                <a href="#diff" className="amber">
+                  Needs your approval: {added(item)} added lines (over {max}). Read the lines marked Added line before approving.
+                </a>
+              ) : null}
               {r.status === "draft" && r.pdfSha256 ? (
                 <ActionForm action={approveAction}>
                   <input type="hidden" name="roleId" value={item.roleId} />

@@ -1,6 +1,6 @@
 import "server-only";
 import { getSupabase } from "../supabase";
-import { MemoryReviewStore, sampleItems } from "./store-memory";
+import { MemoryReviewStore, sampleDiffs, sampleItems } from "./store-memory";
 import type { ReviewStore } from "./store";
 import { SupabaseReviewStore } from "./store-supabase";
 
@@ -13,6 +13,6 @@ let sample: MemoryReviewStore | undefined;
 export function reviewStore(): ReviewStore | null {
   const db = getSupabase();
   if (db) return new SupabaseReviewStore(db);
-  if (process.env.REVIEW_SAMPLE_DATA === "1") return (sample ??= new MemoryReviewStore(sampleItems()));
+  if (process.env.REVIEW_SAMPLE_DATA === "1") return (sample ??= new MemoryReviewStore(sampleItems(), sampleDiffs()));
   return null;
 }

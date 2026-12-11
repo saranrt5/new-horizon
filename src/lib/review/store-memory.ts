@@ -6,13 +6,21 @@ import {
   type Item,
   type ReviewStore,
 } from "./store";
+import { diffLine, type DiffRow } from "./diff";
 
 /** In-memory store for tests and sample mode. Mirrors the database rules in 20261204000000_review.sql. */
 export class MemoryReviewStore implements ReviewStore {
   skipped = new Set<string>();
   submitted = new Set<string>();
 
-  constructor(public items: Item[]) {}
+  constructor(
+    public items: Item[],
+    public diffRows: Record<string, DiffRow[]> = {},
+  ) {}
+
+  async diffs(resumeIds: string[]) {
+    return new Map(resumeIds.map((id) => [id, this.diffRows[id] ?? []]));
+  }
 
   private find(roleId: string) {
     const i = this.items.find((x) => x.roleId === roleId);
@@ -362,4 +370,31 @@ export function sampleItems(): Item[] {
       openQuestions: india.open,
     },
   ];
+}
+
+/** Sample lines against their masters: res_1 sits under the approval threshold, res_2 (9 added lines) over it. */
+export function sampleDiffs(): Record<string, DiffRow[]> {
+  const rows = (master: string, pairs: [string, string][]) =>
+    pairs.map(([text, source], position) => diffLine({ section: "experience", position, text, source, master }));
+  return {
+    res_1: rows("Master 1 (payments)", [
+      ["Led the payments fraud platform serving 4M merchants", "Led the payments fraud platform serving 4M merchants"],
+      ["Cut chargeback losses 18% with real-time risk rules", "Cut chargeback losses 18% by shipping real-time risk rules in 2023"],
+      ["Owned fraud decisioning roadmap across three engineering teams", "Owned the fraud decisioning roadmap across three engineering teams"],
+      ["Partnered with compliance on dispute tooling for card networks", "Ran weekly reviews of model precision with data science"],
+    ]),
+    res_2: rows("Master 2 (loyalty)", [
+      ["Ran the loyalty program funded by partner brands", "Ran the loyalty program funded by partner brands"],
+      ["Grew rewards enrollment 32% in two quarters", "Grew rewards enrollment 32% in two quarters"],
+      ["Owned loyalty P&L and partner revenue forecasting", "Launched the referral bonus for new members"],
+      ["Negotiated co-marketing terms with national retail partners", "Wrote the spec for tiered points"],
+      ["Built pricing experiments on reward redemption value", "Moved the member app to a new design system"],
+      ["Defined credit card rewards strategy with finance leadership", "Reported weekly churn to the leadership team"],
+      ["Drove member lifetime value through personalized offers", "Shipped push notifications for expiring points"],
+      ["Scaled partner onboarding from manual setup to self-serve", "Hired two product managers"],
+      ["Aligned risk, legal and marketing on program terms", "Ran quarterly planning for the growth team"],
+      ["Introduced cohort analysis for redemption behavior", "Owned the points ledger migration"],
+      ["Presented program economics to the executive committee", "Cut support tickets with better help articles"],
+    ]),
+  };
 }

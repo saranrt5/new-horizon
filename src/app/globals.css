@@ -2656,3 +2656,8 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 .cockpit-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .cockpit-actions > a.button.primary { flex: 1 1 auto; }
 .cockpit-actions > form { display: flex; }
+/* Review table: bulk approve sits under the table head; row checkboxes join it with form="bulk-approve". */
+.bulk-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.pick-cell { width: 1%; }
+.pick-cell input { width: 18px; height: 18px; }
+.diff-row.added { box-shadow: inset 3px 0 0 var(--amber-ink); padding-left: 8px; }

@@ -17,7 +17,8 @@ import { reviewStore } from "@/lib/review/server";
 import { QUEUE_PARTS, queueParts, type QueuePart } from "@/lib/review/queue";
 import { attachCollect, describe, liveTailoringProgress, logRun } from "@/lib/runs";
 import { PRESETS, WIDGET_KEYS } from "@/lib/dashboard-widgets";
-import { LIMITS } from "@/lib/settings";
+import { approvalMax, LIMITS } from "@/lib/settings";
+import { bulkApprove, bulkMessage, parsePicks } from "@/lib/review/approval";
 import { AI_PROVIDERS, type AiProvider } from "@/lib/gemini";
 import { ALERT_EVENTS, applicationName, linkAndTest, notify, roleName } from "@/lib/telegram";
 import { getSupabase } from "@/lib/supabase";
@@ -86,6 +87,24 @@ export async function approveAction(fd: FormData): Promise<ActionResult> {
     revalidatePath("/apply");
     return "Approved. It's in your Submit sitting.";
   });
+}
+
+/** Review table: approve the ticked resumes. The server re-reads the queue and the threshold; over-threshold resumes are left for their own Approve. */
+export async function bulkApproveAction(fd: FormData): Promise<ActionResult> {
+  try {
+    const db = getSupabase();
+    // Sample mode has made-up ids (role_1, res_1); the database only has uuids.
+    const picks = parsePicks(fd.getAll("pick"), db ? UUID : /^[\w-]{1,64}$/);
+    const r = await bulkApprove(store(), picks, await approvalMax(db));
+    if (r.approved.length) {
+      await notify(db, [{ event: "progress", key: `status:approved-bulk:${new Date().toISOString().slice(0, 16)}`, text: `Approved ${r.approved.length}: ${r.approved.map((i) => i.company).join(", ")}. In your Submit sitting.`, path: "/apply" }]);
+      revalidatePath("/review");
+      revalidatePath("/apply");
+    }
+    return { ok: r.approved.length > 0 && !r.failed.length, message: bulkMessage(r) };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 export async function skipAction(fd: FormData): Promise<ActionResult> {

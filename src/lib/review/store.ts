@@ -2,6 +2,7 @@ import type { Geography } from "../domain";
 import type { Breakdown } from "../discovery/scorer";
 import type { Flag } from "../tailoring/validate";
 import type { Assessment, LayoutAudit } from "../tailoring/schema";
+import type { DiffRow } from "./diff";
 
 export type Region = "us" | "canada" | "india" | "singapore" | "uae";
 
@@ -105,6 +106,8 @@ export interface Item {
 export interface ReviewStore {
   /** Queued or carried-over roles the user has not approved or skipped; US first, then score (queue_rank). */
   queue(): Promise<Item[]>;
+  /** Each resume's cited lines beside their master lines (see diff.ts), keyed by resume id. */
+  diffs(resumeIds: string[]): Promise<Map<string, DiffRow[]>>;
   /** The user approves the resume they saw (bound to its PDF hash); the application becomes ready_for_user. */
   approve(roleId: string, resumeId: string, pdfSha256: string): Promise<void>;
   skip(roleId: string): Promise<void>;
