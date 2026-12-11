@@ -11,6 +11,7 @@ import {
 import { SOURCE_TYPES } from "@/lib/tailoring/extract";
 import { ActionForm, PendingButton } from "../action-form";
 import { uploadSourceAction } from "../actions";
+import { AnswerBank, type AnswerRow } from "./answer-bank";
 
 const TABS = [
   ["tailored", "Tailored resumes"],
@@ -181,16 +182,16 @@ async function loadSlots(): Promise<ResumeSlot[]> {
   });
 }
 
-/** Answer bank size for the Sources list: confirmed answers out of all. */
-async function loadAnswers(): Promise<{ confirmed: number; total: number } | null> {
+/** Answer bank for the Sources list: every row, grouped by topic in the view. */
+async function loadAnswers(): Promise<AnswerRow[] | null> {
   const db = getSupabase();
   if (!db) return null;
-  const { data } = await db.from("answer_bank").select("status");
-  if (!data) return null;
-  return {
-    confirmed: data.filter((r) => r.status.startsWith("confirmed")).length,
-    total: data.length,
-  };
+  const { data } = await db
+    .from("answer_bank")
+    .select("id, question_key, topic, question, answer, detail, status, use_in")
+    .order("topic")
+    .order("question_key");
+  return data ?? null;
 }
 
 async function Verification({id}: {id: string}) {
@@ -235,6 +236,7 @@ export default async function ResumesPage({
     loadAnswers(),
   ]);
   const { ready, missing } = readyToTailor(slots);
+  const confirmedAnswers = (answers ?? []).filter((r) => r.status.startsWith("confirmed")).length;
   const upload = !!getSupabase(); // uploads need the database; sample mode shows the slots only
   const confirm = all.filter((r) => r.status === "draft" && r.flags > 0);
   const q = (sp.q ?? "").trim().toLowerCase();
@@ -397,13 +399,14 @@ export default async function ResumesPage({
                       <p className="muted">Standing answers for application forms.</p>
                     </div>
                     <span className="mono muted">
-                      {answers.confirmed} of {answers.total} confirmed
+                      {confirmedAnswers} of {answers.length} confirmed
                     </span>
                     <span
-                      className={`chip ${answers.confirmed < answers.total ? "tone-attention" : "tone-good"}`}
+                      className={`chip ${confirmedAnswers < answers.length ? "tone-attention" : "tone-good"}`}
                     >
-                      {answers.confirmed < answers.total ? "Open answers" : "Confirmed"}
+                      {confirmedAnswers < answers.length ? "Open answers" : "Confirmed"}
                     </span>
+                    {answers.length ? <AnswerBank rows={answers} /> : null}
                   </li>
                 ) : null}
               </ul>
