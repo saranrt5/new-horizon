@@ -51,3 +51,6 @@ export function summarize(rows: DiffRow[]) {
   const count = (s: DiffStatus) => rows.filter((r) => r.status === s).length;
   return { exact: count("exact"), tightened: count("tightened"), reframed: count("reframed"), unbacked: rows.filter((r) => r.unbackedNumbers.length).length };
 }
+
+/** Lines added relative to the masters: no close counterpart in the master line they cite (under 55% of words shared). */
+export const addedLines = (rows: DiffRow[]) => rows.filter((r) => r.status === "reframed").length;

@@ -3,6 +3,7 @@ import type { Geography } from "../domain";
 import type { Breakdown } from "../discovery/scorer";
 import type { Flag } from "../tailoring/validate";
 import type { Assessment, LayoutAudit } from "../tailoring/schema";
+import { diffLine, sourceLines, type DiffRow } from "./diff";
 import { formAnswers, payText, type BankRow, type Item, type ReviewStore } from "./store";
 
 function check<T>(res: { data: T; error: { message: string } | null }, what: string): T {
@@ -99,6 +100,39 @@ export class SupabaseReviewStore implements ReviewStore {
 
   async requestCode(applicationId: string) {
     check(await this.db.rpc("app_request_code", { p_application: applicationId }), "request code");
+  }
+
+  async diffs(resumeIds: string[]) {
+    const out = new Map<string, DiffRow[]>(resumeIds.map((id) => [id, []]));
+    if (!resumeIds.length) return out;
+    const rows = check(
+      await this.db
+        .from("tailored_bullets")
+        .select("tailored_resume_id, section, position, text, master_line, master_excerpt, master:resume_sources(slot, label, content_text)")
+        .in("tailored_resume_id", resumeIds)
+        .order("section")
+        .order("position"),
+      "read resume lines",
+    ) as unknown as {
+      tailored_resume_id: string;
+      section: string;
+      position: number;
+      text: string;
+      master_line: string;
+      master_excerpt: string;
+      master: { slot: number; label: string | null; content_text: string | null } | null;
+    }[];
+    for (const b of rows)
+      out.get(b.tailored_resume_id)?.push(
+        diffLine({
+          section: b.section,
+          position: b.position,
+          text: b.text,
+          master: b.master?.label || `Master ${b.master?.slot ?? "?"}`,
+          source: sourceLines(b.master?.content_text, b.master_line, b.master_excerpt),
+        }),
+      );
+    return out;
   }
 
   async approve(roleId: string, resumeId: string, pdfSha256: string) {

@@ -174,6 +174,7 @@ select pg_temp.expect_error($$insert into tailoring_jobs (role_id, batch_id, mod
 select pg_temp.expect_error($$insert into tailoring_jobs (role_id, batch_id, model, attempt, status)
   values ('00000000-0000-0000-0000-000000000001', 'b', 'm', 1, 'done')$$, 'a done job without its resume');
 select pg_temp.expect_error($$update app_settings set daily_tailoring_limit = 500$$, 'a tailoring limit above 100');
+select pg_temp.expect_error($$update app_settings set approval_added_lines_max = 500$$, 'an approval threshold above 100 added lines');
 
 -- ---------------------------------------------------------------------------
 -- Review and apply screen (20261204000000_review.sql)

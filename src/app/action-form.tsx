@@ -17,14 +17,18 @@ export function ActionForm({
   action,
   children,
   className,
+  id,
 }: {
   action: (fd: FormData) => Promise<ActionResult>;
   children: React.ReactNode;
   className?: string;
+  /** Lets inputs elsewhere on the page join this form with form="id" (the Review table's checkboxes). */
+  id?: string;
 }) {
   const [pending, start] = useTransition();
   return (
     <form
+      id={id}
       className={className}
       onSubmit={(e) => {
         e.preventDefault();
@@ -60,7 +64,7 @@ export function PendingButton({
 } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   const pending = useContext(Pending);
   return (
-    <button {...rest} type="submit" className={className} disabled={pending} aria-busy={pending}>
+    <button {...rest} type="submit" className={className} disabled={pending || rest.disabled} aria-busy={pending}>
       {pending ? <i className="spinner" aria-hidden="true" /> : null}
       {pending ? busy : label}
     </button>
