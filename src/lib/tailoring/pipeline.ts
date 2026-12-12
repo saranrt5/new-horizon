@@ -225,7 +225,12 @@ export async function runTailorCollect(deps: TailorDeps): Promise<CollectSummary
       continue;
     }
     sum.batches++;
-    const res = await deps.tailorer.collect(batchId);
+    // The provider refusing (bad key, outage) is reported, not thrown: since 12-11 it made the collector answer a bare 500.
+    const res = await deps.tailorer.collect(batchId).catch((e: Error) => {
+      sum.errors.push(`${batchId}: could not fetch results: ${e.message.slice(0, 300)}`);
+      return null;
+    });
+    if (!res) continue;
     if (res.status === "pending") {
       sum.pending++;
       continue;
