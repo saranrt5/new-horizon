@@ -125,6 +125,17 @@ describe("daily tailoring run", () => {
     expect(store.resumes.map((r) => r.roleId).sort()).toEqual(["in1", "us1"]);
   });
 
+  it("reports a provider that refuses to hand over results instead of throwing", async () => {
+    const { tailorer, deps } = setup([role("us1", "usa", 1)]);
+    await runTailorSubmit(deps);
+    tailorer.collect = async () => {
+      throw new Error("401 invalid x-api-key");
+    };
+    const c = await runTailorCollect(deps);
+    expect(c.saved).toBe(0);
+    expect(c.errors[0]).toMatch(/could not fetch results: 401 invalid x-api-key/);
+  });
+
   it("Stop cancels what is out: nothing is saved and the roles keep both tries", async () => {
     const { store, deps } = setup([role("us1", "usa", 1)]);
     await runTailorSubmit(deps);
