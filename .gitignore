@@ -10,3 +10,4 @@ out/
 resumes/**/*.pdf
 resumes/**/*.docx
 resumes/**/*.txt
+.claude/worktrees/

@@ -250,12 +250,14 @@ export class SupabaseTailoringStore implements TailoringStore {
     ) as { version: number }[];
     const version = (prev[0]?.version ?? 0) + 1;
     const path = `${r.roleId}/v${version}/${r.fileName}`;
-    const up = await this.db.storage.from("tailored").upload(path, r.pdf, { contentType: "application/pdf", upsert: false });
+    // upsert: a save that failed after uploading (12-11: the old 2-page check) leaves files at a version no row uses;
+    // the retry overwrites them instead of failing forever. A version that has a row is never written again (version+1).
+    const up = await this.db.storage.from("tailored").upload(path, r.pdf, { contentType: "application/pdf", upsert: true });
     if (up.error) throw new Error(`upload resume PDF: ${up.error.message}`);
     const docxPath = `${r.roleId}/v${version}/${docxName(r.fileName)}`;
     const upDocx = await this.db.storage.from("tailored").upload(docxPath, r.docx, {
       contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      upsert: false,
+      upsert: true,
     });
     if (upDocx.error) {
       await this.db.storage.from("tailored").remove([path]);
