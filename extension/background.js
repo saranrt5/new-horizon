@@ -1,11 +1,11 @@
 // Talks to the app and Gmail for the content script and popup (content scripts can't fetch cross-site).
-importScripts("nh.js");
+importScripts("nh.js", "defaults.js");
 
-const settings = () => chrome.storage.local.get(["appUrl", "password", "clientId", "mailbox"]);
+const settings = () => chrome.storage.local.get(NH_DEFAULTS);
 
 async function apps() {
   const { appUrl, password } = await settings();
-  if (!appUrl) return [];
+  if (!appUrl || !password) return [];
   const res = await fetch(new URL("/api/apply", appUrl), { headers: { authorization: "Basic " + btoa("user:" + password) } });
   if (!res.ok) throw new Error(`app answered ${res.status}`);
   return (await res.json()).applications;
@@ -27,16 +27,24 @@ async function gmailToken(email, interactive) {
   if (!clientId) throw new Error("Mailbox reading is not set up (no Google client id in the extension).");
   const { tok } = await chrome.storage.session.get("tok");
   if (tok && tok.email === email && tok.exp > Date.now()) return tok.token;
+  const state = crypto.randomUUID();
+  const redirect = chrome.identity.getRedirectURL();
   const auth = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   auth.search = new URLSearchParams({
     client_id: clientId,
     response_type: "token",
-    redirect_uri: chrome.identity.getRedirectURL(),
+    redirect_uri: redirect,
+    state,
     scope: "https://www.googleapis.com/auth/gmail.readonly",
     login_hint: email,
     ...(interactive ? {} : { prompt: "none" }),
   });
-  const back = new URLSearchParams(new URL(await chrome.identity.launchWebAuthFlow({ url: auth.href, interactive })).hash.slice(1));
+  const response = new URL(await chrome.identity.launchWebAuthFlow({ url: auth.href, interactive }));
+  const back = new URLSearchParams(response.hash.slice(1));
+  response.hash = "";
+  if (response.href !== redirect || back.get("state") !== state) throw new Error("Google sign-in could not be verified. Reconnect your mailbox.");
+  if (back.get("error")) throw new Error("Google did not authorize read-only Gmail access.");
+
   const token = back.get("access_token");
   if (!token) throw new Error("Google sign-in did not return a token.");
   await chrome.storage.session.set({ tok: { email, token, exp: Date.now() + (Number(back.get("expires_in")) - 60) * 1000 } });
@@ -66,7 +74,10 @@ async function mailToken(email, interactive = true) {
     token = await gmailToken(email, true);
   }
   const me = await gmail(token, "profile");
-  if (me.emailAddress.toLowerCase() !== email.toLowerCase()) throw new Error(`Signed in as ${me.emailAddress}, but expected ${email}.`);
+  if (me.emailAddress.toLowerCase() !== email.toLowerCase()) {
+    await chrome.storage.session.remove("tok");
+    throw new Error(`Signed in as ${me.emailAddress}, but expected ${email}.`);
+  }
   return token;
 }
 
@@ -116,7 +127,7 @@ async function anyCode(email, since, applicationId) {
 // Reads receipt-email headers (read-only) since the oldest unconfirmed submission; the app matches and records them.
 async function confirmations(interactive = true) {
   const { appUrl, password, mailbox, clientId } = await settings();
-  if (!appUrl || !mailbox || !clientId) return { skipped: true };
+  if (!appUrl || !password || !mailbox || !clientId) return { skipped: true };
   const api = (init = {}) =>
     fetch(new URL("/api/tracking", appUrl), { ...init, headers: { authorization: "Basic " + btoa("user:" + password), "content-type": "application/json" } }).then((r) => {
       if (!r.ok) throw new Error(`app answered ${r.status}`);
@@ -143,7 +154,13 @@ async function confirmations(interactive = true) {
       mails.push({ id: m.id, from: h("from"), subject: h("subject"), snippet: m.snippet || "", date: Number(m.internalDate) });
     }
   }
-  return api({ method: "POST", body: JSON.stringify({ mails }) });
+  const result = await api({ method: "POST", body: JSON.stringify({ mails }) });
+  if (result.confirmed.length) {
+    const confirmedIds = new Set(result.confirmed.map(m => m.applicationId));
+    const employers = pending.filter(p => confirmedIds.has(p.applicationId)).map(p => p.company);
+    await chrome.storage.local.set({ lastReceiptMatch: { mailbox, appUrl, employers, at: Date.now() } });
+  }
+  return result;
 }
 
 chrome.alarms.onAlarm.addListener(alarm => {

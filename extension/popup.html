@@ -12,14 +12,16 @@
 <p id="err"></p>
 <ul id="list"></ul>
 <p id="mail" role="status"></p>
-<details>
+<p id="lastMatch"></p>
+<details id="settings">
   <summary>Settings</summary>
   <label for="appUrl">App address</label><input id="appUrl" placeholder="https://new-horizon.vercel.app" />
-  <label for="password">App password</label><input id="password" type="password" />
-  <label for="clientId">Google client id (for emailed codes and receipts, optional)</label><input id="clientId" />
+  <label for="password">New Horizon password</label><input id="password" type="password" />
+  <label for="clientId">Google client ID (TrackWise)</label><input id="clientId" />
   <label for="mailbox">Mailbox for receipts (read-only)</label><input id="mailbox" type="email" placeholder="you@gmail.com" />
   <p>Google OAuth redirect address<br><code id="redirect"></code></p>
-  <button id="save">Save</button>
+  <button id="save">Save and check receipts</button>
 </details>
+<script src="defaults.js"></script>
 <script src="nh.js"></script>
 <script src="popup.js"></script>

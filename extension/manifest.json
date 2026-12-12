@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "New Horizon autofill",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Fill approved applications, match Gmail receipts, and file an explicitly authorized job and PDF once.",
   "permissions": [
     "storage",
@@ -37,5 +37,6 @@
       "all_frames": true,
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAlQ9p2ObR+7O/4KeCmc6pXcVqMoNNphmWfiIpLchCSH1xP1ROzWxhNcUyjeRKLfs54rHjvbMlrcXk4NlyiWvpwJPT1LH+5RWqYIqETIrffVen9DJUkXc/wgLzRzpPFa5LX7In4qV07R4nLcnypJrHRjVX6JU1FiF3Q7Z2Zywgj2UgbuF3WIO+tWoFn8SgEpn3QOfEm1vGX9KPpId8kSB3d7+gLvTlQ5FJKD/7fyT9WyYfe0c0nFyvWeWdKAJAwe+YlvSwLfRSERpvtxlb8C7UyZhBccgaI5IlnLKwNgU2DqIqlq4WY7hmnByMy69H7wJDNAaWeLG0kFcCSuuVJOi08wIDAQAB"
 }

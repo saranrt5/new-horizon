@@ -94,6 +94,8 @@ test("popup reads receipt headers from the saved mailbox (read-only) and posts t
       await chrome.storage.session.set({ tok: { email: "saranrt.pm@gmail.com", token: "t", exp: Date.now() + 3600000 } });
     });
     const page = await ctx.newPage();
+    assert.equal(new URL(sw.url()).hostname, "pbdbdohmplkleiogmkidkdmoednnnnbb");
+    assert.equal(await sw.evaluate(() => chrome.identity.getRedirectURL()), "https://pbdbdohmplkleiogmkidkdmoednnnnbb.chromiumapp.org/");
     await page.goto(new URL("popup.html", sw.url()).href);
     await page.waitForFunction(() => document.getElementById("mail").textContent, null, { timeout: 15000 });
 
