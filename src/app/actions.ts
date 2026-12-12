@@ -12,7 +12,7 @@ import { parseMaster, parseRoles, parseTemplate } from "@/lib/tailoring/sources"
 import { compilePrompt, excludedSections, DEFAULT_PROMPT, MAX_PROMPT_CHARS } from "@/lib/tailoring/prompt-graph";
 import { TAILOR_PROMPT_VERSION } from "@/lib/tailoring/prompt";
 import { isTailorModel } from "@/lib/domain";
-import { context, FOLLOW_UP_SYSTEM, PREP_SYSTEM, THANK_YOU_SYSTEM } from "@/lib/tracking/prompts";
+import { checkWhyDraft, context, FOLLOW_UP_SYSTEM, PREP_SYSTEM, THANK_YOU_SYSTEM, WHY_SYSTEM } from "@/lib/tracking/prompts";
 import { reviewStore } from "@/lib/review/server";
 import { QUEUE_PARTS, queueParts, type QueuePart } from "@/lib/review/queue";
 import { attachCollect, describe, liveTailoringProgress, logRun } from "@/lib/runs";
@@ -751,6 +751,33 @@ async function roleContext(db: SupabaseClient, applicationId: string) {
   const masters = await new SupabaseStore(db).getMastersText();
   if (!masters.trim()) throw new Error("Fill at least one master resume first: drafts use only your masters.");
   return { roleId: data.role_id as string, company: role.company, title: role.title, jdText: role.jd_text ?? "", masters };
+}
+
+/**
+ * Review and Apply: draft the "Why <company>" answer the tailoring check left out, with the Drafts model, from the job
+ * post and masters only. Saved on the resume (the extension and Muse read it there) only if it passes checkWhyDraft.
+ */
+export async function whyDraftAction(fd: FormData): Promise<ActionResult> {
+  return attempt(async () => {
+    const db = await db_();
+    const roleId = uuid(fd, "roleId");
+    const resumeId = uuid(fd, "resumeId");
+    const { data: role, error } = await db.from("roles").select("company, title, jd_text").eq("id", roleId).single();
+    if (error || !role) throw new Error("Role not found");
+    const masters = await new SupabaseStore(db).getMastersText();
+    if (!masters.trim()) throw new Error("Fill at least one master resume first: drafts use only your masters.");
+    const c = { roleId, company: role.company as string, title: role.title as string, jdText: (role.jd_text as string | null) ?? "", masters };
+    if (!c.jdText.trim()) throw new Error("This role has no job post text, so there is nothing to ground an answer in.");
+    const d = await draft(db, { purpose: "other", system: WHY_SYSTEM, user: context(c), roleId, maxTokens: 600 });
+    const checked = checkWhyDraft(d.text, `${c.jdText}\n${masters}`);
+    if (!checked.ok) throw new Error(checked.reason);
+    const { error: e2 } = await db.from("tailored_resumes").update({ why_company: checked.text }).eq("id", resumeId).eq("role_id", roleId);
+    if (e2) throw new Error(e2.message);
+    revalidatePath("/apply");
+    revalidatePath("/review");
+    revalidatePath(`/role/${roleId}`);
+    return `Why ${c.company} drafted (${d.model}, $${d.costUsd.toFixed(4)}). Rewrite the motivation in your own words on the form.`;
+  });
 }
 
 /** Track: draft a follow-up with the Drafts model. You send it yourself, then mark it sent. */

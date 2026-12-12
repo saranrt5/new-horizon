@@ -40,11 +40,13 @@ group("run log", () => {
 
   it("treats a run cut off by the time limit as failed, and resumes that could not be saved as issues", () => {
     expect(todayRuns([row("discover", 10, null)], new Date("2026-12-03T14:30:00Z"))[0].status).toBe("failed");
-    expect(describe("tailor", { collected: { saved: 0, failed: 0, invalid: 0, errors: ["a", "b"] }, submitted: {} })).toEqual({ detail: "2 could not be saved", warn: true });
+    expect(describe("tailor", { collected: { saved: 0, failed: 0, invalid: 0, errors: ["a", "b"] }, submitted: {} })).toEqual({ detail: "2 could not be saved", warn: true, unsavedRoles: ["a", "b"] });
+    // A long collect repeats the same role's error: count roles, not lines.
+    expect(describe("tailor", { collected: { errors: ["r1: insert failed", "r1: insert failed", "r2: x"] }, submitted: {} }).detail).toBe("2 could not be saved");
   });
 
   it("flags a skipped tailoring submit", () => {
-    expect(describe("tailor", { collected: {}, submitted: { status: "skipped", reason: "over the budget" } })).toEqual({ detail: "over the budget", warn: true });
+    expect(describe("tailor", { collected: {}, submitted: { status: "skipped", reason: "over the budget" } })).toEqual({ detail: "over the budget", warn: true, skipped: true });
   });
 
   it("fills a slot with its latest run and lists Run now presses in time order", () => {
@@ -85,7 +87,7 @@ group("run log", () => {
     const merged = addCollect(first, { batches: 1, saved: 8, failed: 1, pending: 0, errors: ["x"] });
     expect(merged.submitted).toEqual(first.submitted);
     expect(describe("tailor", first).detail).toBe("1 resumes ready, 1 batch still tailoring, 9 sent to tailor");
-    expect(describe("tailor", merged)).toEqual({ detail: "9 resumes ready, 1 failed, 1 could not be saved, 9 sent to tailor", warn: true });
+    expect(describe("tailor", merged)).toEqual({ detail: "9 resumes ready, 1 failed, 1 could not be saved, 9 sent to tailor", warn: true, unsavedRoles: ["x"] });
   });
 });
 

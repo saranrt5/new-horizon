@@ -13,7 +13,7 @@ export interface HotTopic {
   action: string;
   href: string;
   tone: Tone;
-  /** Show a Retry now button (tailoring) next to the link. */
+  /** Show a "Retry in Review" link (tailoring). It never starts paid work: the user presses Tailor on Review. */
   retry?: boolean;
 }
 
@@ -157,12 +157,17 @@ export function trackTopics(t: { suggestions: number; followUps: number; rounds:
  * Today's runs that failed, did not run, or partly went wrong, as Needs you items.
  * A later run of the same job that finished clears the item. Tailoring problems that remain show as
  * stuck roles instead (see stuckTopic), so a morning failure doesn't linger after a retry fixed it.
+ * `pendingRoles` (roles with a tailoring job still pending) clears results that could not be saved once every one of
+ * those roles was saved or failed by a later collect; without it they count as still open.
  */
-export function runTopics(cards: RunCard[]): HotTopic[] {
+export function runTopics(cards: RunCard[], pendingRoles?: Set<string>): HotTopic[] {
   const finished = (c: RunCard) => c.status === "done" || (c.status === "warn" && !!c.onlyRoleFailures);
+  const unsavedResolved = (c: RunCard) => !!pendingRoles && !!c.unsavedRoles?.length && !c.skipped && !c.unsavedRoles.some((id) => pendingRoles.has(id));
   return cards.flatMap((c, i) => {
     if (c.status !== "failed" && c.status !== "missed" && c.status !== "warn") return [];
     if (c.onlyRoleFailures) return [];
+    // What's left of it is role failures, which stuckTopic shows from current state.
+    if (c.status === "warn" && unsavedResolved(c)) return [];
     if (cards.some((later) => later.job === c.job && later.at > c.at && finished(later))) return [];
     const what = c.status === "failed" ? "failed" : c.status === "missed" ? "did not run" : "needs a look";
     return [{
@@ -179,22 +184,21 @@ export function runTopics(cards: RunCard[]): HotTopic[] {
 }
 
 /**
- * Queued roles with no resume and nothing tailoring for them, with Tailor now (named Retry now).
+ * Queued roles with no resume and nothing tailoring for them, linking to Review, where Tailor gives them a fresh start.
  * Shown after one failed try too, not only after both: the next tailoring run can be hours away.
- * `stuck` is how many of them used both tries; the button gives those a fresh start.
+ * `stuck` is how many of them used both tries (a try fails the fact check or comes back unusable).
  */
 export function stuckTopic(roles: { company: string; title: string }[], stuck = roles.length): HotTopic[] {
   if (!roles.length) return [];
   const named = roles.slice(0, 2).map((s) => `${s.company}, ${s.title}`).join(" · ");
-  const why = stuck === roles.length ? "Both tries failed the fact check." : stuck ? `${stuck} used both tries.` : "The last try failed or none has run yet.";
+  const why = stuck === roles.length ? "Both tries failed." : stuck ? `${stuck} used both tries.` : "The last try failed or none has run yet.";
   return [{
     key: "stuck",
     count: roles.length,
     title: `${plural(roles.length, "role")} ${roles.length === 1 ? "has" : "have"} no resume yet`,
-    detail: `${roles.length > 2 ? `${named} and ${roles.length - 2} more` : named}. ${why} Retry now tailors them again.`,
-    action: "See roles",
+    detail: `${roles.length > 2 ? `${named} and ${roles.length - 2} more` : named}. ${why} Review lists them; press Tailor there to try again.`,
+    action: "Retry in Review",
     href: "/review",
     tone: "attention",
-    retry: true,
   }];
 }

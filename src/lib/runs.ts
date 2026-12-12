@@ -85,6 +85,10 @@ export interface RunCard {
   error?: string;
   /** When the run really started (a scheduled card's `at` is its slot hour). */
   startedAt?: Date;
+  /** Tailor runs: roles whose resume could not be saved (their jobs stay pending until a later collect saves or fails them). */
+  unsavedRoles?: string[];
+  /** Tailor runs: sending was skipped (spend cap, pause), a problem that no later collect clears. */
+  skipped?: boolean;
 }
 
 const HOUR = 3_600_000;
@@ -98,7 +102,7 @@ const num = (v: unknown) => (typeof v === "number" ? v : 0);
 type S = Record<string, unknown>;
 
 /** One line of what a run did, from its summary. Also says whether part of it went wrong. */
-export function describe(job: Job, s: S | null): { detail: string; warn: boolean; onlyRoleFailures?: boolean } {
+export function describe(job: Job, s: S | null): { detail: string; warn: boolean; onlyRoleFailures?: boolean; unsavedRoles?: string[]; skipped?: boolean } {
   if (!s) return { detail: "", warn: false };
   if (job === "discover") {
     const scoring = (s.scoring ?? {}) as S;
@@ -117,7 +121,9 @@ export function describe(job: Job, s: S | null): { detail: string; warn: boolean
   const sub = (s.submitted ?? {}) as S;
   const bad = num(c.failed) + num(c.invalid);
   // Resumes that could not be rendered or saved; their jobs stay pending for the next run.
-  const unsaved = Array.isArray(c.errors) ? c.errors.length : 0;
+  // Errors read "<role id>: <message>" and a long collect repeats them, so count roles, not lines.
+  const unsavedRoles = [...new Set((Array.isArray(c.errors) ? (c.errors as unknown[]) : []).map((e) => String(e).split(":")[0].trim()))];
+  const unsaved = unsavedRoles.length;
   const parts: string[] = [];
   if (num(c.saved)) parts.push(`${num(c.saved)} resumes ready`);
   if (num(c.pending)) parts.push(`${num(c.pending)} ${num(c.pending) === 1 ? "batch" : "batches"} still tailoring`);
@@ -128,8 +134,15 @@ export function describe(job: Job, s: S | null): { detail: string; warn: boolean
   if (sub.status === "skipped" && sub.reason) parts.push(String(sub.reason));
   if (num(s.retried)) parts.push(`${num(s.retried)} stuck ${num(s.retried) === 1 ? "role" : "roles"} retried`);
   if (!parts.length) parts.push("Nothing to do");
-  const other = unsaved > 0 || sub.status === "skipped";
-  return { detail: parts.join(", "), warn: bad > 0 || other, ...(bad > 0 && !other ? { onlyRoleFailures: true } : {}) };
+  const skipped = sub.status === "skipped";
+  const other = unsaved > 0 || skipped;
+  return {
+    detail: parts.join(", "),
+    warn: bad > 0 || other,
+    ...(bad > 0 && !other ? { onlyRoleFailures: true } : {}),
+    ...(unsaved ? { unsavedRoles } : {}),
+    ...(skipped ? { skipped } : {}),
+  };
 }
 
 /** Crons stop at 60 seconds, so a run still unfinished after 5 minutes was cut off and never wrote its result. */
@@ -142,7 +155,14 @@ function cardFor(row: RunRow, now: Date, at: Date, label: string): RunCard {
   if (row.ok === null) return { ...base, status: "running", detail: "Running now" };
   if (!row.ok) return { ...base, status: "failed", detail: "The run stopped with an error", error: row.error ?? undefined };
   const d = describe(row.job, row.summary);
-  return { ...base, status: d.warn ? "warn" : "done", detail: d.detail, ...(d.onlyRoleFailures ? { onlyRoleFailures: true } : {}) };
+  return {
+    ...base,
+    status: d.warn ? "warn" : "done",
+    detail: d.detail,
+    ...(d.onlyRoleFailures ? { onlyRoleFailures: true } : {}),
+    ...(d.unsavedRoles ? { unsavedRoles: d.unsavedRoles } : {}),
+    ...(d.skipped ? { skipped: true } : {}),
+  };
 }
 
 const NAME: Record<Job, string> = { discover: "Find new roles", rank: "Rank and queue", tailor: "Tailor resumes" };
@@ -180,8 +200,8 @@ export function todayRuns(rows: RunRow[], now: Date, loggingSince: Date | null =
 /** Resumes sent for tailoring and not collected yet, plus how many of their batches came back. Null when none are pending. */
 export async function pendingTailoring(
   db: SupabaseClient,
-): Promise<{ count: number; since: Date; total: number; ready: number; failed: number; batches?: string[]; models?: [string, number][] } | null> {
-  const { data, error } = await db.from("tailoring_jobs").select("created_at, batch_id, model").eq("status", "pending").order("created_at");
+): Promise<{ count: number; since: Date; total: number; ready: number; failed: number; batches?: string[]; models?: [string, number][]; roles?: string[] } | null> {
+  const { data, error } = await db.from("tailoring_jobs").select("created_at, batch_id, model, role_id").eq("status", "pending").order("created_at");
   if (error || !data?.length) return null;
   const batches = [...new Set(data.map((j) => j.batch_id as string))];
   const { data: all } = await db.from("tailoring_jobs").select("status").in("batch_id", batches);
@@ -191,7 +211,7 @@ export async function pendingTailoring(
   for (const j of data) models.set(j.model ?? "unknown", (models.get(j.model ?? "unknown") ?? 0) + 1);
   return {
     count: data.length, since: new Date(data[0].created_at), total: all?.length || data.length, ready: n(["done"]), failed: n(["invalid", "failed"]),
-    batches, models: [...models].sort((a, b) => b[1] - a[1]),
+    batches, models: [...models].sort((a, b) => b[1] - a[1]), roles: data.map((j) => j.role_id as string),
   };
 }
 
